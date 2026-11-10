@@ -31,7 +31,17 @@ resolution, DPI, frame rate, bitrate and an "instrument panel sync" mode for
 some old cars. **None of them adds a second screen**, and the repo doesn't
 mention a cluster or second display stream anywhere.
 
-To make it work, someone would have to reverse-engineer Carlinkit's closed
+The repo's `Firmware/` folder has Carlinkit's stock update images (`.img`) for
+each model and date. `Firmware_Tools/` has scripts that decrypt, unpack and
+repack them. So the firmware can be opened and rebuilt, but what's inside is
+Carlinkit's compiled programs: there's no source for the part that relays
+CarPlay. One exception is worth watching:
+[catplay](https://github.com/catplay-labs/catplay), an open-source Rust
+rewrite for the Carlinkit Mini Ultra (a different dongle). If it gets
+second-display support, or can be given it, that's the realistic way in. We
+haven't checked whether it handles a second screen.
+
+Without that, someone would have to reverse-engineer Carlinkit's closed
 CarPlay programs on the dongle. The patched dongle would then have to list a
 second display to the iPhone and relay a second video stream to the car.
 
