@@ -1483,7 +1483,7 @@ else
         echo "         Android Auto (#39). If it does, remove it with the toolbox or" >&2
         echo "         this package's uninstall, or update to MHI2_ER_VWG11_K3342." >&2
     elif sh "$CARD_ROOT/lsd_jar.sh" loaded NavActiveIgnore.jar; then
-        echo "Java check: NavActiveIgnore is loaded (required)."
+        echo "Java check: NavActiveIgnore is loaded (it was already on the unit, or added above)."
         # A6/A7: the VW build there patches classes this interface lacks.
         case "$TRAIN" in
             *_AU*)

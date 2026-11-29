@@ -51,8 +51,8 @@ done
 for t in `grep '^train ' config/profiles.conf | grep ' hd1080' | awk '{print $2}'`; do
     grep -qx "$t" tests/hwdecode.allow || bad "$t has hd1080 without a car-tested hwdecode"
 done
-[ "`grep '^train ' config/profiles.conf | grep ' hd1080' | awk '{print $2}' | sort | tr '\n' ' '`" = "MHI2_ER_AU37x_P5089 MHI2_ER_AU37x_P5153 " ] ||
-    bad "a train gained or lost the hd1080 word: it needs car tests (P5089 #125, P5153 #155 so far)"
+[ "`grep '^train ' config/profiles.conf | grep ' hd1080' | awk '{print $2}' | sort | tr '\n' ' '`" = "MHI2_ER_AU37x_P4203 MHI2_ER_AU37x_P5089 MHI2_ER_AU37x_P5153 " ] ||
+    bad "a train gained or lost the hd1080 word: it needs car tests (P5089 #125, P5153 #155, P4203 hadar20 by email so far)"
 for k in CLUSTERMAP_720P CLUSTERMAP_ADD_NAVIGNORE GAL_FIX_STREAM_TIMING GAL_PLAYER_STATS; do
     v=`sed -n "s/^$k=\(.*\)$/\1/p" config/gal_dualscreen.conf | tail -1`
     [ -z "$v" ] || [ "$v" = 0 ] || bad "config/gal_dualscreen.conf ships $k=$v; it has to ship 0"
@@ -148,6 +148,19 @@ grep -n 'GL_UNPACK_ALIGNMENT' player/*.cc player/*.h | grep -v 'GL_UNPACK_ALIGNM
 #     the A3's view insets would replace every car's.
 grep -q '^GAL_SECONDARY_\(LARGE_INSETS\|SPORT_INSETS\|DEFAULT_VIEW\)=' config/gal_dualscreen.conf &&
     bad "config/gal_dualscreen.conf ships an active per-view insets line (opt-in, #183)"
+
+# 11. 2026-11-29: the HD recovery's smaller frame lasted until the next
+#     install, and the green menu's 1080p said "already on" (#169, #94). The
+#     player removes it once used, never on a boot that failed (the step is
+#     for the next one), and the green menu's frame entries clear it.
+grep -q '^    hd_step_consume();' player/opengl_gpu.cc ||
+    bad "the player no longer removes hd_step after one boot (#169)"
+awk '/^static void hd_step_consume/,/^}/' player/opengl_gpu.cc | grep -q 'access(HD_FAILED_MARKER' ||
+    bad "hd_step_consume would remove a step saved on this boot (#169)"
+grep -q 'rm -f "$PRELOAD_WRITE_DIR/hd_step"' scripts/full_frame.sh ||
+    bad "full_frame.sh no longer clears hd_step (#169)"
+grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
+    bad "metainfo2.txt lost the Korea region (#164)"
 
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

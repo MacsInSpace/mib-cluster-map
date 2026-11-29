@@ -759,9 +759,14 @@ typedef char nvss_open_size_check[sizeof(NvssOpenParams) == 24 ? 1 : -1];
 typedef char nvss_input_layout_check[offsetof(NvssInput, timestamp) == 8 ? 1 : -1];
 
 static const uint32_t kNvssTimeout = 0x80000006u;   /* "try again": gal retries it (retryCount 5) */
-/* BUFFER_NOT_CONSUMED: no free buffer in the decoder's pool (#169: 1080p on an
- * A4 B9 after 3-4 minutes, "Timed Out while getting buffer from pool"). The
- * same code leaves the centre screen black (#125). Retried once, later. */
+/* 0x80000003 (BUFFER_NOT_CONSUMED): NvSSVideoDecode refused the picture.
+ * libnvss_video.so returns it for two reasons, and logs which one just
+ * before: "Timed Out while getting buffer from pool" (no free input buffer,
+ * #169's first A4 B9 report) and "Buffer is too large to process", one
+ * picture bigger than the input buffer (the check at its line 451, length
+ * against the pool buffer's capacity: #169, #94 on 1080p, at random after
+ * minutes). The same code leaves the centre screen black (#125). Retried
+ * once, later; the size goes in the log. */
 static const uint32_t kNvssNoBuffer = 0x80000003u;
 static const int kNvssNoBufferWaitMs = 100;
 static const int kNvssWaitMs = 35;
@@ -777,6 +782,7 @@ static int  (*p_nvssDecode)(void*, const NvssInput*, int) = NULL;
 static int  (*p_nvssClose)(void*) = NULL;
 
 static void put_u32(unsigned char* p, unsigned at, uint32_t v) { memcpy(p + at, &v, 4); }
+static int g_nvssLargestAu = 0;   /* bytes, largest picture decoded so far */
 
 static bool nvss_open(int frameW, int frameH, int windowW, int windowH,
                       int marginW, int marginH) {
@@ -883,7 +889,8 @@ static int nvss_decode(const uint8_t* data, int size) {
         rc = p_nvssDecode(g_nvssHandle, &in, kNvssWaitMs);
         if ((uint32_t)rc == kNvssNoBuffer && !noBufferRetried && g_running) {
             noBufferRetried = true;
-            LOG("hwdecode: no free decoder buffer (0x%x); retrying in %d ms", (unsigned)rc, kNvssNoBufferWaitMs);
+            LOG("hwdecode: the decoder refused a %d-byte picture (0x%x; why: nvss_video's line above); retrying in %d ms",
+                size, (unsigned)rc, kNvssNoBufferWaitMs);
             usleep(kNvssNoBufferWaitMs * 1000);
             continue;
         }
@@ -893,9 +900,11 @@ static int nvss_decode(const uint8_t* data, int size) {
     }
     if (rc == 0 && noBufferRetried) LOG("hwdecode: the retry worked");
     if (rc != 0) {
-        LOGE("hwdecode: NvSSVideoDecode=0x%x after %u retries", (unsigned)rc, retries);
+        LOGE("hwdecode: NvSSVideoDecode=0x%x after %u retries (picture %d bytes, largest before it %d)",
+             (unsigned)rc, retries, size, g_nvssLargestAu);
         return -1;
     }
+    if (size > g_nvssLargestAu) g_nvssLargestAu = size;
     return 0;
 }
 
@@ -965,6 +974,28 @@ static void hd_recover(int w, int h, const char* why) {
     } else {
         LOG("hwdecode: saved frame step %s; the next boot starts at that size", step);
     }
+}
+
+/* The smaller frame lasts one boot (#169, #94): the hook read hd_step when
+ * gal started, before any player, so the first player of that gal removes
+ * it and the next boot tries the chosen frame again. A failure there saves
+ * the step again. The failures seen are single oversized pictures at
+ * random, not a frame the unit can never decode. */
+static void hd_step_consume() {
+    if (access(HD_STEP_PATH, F_OK) != 0) return;
+    /* A failure on this boot saved the step for the next one (or for the
+     * gal that "restart" starts): a phone reconnecting now must not take it
+     * away before it is used. */
+    if (access(HD_FAILED_MARKER, F_OK) == 0) return;
+    char buf[16] = {0};
+    int fd = open(HD_STEP_PATH, O_RDONLY);
+    if (fd >= 0) { (void)read(fd, buf, sizeof(buf) - 1); close(fd); }
+    char* nl = strchr(buf, '\n'); if (nl) *nl = '\0';
+    int rcw = system("mount -uw /mnt/app 2>/dev/null");
+    bool gone = unlink(HD_STEP_PATH) == 0;
+    if (rcw == 0) (void)system("mount -ur /mnt/app 2>/dev/null");
+    if (gone) LOG("hwdecode: smaller frame (step %s) for this boot only; the next boot tries the chosen frame again", buf);
+    else LOGE("hwdecode: could not remove %s; the smaller frame stays until the next install", HD_STEP_PATH);
 }
 
 /* restart mode: end gal, our parent; the unit restarts it (#169 saw that take
@@ -2560,6 +2591,7 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     load_player_config();
+    hd_step_consume();
     apply_player_priority();
 
     for (int i = 1; i < argc; ++i) {

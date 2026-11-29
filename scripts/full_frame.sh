@@ -85,13 +85,30 @@ NOW_720=`sed -n 's/^CLUSTERMAP_720P=\([01]\)[ 	]*$/\1/p' "$CONF" | tail -1`
 NOW_1080=`sed -n 's/^CLUSTERMAP_1080P=\([01]\)[ 	]*$/\1/p' "$CONF" | tail -1`
 [ "$NOW_1080" = 1 ] || NOW_1080=0
 if [ -z "$WANT" ]; then WANT=$NOW; fi
+# A smaller frame saved by the HD recovery (CLUSTERMAP_HD_RECOVERY, #169,
+# #94) is cleared by any choice here, "already on" included: choosing 720p
+# or 1080p again means "try it again".
+HD_STEP_CLEARED=0
+if [ -f "$PRELOAD_WRITE_DIR/hd_step" ]; then
+    if mount -uw "$APP_MOUNT" 2>/dev/null; then
+        rm -f "$PRELOAD_WRITE_DIR/hd_step" 2>/dev/null && HD_STEP_CLEARED=1
+        mount -ur "$APP_MOUNT" 2>/dev/null
+    fi
+    if [ "$HD_STEP_CLEARED" = 1 ]; then
+        echo "HD recovery: the saved smaller frame is cleared; the next boot uses the chosen frame."
+    fi
+fi
 if [ "$NOW" = "$WANT" ] && [ "$NOW_720" = "$WANT_720" ] &&
    [ "$NOW_1080" = "$WANT_1080" ]; then
     case "$1" in
-        720p) echo "The 720p picture is already on. Nothing changed." ;;
-        1080p) echo "The 1080p picture is already on. Nothing changed." ;;
-        *) echo "Sharper map is already $1. Nothing changed." ;;
+        720p) echo "The 720p picture is already on. No setting changed." ;;
+        1080p) echo "The 1080p picture is already on. No setting changed." ;;
+        *) echo "Sharper map is already $1. No setting changed." ;;
     esac
+    if [ "$HD_STEP_CLEARED" = 1 ]; then
+        echo "Hold the power button for 10 seconds to reboot the unit."
+        exit 0
+    fi
     exit 3
 fi
 
