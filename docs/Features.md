@@ -49,6 +49,7 @@ Car support is a separate question: see
 | <a id="todo-k3342-carplay-track"></a>CarPlay track info that refreshes by itself | VW `K3342` | The title changes only when you go back into the media page | #62 |
 | <a id="todo-k3342-music"></a>Android Auto track title with the turn-info build | VW `K3342` | Cover shows, title missing on one car | #65 |
 | <a id="todo-carplay-hud"></a>CarPlay turn arrows on the factory HUD and in the dials | VW, Audi | Leads in PR #180 | #179 |
+| <a id="todo-vw-wheel-zoom"></a>Steering-wheel roller zooms the CarPlay map | VW, SEAT, Skoda | Roller steps found in the SEAT `P4709` and VW `K3342` navigation; a logging test build comes first. Needs an iPhone owner per train to test | #19, discussion #186, discussion #193 |
 | <a id="todo-carplay-switch"></a>A green-menu switch for the CarPlay map (the map ON/OFF switch is for Android Auto) | All with the CarPlay map | Today: `CLUSTERMAP_CARPLAY=0` and install again | #225 |
 | <a id="todo-carplay-cover"></a>CarPlay cover art on the cockpit | All | The car's CarPlay service passes on title, artist and album only | #19, #162 |
 

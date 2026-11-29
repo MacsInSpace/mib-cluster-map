@@ -608,9 +608,12 @@ steering-wheel roller only changes the car's own hidden map
 
 With CarPlay the roller zooms the map on the Audi A6/A7 C7.5 (`K3663`, and
 the Chinese `K1006_2`). On the US `K3341` it is a trial since v1.2.13:
-`CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` (#156). On VW, SEAT and Skoda the
-roller's keys don't reach the part of the unit this project can change, so
-there it needs research first (#186, discussion #193). Some apps (Waze, some
+`CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` (#156). On VW, SEAT and Skoda it is
+being worked on: their navigation takes the cockpit's roller steps in its own
+place (`MapViewerKombiStateMapScale`, found in a SEAT `P4709` and a VW
+`K3342`), and a test build will check that the steps still arrive while the
+CarPlay map shows ([Features](Features.md#todo-vw-wheel-zoom), discussion
+#186). Some apps (Waze, some
 Chinese apps) don't follow the zoom at all.
 
 </details>
