@@ -21,7 +21,7 @@ static uint64_t g_splashStartUs = 0;
 static GLuint g_splashProg = 0, g_splashArtTex = 0, g_splashDotTex = 0, g_splashBlankTex = 0;
 static GLint g_splashPos = -1, g_splashUv = -1, g_splashTexLoc = -1, g_splashTintLoc = -1;
 
-#define SPLASH_HOLD_US 1500000ULL
+#define SPLASH_HOLD_US 2500000ULL
 #define SPLASH_FADE_US 400000ULL
 #define SPLASH_TURN_US 1500000.0          /* one turn of the dot, as in the SVG */
 #define SPLASH_DOT_TEX 32
@@ -46,7 +46,9 @@ static GLuint splash_texture(int w, int h, const unsigned char* px) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    /* Back to 1, as InitGL set it: the picture's planes are tightly packed,
+     * and with 4 any row that is not a multiple of 4 bytes is read sheared
+     * (CarPlay 1212 or 1010 wide lost its colour from v1.2.11, #201). */
     glActiveTexture(GL_TEXTURE0);
     return t;
 }

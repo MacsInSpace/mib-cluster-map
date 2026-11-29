@@ -612,6 +612,14 @@ HD720=`sed -n 's/^CLUSTERMAP_720P=\([01]\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 HD1080=`sed -n 's/^CLUSTERMAP_1080P=\([01]\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+# CLUSTERMAP_1080P=auto (the shipped value): 1 on a train whose line in
+# profiles.conf has the "hd1080" word (owners drove it there), 0 elsewhere.
+HD1080_AUTO=
+if [ "`sed -n 's/^CLUSTERMAP_1080P=\([a-z]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`" = auto ] &&
+   [ "$HD720" != 1 ] && train_has "$PROFILES" "$TRAIN" hd1080; then
+    HD1080=1
+    HD1080_AUTO=1
+fi
 [ "$HD720" = 1 ] || HD720=0
 [ "$HD1080" = 1 ] || HD1080=0
 if [ "$HD1080" = 1 ] && [ "$HD720" = 1 ]; then
@@ -653,6 +661,16 @@ if ! frame_write_conf "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
     HD1080=0
     frame_geometry "$MAP_W" "$MAP_H" 0 0 0
 fi
+# A frame step saved by the player's HD recovery (#169) belongs to the old
+# settings: a fresh install starts again at the frame chosen above.
+if [ -f "$PRELOAD_WRITE_DIR/hd_step" ]; then
+    if rm -f "$PRELOAD_WRITE_DIR/hd_step"; then
+        echo "HD recovery: the saved smaller frame was cleared; starting at the chosen frame again."
+    fi
+fi
+if [ "$HD1080_AUTO" = 1 ] && [ "$FRAME_MODE" = 1080p ]; then
+    echo "CLUSTERMAP_1080P: on, the tested default on $TRAIN (CLUSTERMAP_1080P=0 in gal_dualscreen.conf, or Sharper map OFF in the green menu, turns it off)."
+fi
 if [ "$FRAME_MODE" = 1080p ] || [ "$FRAME_MODE" = 720p ]; then
     echo "Android Auto: ${FRAME_W}x${FRAME_H} with ${MARGIN_W}x${MARGIN_H} margins, leaving the ${MAP_W}x${MAP_H} cockpit window to show 1:1 (test mode)."
 elif [ "$FULL_FRAME" = 1 ]; then
@@ -664,7 +682,9 @@ fi
 # "auto" DPI and insets: the values owners settled on for this make and
 # window. A number in the card's file is kept as it is. Rewritten in place
 # because the hook keeps the first value it reads for a key.
-if [ "${MAP_W}x${MAP_H}" = "$CAR_WINDOW" ]; then
+if [ "$FRAME_MODE" = 1080p ] && unit_make_1080 "$PROFILES" "$TRAIN" "${MAP_W}x${MAP_H}"; then
+    AUTO_FROM="tested on $CAR_MAKE, ${MAP_W}x${MAP_H} with the 1080p frame"
+elif [ "${MAP_W}x${MAP_H}" = "$CAR_WINDOW" ]; then
     AUTO_FROM="tested on $CAR_MAKE, ${MAP_W}x${MAP_H}"
 else
     CAR_DPI=125; CAR_INSETS=40,40,127,127
@@ -683,6 +703,21 @@ if [ "$CONF_DPI" = auto ] || [ "$CONF_INSETS" = auto ]; then
         echo "WARNING: could not fill in the auto settings; the hook uses its built-in values." >&2
     fi
 fi
+# #96: in full frame the insets count from the edge of the old margin band's
+# frame, so a top or bottom inset no larger than that band's margin (114
+# lines on 1440x455) comes out as 0 and changing it does nothing.
+if [ "$FRAME_MODE" = full-frame ] && [ "${BAND_MARGIN_H:-0}" -gt 0 ]; then
+    FF_INSETS=`sed -n 's/^GAL_SECONDARY_INSETS=\([0-9]*,[0-9]*\),.*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
+    FF_TOP=${FF_INSETS%%,*}
+    FF_BOTTOM=${FF_INSETS#*,}
+    FF_BAND=`expr $BAND_MARGIN_H / 2 || :`
+    if [ -n "$FF_INSETS" ] && { [ "$FF_TOP" -le "$FF_BAND" ] || [ "$FF_BOTTOM" -le "$FF_BAND" ]; }; then
+        echo "NOTE: CLUSTERMAP_FULL_FRAME is on, and a top or bottom inset ($FF_TOP,$FF_BOTTOM) is $FF_BAND or less."
+        echo "  In full frame those first $FF_BAND lines are taken off before the insets apply, so that"
+        echo "  inset counts as 0 and changing it does nothing. Use a value above $FF_BAND, or"
+        echo "  CLUSTERMAP_FULL_FRAME=0 in gal_dualscreen.conf for the insets as written."
+    fi
+fi
 # GAL_PLAYER_DECODER=auto (the shipped value): hw on a train whose line in
 # profiles.conf has the "hwdecode" word, sw everywhere else. A line the owner
 # wrote as sw or hw, on the card or with the green menu's switch, is not
@@ -699,6 +734,37 @@ if [ "$CONF_DECODER" = auto ]; then
     else
         rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
         echo "WARNING: could not fill in the decoder setting; the player uses software." >&2
+    fi
+fi
+# Say which decoder really runs when it is not the one asked for: on VW, Skoda
+# and SEAT the player decodes 720p and 1080p in software even with hw, unless
+# GAL_PLAYER_HW_HD=1 (hw at 720p blacked out a Skoda's centre screen, #145).
+# An owner reading "hw" in the file took it for hw (#125, #203).
+DEC_NOW=`sed -n 's/^GAL_PLAYER_DECODER=\([^ 	]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
+DEC_HWHD=`sed -n 's/^GAL_PLAYER_HW_HD=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+if [ "$DEC_NOW" = hw ] && [ "$DEC_HWHD" != 1 ] && { [ "$HD720" = 1 ] || [ "$HD1080" = 1 ]; }; then
+    case "$TRAIN" in
+        *_VWG*|*_SKG*|*_SEG*)
+            if [ "$HD1080" = 1 ]; then DEC_HD=1080p; else DEC_HD=720p; fi
+            echo "Decoder: $DEC_HD is decoded in SOFTWARE on this car, although GAL_PLAYER_DECODER=hw. The unit's decoder is used for the standard 800x480 picture only (CLUSTERMAP_720P=0 and CLUSTERMAP_1080P=0 for that)."
+            ;;
+    esac
+fi
+# GAL_PLAYER_PRIORITY_CAP=auto (the shipped value): 12 on a train with the
+# "prioritycap" word, 0 (off) everywhere else. An owner's number is kept. If
+# this fails the line stays auto, which the player reads as off.
+CONF_PRIOCAP=`sed -n 's/^GAL_PLAYER_PRIORITY_CAP=\([^ 	]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
+if [ "$CONF_PRIOCAP" = auto ]; then
+    if train_has "$PROFILES" "$TRAIN" prioritycap; then AUTO_PRIOCAP=12; else AUTO_PRIOCAP=0; fi
+    if sed "s/^GAL_PLAYER_PRIORITY_CAP=auto[ 	]*$/GAL_PLAYER_PRIORITY_CAP=$AUTO_PRIOCAP/" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
+           > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+       mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+        if [ "$AUTO_PRIOCAP" != 0 ]; then
+            echo "Player priority: capped at $AUTO_PRIOCAP, the tested default on $TRAIN (GAL_PLAYER_PRIORITY_CAP=0 turns it off)."
+        fi
+    else
+        rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
+        echo "WARNING: could not fill in the player priority setting; it stays off." >&2
     fi
 fi
 # Audi A4 B9 (AUG22) shows its cockpit map in context 72, not 70 (#14). The
@@ -790,6 +856,12 @@ elif [ "$AIRPLAY_ALLOWED" -ne 1 ]; then
         CARPLAY_WHY="this unit has no $AIRPLAY_LIB"
     elif [ -n "$AIRPLAY_TRIAL" ]; then
         CARPLAY_WHY="this unit's CarPlay library is a different build ($AIRPLAY_NOW bytes), and CLUSTERMAP_CARPLAY_TRIAL says $AIRPLAY_TRIAL"
+    elif [ "$AIRPLAY_NOW" = 857727 ]; then
+        # Not "needs a port": the same build runs the map on a US A6/A7 (P3237,
+        # #176); an owner reading "needs a port" waited instead (#157).
+        CARPLAY_WHY="this unit's CarPlay library ($AIRPLAY_NOW bytes) is not car-tested on $TRAIN yet. It runs the CarPlay map on a US Audi A6/A7 (P3237): to try it, add CLUSTERMAP_CARPLAY_TRIAL=857727 to gal_dualscreen.conf and install again (remove the line to undo)"
+    elif [ "$AIRPLAY_NOW" = 857735 ]; then
+        CARPLAY_WHY="this unit's CarPlay library ($AIRPLAY_NOW bytes) is not car-tested on $TRAIN yet. It runs the CarPlay map on VW K3342 and Audi A6/A7 K3341/P3327, but left an Audi A4 K3346's CarPlay black (#14): CLUSTERMAP_CARPLAY_TRIAL=857735 tries it, as a test you can undo by removing the line"
     else
         CARPLAY_WHY="this unit's CarPlay library is a different build ($AIRPLAY_NOW bytes), which needs a port"
     fi
@@ -866,6 +938,9 @@ CP_W_MM=`expr 200 \* $CP_SCALE / 100`
 CP_H_MM=`expr $CP_W_MM \* $CP_H / $CP_W`
 if [ "$CARPLAY_OK" -eq 1 ] && [ "$CP_FRAME" -gt 100 ]; then
     echo "CarPlay map: frame ${CP_W}x${CP_H} (${CP_FRAME} %), shown in the ${MAP_W}x${MAP_H} window"
+    # A larger frame costs decoding time: 160 on a SEAT 1010x376 window fell
+    # behind and the map jumped every few seconds (discussion #193).
+    echo "  (CLUSTERMAP_CARPLAY_FRAME_SCALE costs decoding time; if the map stutters or jumps, use CLUSTERMAP_CARPLAY_SCALE instead: the same smaller look, no extra decoding.)"
 elif [ "$CARPLAY_OK" -eq 1 ] && [ "$CP_SCALE" -ne 100 ]; then
     echo "CarPlay map: display declared as ${CP_W_MM}x${CP_H_MM} mm (${CP_SCALE} %) for the ${MAP_W}x${MAP_H} window"
 fi
@@ -1200,11 +1275,6 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
                 sub(/\[/, "[" injection)
                 patched=1
             }
-            if (in_cp) {
-                sub(/"stopTimeout"[ 	]*:[ 	]*3000/, "\"stopTimeout\":8000")
-                sub(/"restartDelay"[ 	]*:[ 	]*2000/, "\"restartDelay\":3000")
-            }
-            if (in_cp && patched && $0 ~ /^[ 	]*\}/) in_cp=0
             print
         }
         END { if (!patched) exit 3 }
@@ -1358,6 +1428,15 @@ NAVIGNORE_ASKED=`sed -n 's/^CLUSTERMAP_ADD_NAVIGNORE=\([01]\)[ 	]*$/\1/p' \
 # the Audi build from M.I.B., so there it is added when the owner asks.
 NAVIGNORE_NEVER=0
 if train_has "$PROFILES" "$TRAIN" nonavignore; then NAVIGNORE_NEVER=1; fi
+# An Audi A6/A7 C7.5 train with no line in profiles.conf (one that installs
+# through a GAL_PROFILE_TRIAL line): same interface as K3663 and K3341, where
+# NavActiveIgnore and, for CarPlay, the hidden route keep the map during a
+# route. Three owners lost the map at "Go" without them (#127 P3236, P3634,
+# #168 P3327).
+AU57X_UNLISTED=0
+case "$TRAIN" in
+    *_AU57x_*) if ! train_listed "$PROFILES" "$TRAIN"; then AU57X_UNLISTED=1; fi ;;
+esac
 # Which build: the toolbox's patches VW classes (de.vw.mib.asl.*), most of
 # which the A6/A7 C7.5 interface does not have; there the Audi build M.I.B.
 # installs (harman-f; thirdparty/navactiveignore-audi) goes in instead,
@@ -1404,7 +1483,7 @@ else
         echo "         Android Auto (#39). If it does, remove it with the toolbox or" >&2
         echo "         this package's uninstall, or update to MHI2_ER_VWG11_K3342." >&2
     elif sh "$CARD_ROOT/lsd_jar.sh" loaded NavActiveIgnore.jar; then
-        echo "Java check: NavActiveIgnore is loaded (required)."
+        echo "Java check: NavActiveIgnore is loaded (it was already on the unit, or added above)."
         # A6/A7: the VW build there patches classes this interface lacks.
         case "$TRAIN" in
             *_AU*)
@@ -1443,6 +1522,9 @@ else
         if train_has "$PROFILES" "$TRAIN" navignore; then NAV_OK=1; fi
         if [ "$NAV_OK" -eq 0 ] && [ "$NAVIGNORE_ASKED" = 1 ]; then
             NAV_OK=1; NAV_WHY="asked for by CLUSTERMAP_ADD_NAVIGNORE=1 on $TRAIN"
+        fi
+        if [ "$NAV_OK" -eq 0 ] && [ "$AU57X_UNLISTED" -eq 1 ]; then
+            NAV_OK=1; NAV_WHY="A6/A7 C7.5 firmware $TRAIN, as on K3663 and K3341"
         fi
         if [ "$NAV_OK" -eq 1 ]; then
             echo "Java check: NavActiveIgnore is not loaded; adding the $NAVIGNORE_BUILD build ($NAV_WHY)."
@@ -1668,34 +1750,56 @@ fi
 # stock NavAsiaModelListener (tests/navasiazoom_check.sh) that logs each
 # roller step's id and sends only the roller's (model 82137 in that lsd.jxe,
 # from a car's log) to CarPlay.
-#   CLUSTERMAP_CARPLAY_WHEEL_ZOOM=auto (default) | reverse | 0
+#   CLUSTERMAP_CARPLAY_WHEEL_ZOOM=auto (default) | 1 | reverse | 0
 #   CLUSTERMAP_CARPLAY_WHEEL_ZOOM_ID=<number> (navasiazoom only; default 82137)
+# WHEELZOOM_TRY_SIZES: lsd.jxe builds the wheelzoom jar passed
+# tests/wheelzoom_check.sh against but no car has run yet. There it goes on
+# only when the owner asks (1 or reverse), never with auto: K3341's
+# (44051746, GavinPlusPlus #156, 2026-11-25).
+WHEELZOOM_TRY_SIZES=44051746
 WHEELZOOM_REVERSE=$PRELOAD_WRITE_DIR/wheel_zoom_reverse
 WHEELZOOM_ID_FILE=$PRELOAD_WRITE_DIR/wheel_zoom_id
 WZ=`sed -n 's/^CLUSTERMAP_CARPLAY_WHEEL_ZOOM=\([a-z0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+WZ_ASKED=0
 case "$WZ" in
-    ''|auto|1) WZ=auto ;;
-    reverse|0) ;;
-    *) echo "CarPlay map: CLUSTERMAP_CARPLAY_WHEEL_ZOOM=$WZ not understood (auto, reverse or 0); using auto"
+    ''|auto) WZ=auto ;;
+    1|on) WZ=auto WZ_ASKED=1 ;;
+    reverse) WZ_ASKED=1 ;;
+    0) ;;
+    *) echo "CarPlay map: CLUSTERMAP_CARPLAY_WHEEL_ZOOM=$WZ not understood (auto, 1, reverse or 0); using auto"
        WZ=auto ;;
 esac
 WZ_ID=`sed -n 's/^CLUSTERMAP_CARPLAY_WHEEL_ZOOM_ID=\([0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 WZ_LSD=`file_size /ifs/lsd.jxe`
 WZ_NAME=
+WZ_TRY_NOTE=
 if train_has "$PROFILES" "$TRAIN" wheelzoom; then
     WZ_NAME=wheelzoom WHEELZOOM_JAR=ClusterMapWheelZoom.jar WHEELZOOM_LSD_SIZE=44688282
     WZ_ID=   # the roller id is for navasiazoom only
 elif train_has "$PROFILES" "$TRAIN" navasiazoom; then
     WZ_NAME=navasiazoom WHEELZOOM_JAR=ClusterMapNavAsiaZoom.jar WHEELZOOM_LSD_SIZE=43229093
     WZ_ID=${WZ_ID:-82137}
+else
+    for WZ_TRY in $WHEELZOOM_TRY_SIZES; do
+        if [ "$WZ_LSD" = "$WZ_TRY" ]; then
+            if [ "$WZ_ASKED" = 1 ]; then
+                WZ_NAME=wheelzoom WHEELZOOM_JAR=ClusterMapWheelZoom.jar WHEELZOOM_LSD_SIZE=$WZ_TRY
+                WZ_ID=
+            else
+                WZ_TRY_NOTE="checked against this unit's interface but not yet car-tested; CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1 (or reverse) in gal_dualscreen.conf to try it"
+            fi
+        fi
+    done
 fi
 WZ_WHY=
 if [ "$WZ" = 0 ]; then
     WZ_WHY="turned off (CLUSTERMAP_CARPLAY_WHEEL_ZOOM=0)"
 elif [ "$CARPLAY_OK" -ne 1 ]; then
     WZ_WHY="the CarPlay map is not installed"
+elif [ -z "$WZ_NAME" ] && [ -n "$WZ_TRY_NOTE" ]; then
+    WZ_WHY=$WZ_TRY_NOTE
 elif [ -z "$WZ_NAME" ]; then
     WZ_WHY="not made for $TRAIN"
 elif [ "$WZ_LSD" != "$WHEELZOOM_LSD_SIZE" ]; then
@@ -1751,10 +1855,11 @@ fi
 # Audi route. While the CarPlay map is up the watcher puts the tab in MAP view
 # the stock way (GfxStreamController.switchViewMode); 4 s after it ends it
 # puts the tab back to the view it was in. Every step goes to
-# /tmp/clustermap-gfxstate.log. Added where profiles.conf says "gfxkeep" AND
-# lsd.jxe is the build it was checked against; CLUSTERMAP_CARPLAY_GFX_KEEP=0
-# leaves it out.
-GK=`sed -n 's/^CLUSTERMAP_CARPLAY_GFX_KEEP=\([a-z0-9]*\)[ \t]*$/\1/p' \
+# /tmp/clustermap-gfxstate.log. Added when the owner asks for it
+# (CLUSTERMAP_CARPLAY_GFX_KEEP=1; car-tested on one RS7 so far, so off by
+# default) where profiles.conf says "gfxkeep" AND lsd.jxe is the build it was
+# checked against.
+GK=`sed -n 's/^CLUSTERMAP_CARPLAY_GFX_KEEP=\([a-z0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 GK_JAR=ClusterMapGfxKeep.jar
 GK_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_gfxkeep_added
@@ -1860,9 +1965,59 @@ elif [ -r "$IAP2_STOCK" ] && ! grep -q CLUSTERMAP_RGD_PROXY "$IAP2_STOCK" 2>/dev
             echo "CarPlay map: HUD route guidance proxy removed, $RGD_WHY."
         else
             rm -f "$IAP2_DLL.restore" 2>/dev/null || true
+            echo "WARNING: could not restore $IAP2_DLL from $IAP2_STOCK." >&2
         fi
         mount -ur "$APP_MOUNT" 2>/dev/null || true
     fi
+fi
+
+# ---- Java interface: Android Auto cover art on the A3 8V cockpit (#195) ----
+# AAcoverart_hook.jar (kashavsehra, java/androidadio) takes the place of the
+# stock AndroidAuto2ListenerDistributor: it passes every Android Auto event
+# on as before, and also sends the playing track's cover art, title, artist,
+# album and playback time to the cockpit's media tab. AU37x lsd.sh loads
+# lsd.jxe's own class first, so lsd_jar.sh also puts this one jar on the
+# Java launch line (-Xbootclasspath/p:), with lsd.sh checked and kept as
+# lsd.sh.before_AAcoverart_hook.jar; remove puts that line back.
+# Added when the owner asks for it (CLUSTERMAP_AU37X_COVER=1; car-tested on
+# one A3 so far, so off by default), where profiles.conf says "aacover" AND
+# lsd.jxe is the build it was checked against. touch /tmp/aa_debug for a log
+# in /tmp/aacoverart.log.
+AC=`sed -n 's/^CLUSTERMAP_AU37X_COVER=\([a-z0-9]*\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+AC_JAR=AAcoverart_hook.jar
+AC_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_aacover_added
+AC_WHY=
+if [ "$AC" != 1 ]; then
+    AC_WHY="off (CLUSTERMAP_AU37X_COVER=1 turns it on)"
+elif ! train_has "$PROFILES" "$TRAIN" aacover; then
+    AC_WHY="not made for $TRAIN"
+elif [ "`file_size /ifs/lsd.jxe`" != 60645336 ]; then
+    AC_WHY="this unit's interface (lsd.jxe, `file_size /ifs/lsd.jxe` bytes) is not the 60645336-byte build it was made for"
+elif [ ! -r "$CARD_ROOT/carplay/$AC_JAR" ] || [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then
+    AC_WHY="its files are not in this package"
+fi
+if [ -z "$AC_WHY" ]; then
+    if sh "$CARD_ROOT/lsd_jar.sh" add $AC_JAR "$CARD_ROOT/carplay/$AC_JAR"; then
+        if mount -uw /mnt/app 2>/dev/null; then
+            : > "$AC_MARKER"
+            mount -ur /mnt/app 2>/dev/null || true
+        fi
+        echo "Android Auto cover art: on; the cockpit's media tab shows the track's cover, title and time (after a reboot)."
+    else
+        echo "WARNING: could not add $AC_JAR; lsd.sh is unchanged." >&2
+    fi
+elif [ -f "$AC_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $AC_JAR; then
+    if sh "$CARD_ROOT/lsd_jar.sh" remove $AC_JAR; then
+        if mount -uw /mnt/app 2>/dev/null; then rm -f "$AC_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
+        echo "Android Auto cover art: removed, $AC_WHY."
+    else
+        echo "WARNING: could not remove $AC_JAR; lsd.sh is unchanged." >&2
+    fi
+else
+    case "$TRAIN" in
+        *_AU37x_*) echo "Android Auto cover art: not installed, $AC_WHY." ;;
+    esac
 fi
 
 # ---- CarPlay map: keep it when the iPhone starts a route --------------------
@@ -1880,6 +2035,10 @@ HIDE_NAV_WHY="CLUSTERMAP_CARPLAY_HIDE_NAV=1"
 if [ -z "$HIDE_NAV" ] && train_has "$PROFILES" "$TRAIN" hidenav; then
     HIDE_NAV=1
     HIDE_NAV_WHY="the default on $TRAIN; CLUSTERMAP_CARPLAY_HIDE_NAV=0 turns it off"
+fi
+if [ -z "$HIDE_NAV" ] && [ "${AU57X_UNLISTED:-0}" -eq 1 ]; then
+    HIDE_NAV=1
+    HIDE_NAV_WHY="the default on A6/A7 C7.5 firmware without its own line (#168); CLUSTERMAP_CARPLAY_HIDE_NAV=0 turns it off"
 fi
 if mount -uw "$APP_MOUNT" 2>/dev/null; then
     if [ "$HIDE_NAV" = 1 ] && [ "$CARPLAY_OK" -eq 1 ]; then

@@ -12,6 +12,29 @@ N=1
 while [ -e "$HERE/run_logs/$N" ]; do N=`expr $N + 1`; done
 OUT=$HERE/run_logs/$N
 mkdir -p $OUT
+# limited NAME SECS COMMAND...: run COMMAND in the background, stop it after
+# SECS seconds, and say so in limits.txt. A query that waits forever on some
+# unit then costs only its own file, never the logs after it. Needs sleep
+# (HAS_SLEEP); callers without it run the command as before or skip it.
+HAS_SLEEP=0
+if command -v sleep >/dev/null 2>&1; then HAS_SLEEP=1; fi
+limited()
+{
+    LN=$1; LS=$2; shift; shift
+    ${1+"$@"} &
+    LP=$!
+    LI=0
+    while kill -0 $LP 2>/dev/null; do
+        if [ $LI -ge $LS ]; then
+            kill -9 $LP 2>/dev/null
+            echo "$LN: stopped after $LS s" >> $OUT/limits.txt
+            break
+        fi
+        sleep 1
+        LI=`expr $LI + 1`
+    done
+    wait $LP 2>/dev/null || :
+}
 cp /tmp/gal_dualscreen.log /tmp/stream-player.log /tmp/gal_kombi_ready /tmp/clustermap_final.txt /tmp/VCAndroidAuto.log $OUT/ 2>/dev/null
 sloginfo > $OUT/sloginfo.txt 2>&1
 pidin ar > $OUT/pidin_ar.txt 2>&1
@@ -30,9 +53,24 @@ grep -n -e 'Xbootclasspath' -e '^BOOTCLASSPATH=' /mnt/app/eso/hmi/lsd/lsd.sh > $
 # write before it exits (as in GEM/collect_for_porting.sh).
 # gd lists every window with its size; 33 is the stock cluster map. gc lists
 # every context with the windows it shows (#99, #105).
+# Each query has 10 s: on a Golf P4521 "dmdt gc" once waited on the display
+# manager for good and Save logs stopped there (2026-11-24). dmdt_q always
+# runs in a subshell (background or brackets), so its exec replaces only that
+# and the time limit stops dmdt itself.
+dmdt_q()
+{
+    cd /eso || exit 1
+    LD_PRELOAD="$HERE/lib/libdmdt_flush.so"; LD_LIBRARY_PATH=/eso/lib:/lib:/usr/lib
+    IPL_CONFIG_DIR=/etc/eso/production
+    export LD_PRELOAD LD_LIBRARY_PATH IPL_CONFIG_DIR
+    exec ./bin/apps/dmdt $1
+}
 for c in gs gd gc; do
-    ( cd /eso && LD_PRELOAD="$HERE/lib/libdmdt_flush.so" LD_LIBRARY_PATH=/eso/lib:/lib:/usr/lib \
-      IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt $c ) > $OUT/dmdt_$c.txt 2>&1
+    if [ $HAS_SLEEP = 1 ]; then
+        limited dmdt_$c 10 dmdt_q $c > $OUT/dmdt_$c.txt 2>&1
+    else
+        ( dmdt_q $c ) > $OUT/dmdt_$c.txt 2>&1
+    fi
 done
 # What this unit is: which commands it lacks, and its gal against the profiles.
 if [ -r "$HERE/scripts/lib_unit.sh" ]; then
@@ -60,11 +98,6 @@ fi
         done
     done
 } > $OUT/tool_versions.txt 2>&1
-# The same checks the simulator runs (tests/unit_sim/probe_compare.sh).
-if [ -r "$HERE/scripts/unit_probe.sh" ]; then
-    sh "$HERE/scripts/unit_probe.sh" "$OUT/probe_work" > $OUT/tool_probe.txt 2>&1 || :
-    rm -rf "$OUT/probe_work" 2>/dev/null
-fi
 # The cockpit display (window 33) only appears in 'gs' while the cockpit is in
 # map view. Say so in the file, so a capture taken in another view is not read
 # as a unit that cannot show a map. Audi uses context 72 (profiles.conf).
@@ -103,15 +136,49 @@ grep stream-player $OUT/pidin_ar.txt >/dev/null 2>&1 && PLAYER_UP=yes
 cat $OUT/context_check.txt >> $OUT/dmdt_gs.txt 2>/dev/null
 # CarPlay map: the supervisor, its player, and harman-f's hook state.
 mkdir -p $OUT/carplay
-cp /tmp/carplay_cluster.log /tmp/stream-player-carplay.log /tmp/altscreen111.log \
+cp /tmp/carplay_cluster.log /tmp/stream-player-carplay.log /tmp/altscreen111.log /tmp/altscreen111.log.1 \
    /tmp/mibr-carplay111.state /tmp/mibr-carplay111.heartbeat /tmp/mibr-alt111-gen2.status \
    /tmp/clustermap-wheelzoom.log /tmp/clustermap-gfxstate.log /tmp/clustermap-rgd.log \
-   /tmp/clustermap-rgd.state /dev/shmem/iap2.log /etc/mm/iap2.cfg \
+   /tmp/clustermap-rgd.state /tmp/aacoverart.log /dev/shmem/iap2.log /etc/mm/iap2.cfg \
    /mnt/system/etc/scripts/startncm.sh /mnt/system/etc/scripts/stopncm.sh \
    /mnt/system/etc/usblauncher_otg.lua /ramdisk/pps/device/usb_ctrl1 \
    /mnt/app/armle/lib/dll/ipod-drvr-iap2.stock.so $OUT/carplay/ 2>/dev/null
 grep -n -e dio_manager -e libcarplay -e ALTSCREEN111 /mnt/system/etc/eso/production/smartphone_integrator.json > $OUT/carplay/config_lines.txt 2>&1
 grep -n carplay0 /mnt/system/etc/pf*.conf > $OUT/carplay/firewall_lines.txt 2>&1
+# CarPlay cover (#19, #62): the unit's iAP2 stack asks the iPhone for the
+# artwork (iap2.cfg [nowplaying] ArtworkFileTransferIdentifier) and publishes
+# now-playing to PPS, but DSICarplay never sent a cover to the cockpit jar.
+# Read-only: where the artwork lands. Best taken while a CarPlay track plays.
+# Plain sh, ls, sed and cat: find is not on every unit.
+cover_paths()
+{
+    D=
+    while read -r L; do
+        case "$L" in
+            */*:) D=${L%:} ;;
+            *[Ii][Aa][Pp]*|*[Nn]ow[Pp]lay*|*[Aa]rtwork*|*[Ii][Pp]od*|*[Cc]ar[Pp]lay*|*[Cc]over*|*.jpg|*.jpeg|*.png)
+                echo "$D/$L" ;;
+        esac
+    done
+}
+{
+    echo "--- PPS entries about the phone's media"
+    ls -R /pps 2>/dev/null | sed -n 1,4000p | cover_paths | sed -n 1,200p
+    echo "--- image or artwork files in memory"
+    ls -R /tmp /dev/shmem /var/tmp 2>/dev/null | sed -n 1,4000p | cover_paths | sed -n 1,200p
+} > $OUT/carplay/cover_paths.txt 2>&1
+{
+    for P in `sed -n 's|^\(/pps/.*\)$|\1|p' $OUT/carplay/cover_paths.txt | sed -n 1,40p`; do
+        if [ -f "$P" ]; then
+            echo "=== $P"
+            sed -n 1,80p "$P" 2>&1
+        fi
+    done
+    echo "=== image files"
+    for P in `sed -n '/^\/pps\//d; /^\//p' $OUT/carplay/cover_paths.txt | sed -n 1,40p`; do
+        if [ -f "$P" ]; then ls -l "$P" 2>&1; fi
+    done
+} > $OUT/carplay/cover_pps.txt 2>&1
 # Crash archives the unit's dumper keeps (pidin: dumper -d /mnt/ota/system/core).
 # List them all, and copy the newest one of dio_manager (the CarPlay program,
 # #111: CarPlay stops at start-up with NavActiveIgnore) and of gal (Android
@@ -129,6 +196,21 @@ for CORE_OF in dio_manager gal.core; do
         echo "not copied (over 8 MB): $CORE ($CORE_SIZE bytes)" >> $OUT/core_listing.txt
     fi
 done
+# The tool probe runs last, under a time limit, so a check that hangs on
+# some unit costs only its own file, never the logs above: v1.2.10's tool
+# probe stopped Save logs before the CarPlay files on a K3342 and a P3236
+# (#62). The tool probe gets 60 s: a Golf P4521 needs more than 20 for its
+# 161 checks (v1.2.11 stopped it after 68). Without sleep there is no way to
+# time them, so they are left out.
+if [ $HAS_SLEEP = 1 ]; then
+    # The same checks the simulator runs (tests/unit_sim/probe_compare.sh).
+    if [ -r "$HERE/scripts/unit_probe.sh" ]; then
+        limited tool_probe 60 sh "$HERE/scripts/unit_probe.sh" "$OUT/probe_work" > $OUT/tool_probe.txt 2>&1
+        rm -rf "$OUT/probe_work" 2>/dev/null
+    fi
+else
+    echo "probes skipped: no sleep command to time them" >> $OUT/limits.txt
+fi
 sync 2>/dev/null
 ls -l $OUT
 echo "Done: ClusterMap/run_logs/$N. Wait a few seconds, then take the SD card to the laptop."

@@ -82,8 +82,15 @@ uninstall on the first screen, and three screens under it:
 | `ClusterMapSupport` | Files for porting, the turn-arrows switch, the hardware decoder check, performance figures in the log |
 
 Anything else is a line in `ClusterMap/gal_dualscreen.conf`: change it, then
-install again. Every setting, the values owners settled on, and the green
-menu and SSH routes are in the [Install guide](docs/Install.md).
+install again. **Why there are settings:** the cockpits differ (800×480 on
+most VWs, 1010×376 on SEAT and Skoda, 1440×455 on many Audis, 800×298 on the
+A6/A7, each with different dials), the phones size their maps from numbers
+the car gives them, and some fixes suit only some cars. So everything ships
+as `auto` (the values owners of your car have tested) or switched off. The
+[Settings](docs/Settings.md) page explains each one, grouped by what it
+fixes; the file on the card uses the same sections. The values owners
+settled on, and the green menu and SSH routes, are in the
+[Install guide](docs/Install.md).
 
 **Updating:** install the new release over the old one; your settings are
 kept. **Uninstall:** green menu > `ClusterMap` > **Uninstall and restore
@@ -94,7 +101,7 @@ original state**, then reboot (or see the [FAQ](docs/FAQ.md#installing-and-updat
 The [FAQ](docs/FAQ.md) answers the ones that come up most: which cars work,
 updating, where settings are, the map going when a route starts, sending
 logs, what the cockpit can and cannot show, CarPlay sizes. Write in any
-language. Other questions: [Discussions > Q&A](https://github.com/MacsInSpace/mib-cluster-map/discussions/categories/q-a).
+language. Other questions: open an [issue](https://github.com/MacsInSpace/mib-cluster-map/issues) with your car, firmware train and `update_result.txt`.
 
 ## Where the project stands
 
@@ -115,9 +122,12 @@ step-by-step for porting your own car.
 | Page | For |
 |---|---|
 | [FAQ](docs/FAQ.md) | Supported cars, updating, common problems, what it can and cannot do |
+| [Features](docs/Features.md) | Every feature asked for: available, on the to-do list, not possible, not planned |
 | [Install guide](docs/Install.md) | Install routes, the menu, settings, logs, safety and recovery, getting your unit added |
+| [Settings](docs/Settings.md) | Every setting, why it exists, and when to change it |
 | [CarPlay](docs/CarPlay.md) | The CarPlay map: design, status, testing |
 | [Development](docs/Development.md) | How it works, what was learned, adding a firmware, building |
+| [Native wireless](docs/research/wireless.md) | Why the unit itself won't do wireless Android Auto or CarPlay (2.4 GHz only), and the tests |
 | [Contributing](CONTRIBUTING.md) | Forks, pull requests, using an AI assistant, and porting your own car |
 
 ## Reporting a problem
@@ -157,7 +167,8 @@ addresses.
   player priority setting, car-tested on his Superb and merged back here.
 - **kashavsehra** (Kash): the Audi A3/S3 8V from first request to one of the
   best-running cars (#51): its profile, the manual crop (#85) and the
-  720p/1080p modes with the hardware display path (#125), plus research
+  720p/1080p modes with the hardware display path (#125), Android Auto
+  cover art and playback time on the A3 cockpit (#195), plus research
   and help for other owners across dozens of threads.
 - **uvera**: the Audi A6/A7 C7.5 install fix, the CarPlay steering-wheel
   zoom and the Audi NavActiveIgnore (#91), and the Chinese `K1006_2` (#93).
