@@ -49,6 +49,7 @@ Car support is a separate question: see
 | <a id="todo-k3342-carplay-track"></a>CarPlay track info that refreshes by itself | VW `K3342` | The title changes only when you go back into the media page | #62 |
 | <a id="todo-k3342-music"></a>Android Auto track title with the turn-info build | VW `K3342` | Cover shows, title missing on one car | #65 |
 | <a id="todo-carplay-hud"></a>CarPlay turn arrows on the factory HUD and in the dials | VW, Audi | Leads in PR #180 | #179 |
+| <a id="todo-carplay-switch"></a>A green-menu switch for the CarPlay map (the map ON/OFF switch is for Android Auto) | All with the CarPlay map | Today: `CLUSTERMAP_CARPLAY=0` and install again | #225 |
 | <a id="todo-carplay-cover"></a>CarPlay cover art on the cockpit | All | The car's CarPlay service passes on title, artist and album only | #19, #162 |
 
 ## Being looked at
@@ -59,9 +60,9 @@ Asked recently; the answer is in the issue when there is one.
 |---|---|
 | <a id="look-aa-audi-hud"></a>Android Auto turn arrows on the Audi A6/A7 factory HUD and cluster | #215 |
 | <a id="look-roundabout-no-map"></a>Wrong roundabout arrows on a cockpit without map view (Google Maps) | discussion #221 |
-| <a id="look-svm"></a>"Fix SVM" (clear the software-version fault) in the green menu | #214 |
 | <a id="look-roller-presets"></a>Steering-wheel roller to step through map presets | #205 |
 | <a id="look-touchpad"></a>MMI touchpad as a cursor in Google Maps | #107 |
+| <a id="look-hud-next"></a>Next manoeuvre on the VW HUD before the last 200 m | discussion #229 |
 
 ## Not possible
 
@@ -90,9 +91,11 @@ depend on the phone, the app or the car, not on this project.
 | <a id="no-data-bar"></a>~~Speed, oil temperature or other car data drawn over the map~~ | | #187 |
 | <a id="no-rear-camera"></a>~~Rear camera or drive modes on the cockpit~~ | The camera is a hardware video layer on the centre screen | #147 |
 | <a id="no-car-model"></a>~~3D car model, cockpit colours, other Audi coding~~ | See [Toprr's database](https://github.com/Toprr/audi-a6-a7-c7-mib2-high-diy-info-database-carplay-cockpit-overlay-vehicle-data-3d-car-model-kzb-mods) | #210 |
-| <a id="no-guidance-extras"></a>~~Arrival time, remaining distance and lanes in the car's own guidance~~ | Needs a guidance jar per firmware; maybe later | #119 |
+| <a id="no-guidance-extras"></a>~~Arrival time, remaining distance and lanes in the car's own guidance~~ | Needs a guidance jar per firmware; maybe later | #119, #227 |
 | <a id="no-analogue-arrows"></a>~~CarPlay arrows on the small display between analogue dials~~ | No map window there; see chrzanowy/mhi2-aid-carplay | #46 |
 | <a id="no-overview"></a>~~Centre screen leaving route overview when the cockpit leaves map view~~ | Reopens with a Save logs from a current release | #48 |
 | <a id="no-other-platforms"></a>~~MIB2 Standard, Delphi, TechniSat, MIB3, MH2P~~ | Different platforms; see [the FAQ](FAQ.md#other-units) | #87, #88, #117, #138 |
 | <a id="no-tt"></a>~~Audi TT 8S `P5098`~~ | No map window to replace; Tristar10's audi-tt-8s-altscreen covers the US TT | #99 |
 | <a id="no-video"></a>~~Video on the driver's display~~ | | #76, #103 |
+| <a id="no-svm"></a>~~"Fix SVM" in the green menu~~ | This package changes no firmware or module versions, so it doesn't cause the fault; use [M.I.B.](https://github.com/Mr-MIBonk/M.I.B._More-Incredible-Bash)'s own fix | #214 |
+| <a id="no-tel-button"></a>~~MMI "TEL" button opening CarPlay~~ | Changes the car's own menus | discussion #234 |

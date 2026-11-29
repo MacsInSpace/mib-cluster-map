@@ -518,7 +518,10 @@ before. AAWireless (including TWO) and a Motorola MA1 are reported working.
 again. CarPlay then stays stock, so the adapter works, and the Android Auto
 map stays; only the CarPlay map on the cockpit goes. Reported working with
 the CarPlay map: Ottocast (Otto) Mini Pico (#58, #111), Carlinkit 5.0
-(#176) and the adapter in #209. Reported not working: TrolinkTek 4 (#207).
+(#176), the adapter in #209, and on an A6 C7.5 `K1006_2` an Ottocast
+CA525-M2, a Junyong M2 and a Fenhang C2C (#228). Reported not working:
+TrolinkTek 4 (#207), and an unbranded adapter that reaches the iPhone over
+Bluetooth only (#228): the ones that work connect to the iPhone over Wi-Fi.
 
 </details>
 
