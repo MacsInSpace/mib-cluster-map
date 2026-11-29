@@ -38,6 +38,7 @@ Car support is a separate question: see
 | <a id="carplay-zoom"></a>Steering-wheel zoom of the CarPlay map | Audi A6/A7 C7.5 `K3663`, `K1006_2`; trial on `K3341` | On by itself; `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` on `K3341`. Both directions again since v1.2.14 | #156, #171, #128 |
 | <a id="wheel-keys"></a>Steering-wheel buttons as next / previous song (CarPlay) | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapWheelKeys` > 2, or `CLUSTERMAP_WHEEL_KEYS=remap`. Voice button = next (hold: fast-forward), nav-info button = previous (hold: rewind), double tap = the button's own job | #171 |
 | <a id="media-tab"></a>Song title in the cockpit's Media tab, rows without "Track:/Artist:/Album:" (CarPlay) | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapMediaText` > 2 (all), or each on its own; `CLUSTERMAP_MEDIA_TEXT_TAB=1`, `_ROWS=1`. Also hides the "Apple CarPlay" line (> 8, `CLUSTERMAP_MEDIA_TEXT_HEADER=1`) | #171 |
+| <a id="tel-key"></a>Console TEL button opens CarPlay / Android Auto, with the TEL light | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapTelKey` > 6 (all), or `CLUSTERMAP_TEL_KEY=smartphone` | #171, discussion #234 |
 | <a id="view-insets"></a>Different insets per cockpit view | Cars with several views (A3 8V, SEAT large dials) | `GAL_SECONDARY_LARGE_INSETS`, `_SPORT_INSETS`, green menu `ClusterMapSupport` 7-9 | #183, #211 |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
 
@@ -101,4 +102,3 @@ depend on the phone, the app or the car, not on this project.
 | <a id="no-tt"></a>~~Audi TT 8S `P5098`~~ | No map window to replace; Tristar10's audi-tt-8s-altscreen covers the US TT | #99 |
 | <a id="no-video"></a>~~Video on the driver's display~~ | | #76, #103 |
 | <a id="no-svm"></a>~~"Fix SVM" in the green menu~~ | This package changes no firmware or module versions, so it doesn't cause the fault; use [M.I.B.](https://github.com/Mr-MIBonk/M.I.B._More-Incredible-Bash)'s own fix | #214 |
-| <a id="no-tel-button"></a>~~MMI "TEL" button opening CarPlay~~ | Changes the car's own menus | discussion #234 |

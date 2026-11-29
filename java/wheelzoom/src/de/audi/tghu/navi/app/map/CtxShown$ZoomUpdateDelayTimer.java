@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import de.audi.atip.timer.Timer;
 import de.audi.atip.timer.TimerListener;
 import local.clustermap.MediaText;
+import local.clustermap.TelKey;
 import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
 
@@ -100,6 +101,13 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
         // settings file is missing or its CLUSTERMAP_MEDIA_TEXT_* lines say 0.
         try {
             MediaText.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The console TEL key opens CarPlay / Android Auto (TelKey): off
+        // when the installer's settings file is missing or says 0.
+        try {
+            TelKey.start();
         } catch (Throwable t) {
             // never stop the navigation loading
         }
