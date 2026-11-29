@@ -73,8 +73,8 @@ depend on the phone, the app or the car, not on this project.
 | Request | Why | Issues |
 |---|---|---|
 | <a id="np-speed-limit"></a>Speed limit from Google Maps or Waze | Android Auto doesn't send it to the car. The cockpit's own sign comes from the car's camera (VCDS coding) | #32, #132, #159 |
-| <a id="np-alerts"></a>Speed cameras, police, hazards, traffic bubbles | The apps leave them out of the cockpit picture | #57, #98, #133, discussion #199, discussion #202 |
-| <a id="np-waze-day"></a>Waze in day colours on the cockpit | Waze always draws it dark (reported to Waze) | #129, #20, discussion #199 |
+| <a id="np-alerts"></a>Speed cameras, police, hazards, traffic bubbles | The apps leave them out of the 800×480 cockpit picture; with a bigger picture Waze and Yanosik showed speed cameras on one car (#154), at the cost of decoding time and smaller text | #57, #98, #133, discussion #199, discussion #202 |
+| <a id="np-waze-day"></a>Waze in day colours on the cockpit | Waze before 5.28 always draws it dark. Waze 5.28 (beta) switches with the headlights on one VW so far: update Waze | #129, #20, discussion #199, #239 |
 | <a id="np-aa-zoom"></a>Zooming the Android Auto map | Android Auto has no zoom for the cockpit map | #63, #96, #116, #136 |
 | <a id="np-layers"></a>Satellite view, Google Maps' arrival time, Waze's second manoeuvre on the cockpit | The app chooses what the cockpit picture contains | #63, #154, #175, discussion #202 |
 | <a id="np-turn-card"></a>Hiding the app's own turn card on the map | Drawn by the app | #219 |

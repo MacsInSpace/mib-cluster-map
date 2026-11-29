@@ -98,8 +98,9 @@ VW `K3342` (#58).
 <summary><code>GAL_SECONDARY_UI_THEME</code>: day/night (shipped: <code>0</code>, follows the headlights)</summary>
 
 `0` follows the headlights like the centre screen, `1` is always light, `2`
-always dark. Google Maps follows it. **Waze always draws its cockpit map
-dark**, whatever is set (a Waze bug, reported to Google). `1` or `2` uses two
+always dark. Google Maps follows it. **Waze before 5.28 draws its cockpit map
+dark**, whatever is set (a Waze bug, reported to Google); Waze 5.28 (beta,
+November 2026) follows the headlights on at least one VW (#239). `1` or `2` uses two
 bytes of the insets message, so fewer insets can go above 127. Also in the
 green menu: `ClusterMapPicture`.
 

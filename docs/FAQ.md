@@ -559,10 +559,14 @@ No. These are all decided by the phone or the car:
   does where it has the data (#159). The speed-limit sign the cockpit shows
   on its own comes from the car's camera and map, and is coded with VCDS, not
   here (#132).
-- **Speed cameras, police, hazards, traffic bubbles:** Waze and Google Maps
-  leave them out of the picture they draw for the cockpit (#57, #98, #133,
-  discussion #202). Only Waze can change that; a request from owners to Waze
-  helps.
+- **Speed cameras, police, hazards, traffic bubbles:** at the usual 800×480
+  picture Waze and Google Maps leave them out of the cockpit map (#57, #98,
+  #133, discussion #202). With a bigger picture the apps draw more: on an
+  Arteon `P4512_2` set to 1010×460, Waze and Yanosik showed speed-camera
+  icons and every app showed the arrival time (#154). Your mileage may vary:
+  a bigger picture costs decoding time (fewer pictures a second on some
+  units) and makes text smaller, and which extras appear is still the app's
+  choice.
 - **Current speed or other car data over the map:** not planned (#187).
 
 </details>
@@ -586,12 +590,15 @@ Track info goes to the cockpit's own media page instead (see
   size (`GAL_SECONDARY_DPI`) and the area the app keeps clear
   (`GAL_SECONDARY_INSETS`), not the content. At a high DPI Google Maps drops
   its arrival card.
-- **Layers and cards**: satellite view (#63, #175), Google Maps' arrival
-  time (#154) and Waze's second manoeuvre (discussion #202) are the app's
-  choice for the cockpit picture. Apple Maps on CarPlay does show the
-  arrival time.
-- **Day and night**: Google Maps follows the car. Waze stays dark on the
-  cockpit whatever the centre screen shows (#129, #40). The green menu can
+- **Layers and cards**: satellite view (#63, #175) and Waze's second
+  manoeuvre (discussion #202) are the app's choice for the cockpit picture.
+  The arrival time shows in Apple Maps on CarPlay, and in Google Maps and
+  Waze when the picture is bigger than 800×480 (#154; see
+  [speed cameras](#speed-limits) for the cost).
+- **Day and night**: Google Maps follows the car. Waze stayed dark on the
+  cockpit whatever the centre screen showed (#129, #40), until Waze 5.28
+  (beta, November 2026): on kronk78's e-Golf it now switches with the
+  headlights (#239). Older Waze versions stay dark. The green menu can
   force light or dark (`ClusterMapPicture`).
 - **The car's own overlays**: lines the cockpit draws over its map, such as
   the street name bar on an Audi A6/A7, stay there (#126). Raise the bottom
