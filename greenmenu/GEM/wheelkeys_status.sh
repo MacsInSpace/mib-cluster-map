@@ -12,7 +12,7 @@ if sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar; then
 else
     echo "Steering-wheel zoom jar: not loaded; the wheel keys need it (AU57x K3663)."
 fi
-MODE=`setting CLUSTERMAP_WHEEL_KEYS remap`
+MODE=`setting CLUSTERMAP_WHEEL_KEYS 0`   # off by default
 NEXT=`setting CLUSTERMAP_WHEEL_KEYS_NEXT 140001`
 PREV=`setting CLUSTERMAP_WHEEL_KEYS_PREV 40961`
 DNEXT=`setting CLUSTERMAP_WHEEL_KEYS_DOUBLE_NEXT 1`

@@ -48,7 +48,7 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
         if [ -r /tmp/clustermap-wheelzoom.log ]; then tail -2 /tmp/clustermap-wheelzoom.log | sed 's/^/    /'; fi
         WK=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
         case "$WK" in
-            ''|remap) echo "  wheel keys: on (ClusterMapWheelKeys > 1 for details)" ;;
+            remap) echo "  wheel keys: on (ClusterMapWheelKeys > 1 for details)" ;;
             log) echo "  wheel keys: log only (ClusterMapWheelKeys > 1 for details)" ;;
             *) echo "  wheel keys: off" ;;
         esac

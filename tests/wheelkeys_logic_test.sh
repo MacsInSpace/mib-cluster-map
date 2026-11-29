@@ -60,7 +60,7 @@ public class Run {
         String got2 = log.toString();
 
         String want1, want2;
-        if (mode.equals("log")) {
+        if (mode.equals("log") || mode.equals("default")) {
             want1 = "sds:down(140001) sds:up(140001) navi:down(40961) navi:up(40961) sdslong:down(140002) navi:typed(40961) ";
             want2 = "sds2:down(140001) sds2:up(140001) navi:typed(40961) ";
         } else {
@@ -161,7 +161,8 @@ JAVA
 javac --release 11 -nowarn -d "$T" "$T/Run.java"
 for MODE in log default remap; do
     # The unit's copy of gal_dualscreen.conf, as the installer writes it.
-    # "default": no active line at all, which must remap (on by default).
+    # "default": no active line at all, which must leave every key stock
+    # (off by default).
     if [ "$MODE" = default ]; then
         printf '# settings\n#CLUSTERMAP_WHEEL_KEYS=0\n' > "$T/gal_dualscreen.conf"
     else

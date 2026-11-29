@@ -22,10 +22,10 @@ import java.lang.reflect.Method;
  * Settings: the unit's own copy of gal_dualscreen.conf, read again whenever
  * it changes (checked every 2 s), so the green menu's switches
  * (ClusterMapWheelKeys, scripts/menu_switch.sh) count at once:
- *   CLUSTERMAP_WHEEL_KEYS=0|log|remap   remap (also with no line, the
- *       default): as log, and the two buttons below become next/previous
- *       track; log: watched keys are logged and passed on; 0: every key as
- *       stock. No settings file at all: every key as stock.
+ *   CLUSTERMAP_WHEEL_KEYS=0|log|remap   remap: as log, and the two
+ *       buttons below become next/previous track; log: watched keys are
+ *       logged and passed on; 0, or no line (the default): every key as
+ *       stock.
  *   CLUSTERMAP_WHEEL_KEYS_NEXT=<model>  default 140001 (the SDS PTT_BUTTON,
  *       the voice key; it reports press and release, so holding it seeks);
  *       0 leaves it stock. While the voice key is remapped its long, double
@@ -60,23 +60,6 @@ public final class WheelKeys implements Runnable {
     private static final int DEFAULT_PREV = 40961;
 
     static final int OFF_MODE = 0, LOG_MODE = 1, REMAP_MODE = 2;
-
-    /* The lsd.jxe build every model id here was read from (MU1425,
-     * MHI2_ER_AU57x_K3663). The hook can also add this jar on another build
-     * as an owner-asked trial (WHEELZOOM_TRY_SIZES in enable_hook.sh); there
-     * the add-ons this jar carries besides the zoom stay off unless their
-     * own settings lines turn them on. */
-    static final long CHECKED_LSD_SIZE = 44688282L;
-
-    /** True when lsd.jxe is there and is not the build checked above. */
-    static boolean otherBuild() {
-        try {
-            File f = new File(System.getProperty("clustermap.lsd", "/ifs/lsd.jxe"));
-            return f.exists() && f.length() != CHECKED_LSD_SIZE;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
 
     /* Watched in log mode: the voice key's four models, the nav-info and
      * joker candidates, and the car's own next/previous keys for comparison. */
@@ -319,8 +302,9 @@ public final class WheelKeys implements Runnable {
             return false;
         }
         confStamp = stamp;
-        // On by default: an installed unit without the line remaps.
-        int newMode = f.exists() && !otherBuild() ? REMAP_MODE : OFF_MODE, next = DEFAULT_NEXT, prev = DEFAULT_PREV;
+        // Off by default (opt-in until a second car of the train confirms
+        // it): only CLUSTERMAP_WHEEL_KEYS=remap or log turns it on.
+        int newMode = OFF_MODE, next = DEFAULT_NEXT, prev = DEFAULT_PREV;
         boolean haveMode = false, haveNext = false, havePrev = false;
         boolean dNext = true, dPrev = true, haveDNext = false, haveDPrev = false;
         FileInputStream in = null;
