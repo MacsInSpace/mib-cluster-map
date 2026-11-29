@@ -169,10 +169,14 @@ public final class GfxKeepCheck {
         checkMethod("org/dsi/ifc/ddp20/FrameUpdate", "<init>", "(II)", false, false);
         checkMethod("org/dsi/ifc/ddp20/UpdateRequest", "<init>", "(I[Lorg/dsi/ifc/ddp20/FrameUpdate;)", false, false);
 
-        /* Framework & SysConst */
+        /* Framework, CarPlay session liveness, & SysConst */
         checkMethod("de/audi/atip/base/IFrameworkAccess", "getSysApp", "()", false, false);
         checkMethod("de/audi/atip/base/IFrameworkAccess", "getBundleCxt", "()", false, false);
         checkMethod("de/audi/atip/base/IFrameworkAccess", "startDSIService", "(Ljava/lang/String;I)", false, false);
+        checkMethod("org/osgi/framework/BundleContext", "getServiceReference", "(Ljava/lang/String;)", false, false);
+        if (lookup("org/dsi/ifc/carplay/DSICarplay") == null) {
+            fail("class not found: org/dsi/ifc/carplay/DSICarplay");
+        }
         checkMethod("de/audi/atip/sysapp/ISysApp", "getChoiceModelApp", "(I)", false, false);
         checkMethod("de/audi/atip/hmi/modelaccess/ChoiceModelApp", "getValue", "()", false, false);
         checkMethod("de/audi/atip/hmi/modelaccess/ChoiceModelApp", "setValue", "(I)", false, false);

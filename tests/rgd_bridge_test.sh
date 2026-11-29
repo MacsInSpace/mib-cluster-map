@@ -699,10 +699,52 @@ public class RunRgdTest {
             throw new IllegalStateException("Auto-fallback to direct DDP2 path did not fire at 3.2s");
         }
 
+        /* 7. Mid-route USB cable yank: mm-ipod pid exits while state file still says active=1 */
+        stateCls.getField("simulateConfirmFrame5").setBoolean(null, true);
+        Field procRootField = gkCls.getDeclaredField("procRoot");
+        procRootField.setAccessible(true);
+        File fakeProc = new File(args[0], "fakeproc");
+        File pidEntry = new File(fakeProc, "4242");
+        pidEntry.mkdirs();
+        procRootField.set(null, fakeProc.getAbsolutePath());
+
+        writeFile("/tmp/gal_dualscreen.conf", "CLUSTERMAP_RGD_PATH=stock\n");
+        writeFile("/tmp/clustermap-rgd.state", "pid=4242\n" + activeRightTurn.replace("seq=2", "seq=8"));
+        stepRgd.invoke(gk, new Object[] {new Long(45000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Route with live pid=4242 did not start");
+        }
+        /* Simulate mm-ipod PID 4242 killed on cable pull (state file untouched with active=1) */
+        pidEntry.delete();
+        stepRgd.invoke(gk, new Object[] {new Long(45500L), Boolean.FALSE}); /* +500 ms */
+        if (csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("HUD stayed active after mm-ipod PID 4242 exited");
+        }
+        /* Orphaned active=1 file from dead PID must NOT re-activate HUD on subsequent polls */
+        stepRgd.invoke(gk, new Object[] {new Long(46000L), Boolean.FALSE});
+        if (csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Dead PID's orphaned active=1 file re-activated HUD");
+        }
+        procRootField.set(null, "/proc");
+
+        /* 8. Mid-route dio_manager supervisor exit (/tmp/carplay_cluster.pid removed) clears immediately */
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=2", "seq=9"));
+        stepRgd.invoke(gk, new Object[] {new Long(50000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Route seq=9 did not start");
+        }
+        new File("/tmp/carplay_cluster.pid").delete();
+        stepRgd.invoke(gk, new Object[] {new Long(50500L), Boolean.FALSE}); /* +500 ms */
+        if (csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("HUD stayed active after carplay_cluster.pid disappeared");
+        }
+
         String logText = readLog();
         if (logText.indexOf("RGD stock re-assert") < 0
                 || logText.indexOf("RGD reroute hold") < 0
-                || logText.indexOf("RGD stock path fallback") < 0) {
+                || logText.indexOf("RGD stock path fallback") < 0
+                || logText.indexOf("mm-ipod pid 4242 exited") < 0
+                || logText.indexOf("supervisor exited") < 0) {
             throw new IllegalStateException("Expected diagnostic log entries missing:\n" + logText);
         }
 

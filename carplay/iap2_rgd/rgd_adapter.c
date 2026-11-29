@@ -117,6 +117,7 @@ static void write_state_file(void) {
     g_seq++;
     len = snprintf(buf, sizeof(buf),
         "seq=%u\n"
+        "pid=%ld\n"
         "active=%d\n"
         "route_state=%d\n"
         "prev_route_state=%d\n"
@@ -148,6 +149,7 @@ static void write_state_file(void) {
         "source_name=%s\n"
         "end=1\n",
         g_seq,
+        (long)getpid(),
         active,
         g_state.route_known ? g_state.route_state : 0,
         g_state.prev_route_state,
@@ -482,5 +484,14 @@ void rgd_install(void *handle, uintptr_t *driver) {
         "route-guidance adapter installed (init_slot=%d pkt_slot=%d ident_slot=%d id=%u)",
         init_slot, pkt_slot, ident_slot, (unsigned)table[ident_slot].id);
     log_line(line);
+}
+
+__attribute__((destructor)) static void rgd_fini(void) {
+    if (pthread_mutex_trylock(&lock) == 0) {
+        if (transport_ready || accepted || got_520x) {
+            reset_session_locked("mm-ipod exiting; route-guidance state cleared");
+        }
+        pthread_mutex_unlock(&lock);
+    }
 }
 

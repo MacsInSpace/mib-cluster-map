@@ -51,6 +51,7 @@ public final class GfxKeep implements Runnable {
     private static final int MAP = 2;
 
     private static final Object LOCK = new Object();
+    static String procRoot = "/proc";
     private static boolean announced;
     private static Thread worker;
 
@@ -73,6 +74,8 @@ public final class GfxKeep implements Runnable {
     private long rgdZeroSince;
     private boolean rgdRerouteHeld;
     private boolean sawCarplayCockpitDuringRgd;
+    private boolean sawSupervisorDuringRgd;
+    private boolean sawDsiCarplayDuringRgd;
     private long lastIncompleteStateLog;
     private int lastRgdSeq = -1;
     private int lastMainElem = -1;
@@ -304,7 +307,24 @@ public final class GfxKeep implements Runnable {
         }
         long age = now - f.lastModified();
         boolean cockpitUp = carplayOnCockpit();
-        if (age > RGD_STALE_MS && !cockpitUp) {
+        boolean supervisorUp = new File(SUPERVISOR).exists();
+        int dsiCp = dsiCarplayState();
+
+        /* Immediate unplug / session-exit checks (confirmed on RS7 sloginfo:
+         * usblauncher terminates mm-ipod and hmi unregisters DSICarplay within ~0.6s of cable pull):
+         *  1. DSICarplay OSGi service unregistered after being active in this route
+         *  2. carplay_cluster.sh supervisor (monitoring dio_manager) exited after being active */
+        if (rgdActive) {
+            if (sawDsiCarplayDuringRgd && dsiCp == 0) {
+                stopRgd(now, "DSICarplay service unregistered (USB unplugged)");
+                return;
+            }
+            if (sawSupervisorDuringRgd && !supervisorUp) {
+                stopRgd(now, "CarPlay dio_manager supervisor exited (USB unplugged)");
+                return;
+            }
+        }
+        if (age > RGD_STALE_MS && !cockpitUp && dsiCp != 1 && !supervisorUp) {
             if (rgdActive) {
                 stopRgd(now, "state stale and CarPlay stopped");
             }
@@ -323,6 +343,17 @@ public final class GfxKeep implements Runnable {
             return;
         }
 
+        /* 3. Kernel /proc/<pid> liveness check on the mm-ipod writer PID:
+         *    Prevents BOTH lingering arrows when mm-ipod is killed mid-route on unplug
+         *    AND ghost re-activation from an orphaned active=1 state file before next plug-in. */
+        int writerPid = parseIntProp(text, "pid", 0);
+        if (isWriterPidDead(writerPid)) {
+            if (rgdActive) {
+                stopRgd(now, "mm-ipod pid " + writerPid + " exited (USB unplugged)");
+            }
+            return;
+        }
+
         int seq = parseIntProp(text, "seq", -1);
         int active = parseIntProp(text, "active", 0);
         int routeState = parseIntProp(text, "route_state", 0);
@@ -333,7 +364,9 @@ public final class GfxKeep implements Runnable {
             if (rgdActive) {
                 boolean sessionAlive = sourceSupport != 0
                         && !(prevRouteState == 0 && sourceSupport < 0)
-                        && (!sawCarplayCockpitDuringRgd || cockpitUp);
+                        && (!sawCarplayCockpitDuringRgd || cockpitUp)
+                        && (!sawSupervisorDuringRgd || supervisorUp)
+                        && (!sawDsiCarplayDuringRgd || dsiCp != 0);
                 if (routeState == 0 && sessionAlive && (prevRouteState == 5 || lastActiveRouteState == 5)) {
                     if (!rgdRerouteHeld) {
                         rgdRerouteHeld = true;
@@ -371,6 +404,12 @@ public final class GfxKeep implements Runnable {
         lastActiveRouteState = routeState;
         if (cockpitUp) {
             sawCarplayCockpitDuringRgd = true;
+        }
+        if (supervisorUp) {
+            sawSupervisorDuringRgd = true;
+        }
+        if (dsiCp == 1) {
+            sawDsiCarplayDuringRgd = true;
         }
 
         boolean starting = !rgdActive;
@@ -1110,6 +1149,8 @@ public final class GfxKeep implements Runnable {
         rgdRerouteHeld = false;
         lastActiveRouteState = 0;
         sawCarplayCockpitDuringRgd = false;
+        sawSupervisorDuringRgd = false;
+        sawDsiCarplayDuringRgd = false;
         lastMainElem = -1;
         lastDir = -1;
         lastRgiStr = "";
@@ -1440,7 +1481,45 @@ public final class GfxKeep implements Runnable {
         }
     }
 
-    /* ---- CarPlay state files ------------------------------------------- */
+    /* ---- CarPlay state files & session liveness ------------------------ */
+
+    private static boolean isWriterPidDead(int pid) {
+        if (pid <= 0) {
+            return false;
+        }
+        String root = procRoot;
+        if (root == null || root.length() == 0) {
+            return false;
+        }
+        File procDir = new File(root);
+        if (!procDir.isDirectory()) {
+            return false;
+        }
+        return !new File(procDir, String.valueOf(pid)).exists();
+    }
+
+    /**
+     * Checks OSGi BundleContext for org.dsi.ifc.carplay.DSICarplay registration:
+     *   1 = registered (CarPlay session connected)
+     *   0 = BundleContext reachable and DSICarplay unregistered (disconnected)
+     *  -1 = BundleContext unavailable (e.g. stand-in test environment)
+     */
+    private static int dsiCarplayState() {
+        try {
+            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
+                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            if (fw == null) return -1;
+            Object bc = Class.forName("de.audi.atip.base.IFrameworkAccess")
+                    .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
+            if (bc == null) return -1;
+            Object ref = Class.forName("org.osgi.framework.BundleContext")
+                    .getMethod("getServiceReference", new Class[] {"".getClass()})
+                    .invoke(bc, new Object[] {"org.dsi.ifc.carplay.DSICarplay"});
+            return ref != null ? 1 : 0;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
 
     private static boolean carplayOnCockpit() {
         if (!new File(SUPERVISOR).exists()) {
