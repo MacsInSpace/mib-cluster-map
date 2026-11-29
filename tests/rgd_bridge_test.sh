@@ -612,20 +612,31 @@ public class RunRgdTest {
         new FileOutputStream("/tmp/carplay_cluster.pid").close();
         writeFile("/tmp/mibr-carplay111.state", "streaming\n");
 
-        /* 1. Half-written state file (no end=1) must be ignored */
-        writeFile("/tmp/clustermap-rgd.state", "seq=1\nactive=1\nroute_state=1\nmaneuver_type=2\n");
-        stepRgd.invoke(gk, new Object[] {new Long(10000L), Boolean.FALSE});
-        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
-            throw new IllegalStateException("Half-written state file was not ignored");
-        }
-
-        /* 2. Complete active state -> StockBridge path */
-        String activeRightTurn =
-                "seq=2\nactive=1\nroute_state=1\nprev_route_state=0\nsource_support=1\n" +
+        /* 1. Torn-file & incomplete-write cases:
+         *    - empty file
+         *    - valid file cut at EVERY byte 0 .. len-1 (including missing final '\n')
+         *    - old start + new end (seq=12, end=13) */
+        String complete12 =
+                "seq=12\nactive=1\nroute_state=1\nprev_route_state=0\nsource_support=1\n" +
                 "maneuver_type=2\nturn_angle=90\nangle_present=1\njunction_type=0\njunction_angles=-90\n" +
                 "driving_side=1\ndist_m=250\ndist_present=1\nstep_dist_m=300\nstep_dist_present=1\n" +
                 "dest_dist_m=3200\ndest_dist_present=1\nrem_sec=420\nrem_present=1\n" +
-                "current_road=Pitt Street\nturn_road=George Street\nexit_info=\ndest_name=Home\nsource_name=Apple Maps\nend=1\n";
+                "current_road=Pitt Street\nturn_road=George Street\nexit_info=\ndest_name=Home\nsource_name=Apple Maps\nend=12\n";
+        for (int cut = 0; cut < complete12.length(); cut++) {
+            writeFile("/tmp/clustermap-rgd.state", complete12.substring(0, cut));
+            stepRgd.invoke(gk, new Object[] {new Long(10000L + cut), Boolean.FALSE});
+            if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+                throw new IllegalStateException("Truncated state file accepted at cut=" + cut + " of " + complete12.length());
+            }
+        }
+        writeFile("/tmp/clustermap-rgd.state", complete12.replace("end=12\n", "end=13\n"));
+        stepRgd.invoke(gk, new Object[] {new Long(10450L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Torn state file (seq=12, end=13) was not ignored");
+        }
+
+        /* 2. Complete active state -> StockBridge path */
+        String activeRightTurn = complete12;
         writeFile("/tmp/clustermap-rgd.state", activeRightTurn);
         stepRgd.invoke(gk, new Object[] {new Long(10500L), Boolean.FALSE});
 
@@ -659,22 +670,22 @@ public class RunRgdTest {
 
         /* 4. Reroute hold: route_state 5 -> 0 must hold well past 800 ms without stopping */
         writeFile("/tmp/clustermap-rgd.state",
-                "seq=3\nactive=1\nroute_state=5\nprev_route_state=1\nsource_support=1\nmaneuver_type=-1\nend=1\n");
+                "seq=13\nactive=1\nroute_state=5\nprev_route_state=1\nsource_support=1\nmaneuver_type=-1\nend=13\n");
         stepRgd.invoke(gk, new Object[] {new Long(12000L), Boolean.FALSE});
         writeFile("/tmp/clustermap-rgd.state",
-                "seq=4\nactive=0\nroute_state=0\nprev_route_state=5\nsource_support=1\nend=1\n");
+                "seq=14\nactive=0\nroute_state=0\nprev_route_state=5\nsource_support=1\nend=14\n");
         stepRgd.invoke(gk, new Object[] {new Long(12500L), Boolean.FALSE});
         stepRgd.invoke(gk, new Object[] {new Long(17500L), Boolean.FALSE}); /* +5000 ms later */
         if (!csRgField.getBoolean(cs) || !stateCls.getField("lastRgActiveArg").getBoolean(null)) {
             throw new IllegalStateException("Reroute hold failed: HUD cleared during route_state=0 after 5");
         }
         /* Resume active route */
-        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=2", "seq=5"));
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=15").replace("end=12", "end=15"));
         stepRgd.invoke(gk, new Object[] {new Long(18000L), Boolean.FALSE});
 
         /* 5. Normal route_state=0 (prev=1): held at +400 ms, cleared after >=800 ms */
         writeFile("/tmp/clustermap-rgd.state",
-                "seq=6\nactive=0\nroute_state=0\nprev_route_state=1\nsource_support=1\nend=1\n");
+                "seq=16\nactive=0\nroute_state=0\nprev_route_state=1\nsource_support=1\nend=16\n");
         stepRgd.invoke(gk, new Object[] {new Long(19000L), Boolean.FALSE});
         stepRgd.invoke(gk, new Object[] {new Long(19400L), Boolean.FALSE});
         if (!csRgField.getBoolean(cs)) {
@@ -688,7 +699,7 @@ public class RunRgdTest {
         /* 6. Auto-fallback: when Frame 5 stays unconfirmed (req5=0) for >=3000 ms, switch to direct path */
         stateCls.getField("simulateConfirmFrame5").setBoolean(null, false);
         stateCls.getField("frame5Req").setInt(null, 0);
-        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=2", "seq=7"));
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=17").replace("end=12", "end=17"));
         stepRgd.invoke(gk, new Object[] {new Long(30000L), Boolean.FALSE});
         if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
             throw new IllegalStateException("Switched to direct before 3s verification window");
@@ -699,7 +710,18 @@ public class RunRgdTest {
             throw new IllegalStateException("Auto-fallback to direct DDP2 path did not fire at 3.2s");
         }
 
-        /* 7. Mid-route USB cable yank: mm-ipod pid exits while state file still says active=1 */
+        /* End Step 6 CarPlay session cleanly before starting Android Auto session */
+        new File("/tmp/clustermap-rgd.state").delete();
+        stepRgd.invoke(gk, new Object[] {new Long(34000L), Boolean.FALSE});
+        Field fallbackField = gkCls.getDeclaredField("stockFallbackTriggered");
+        fallbackField.setAccessible(true);
+        fallbackField.setBoolean(gk, false);
+
+        /* 7. Mid-route USB cable yank + Android Auto 1-hour highway silence (no CarPlay files):
+         *    While writer pid=4242 is alive in /proc, HUD stays active even 1 hour past lastModified;
+         *    when pid=4242 exits on unplug, HUD clears on the next 500 ms poll. */
+        new File("/tmp/carplay_cluster.pid").delete();
+        new File("/tmp/mibr-carplay111.state").delete();
         stateCls.getField("simulateConfirmFrame5").setBoolean(null, true);
         Field procRootField = gkCls.getDeclaredField("procRoot");
         procRootField.setAccessible(true);
@@ -708,33 +730,41 @@ public class RunRgdTest {
         pidEntry.mkdirs();
         procRootField.set(null, fakeProc.getAbsolutePath());
 
-        writeFile("/tmp/gal_dualscreen.conf", "CLUSTERMAP_RGD_PATH=stock\n");
-        writeFile("/tmp/clustermap-rgd.state", "pid=4242\n" + activeRightTurn.replace("seq=2", "seq=8"));
-        stepRgd.invoke(gk, new Object[] {new Long(45000L), Boolean.FALSE});
+        writeFile("/tmp/clustermap-rgd.state",
+                "writer=android_auto\npid=4242\n" + activeRightTurn.replace("seq=12", "seq=18").replace("end=12", "end=18"));
+        long startWall = new File("/tmp/clustermap-rgd.state").lastModified();
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 500L), Boolean.FALSE});
         if (!csRgField.getBoolean(cs)) {
             throw new IllegalStateException("Route with live pid=4242 did not start");
         }
-        /* Simulate mm-ipod PID 4242 killed on cable pull (state file untouched with active=1) */
+        /* +1 hour (3,600,000 ms >> RGD_STALE_MS=180,000 ms) on highway with zero rewrites */
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3600000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("HUD timed out on long highway while writer pid=4242 was still alive");
+        }
+        /* Simulate gal/mm-ipod PID 4242 killed on cable pull (state file untouched with active=1) */
         pidEntry.delete();
-        stepRgd.invoke(gk, new Object[] {new Long(45500L), Boolean.FALSE}); /* +500 ms */
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3600500L), Boolean.FALSE}); /* +500 ms */
         if (csRgField.getBoolean(cs)) {
-            throw new IllegalStateException("HUD stayed active after mm-ipod PID 4242 exited");
+            throw new IllegalStateException("HUD stayed active after writer PID 4242 exited");
         }
         /* Orphaned active=1 file from dead PID must NOT re-activate HUD on subsequent polls */
-        stepRgd.invoke(gk, new Object[] {new Long(46000L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3601000L), Boolean.FALSE});
         if (csRgField.getBoolean(cs)) {
             throw new IllegalStateException("Dead PID's orphaned active=1 file re-activated HUD");
         }
         procRootField.set(null, "/proc");
 
         /* 8. Mid-route dio_manager supervisor exit (/tmp/carplay_cluster.pid removed) clears immediately */
-        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=2", "seq=9"));
-        stepRgd.invoke(gk, new Object[] {new Long(50000L), Boolean.FALSE});
+        new FileOutputStream("/tmp/carplay_cluster.pid").close();
+        writeFile("/tmp/mibr-carplay111.state", "streaming\n");
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=19").replace("end=12", "end=19"));
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3700000L), Boolean.FALSE});
         if (!csRgField.getBoolean(cs)) {
-            throw new IllegalStateException("Route seq=9 did not start");
+            throw new IllegalStateException("Route seq=19 did not start");
         }
         new File("/tmp/carplay_cluster.pid").delete();
-        stepRgd.invoke(gk, new Object[] {new Long(50500L), Boolean.FALSE}); /* +500 ms */
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3700500L), Boolean.FALSE}); /* +500 ms */
         if (csRgField.getBoolean(cs)) {
             throw new IllegalStateException("HUD stayed active after carplay_cluster.pid disappeared");
         }
@@ -743,7 +773,7 @@ public class RunRgdTest {
         if (logText.indexOf("RGD stock re-assert") < 0
                 || logText.indexOf("RGD reroute hold") < 0
                 || logText.indexOf("RGD stock path fallback") < 0
-                || logText.indexOf("mm-ipod pid 4242 exited") < 0
+                || logText.indexOf("writer pid 4242 exited") < 0
                 || logText.indexOf("supervisor exited") < 0) {
             throw new IllegalStateException("Expected diagnostic log entries missing:\n" + logText);
         }

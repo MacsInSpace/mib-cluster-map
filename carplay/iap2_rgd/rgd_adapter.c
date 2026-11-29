@@ -147,7 +147,7 @@ static void write_state_file(void) {
         "exit_info=%s\n"
         "dest_name=%s\n"
         "source_name=%s\n"
-        "end=1\n",
+        "end=%u\n",
         g_seq,
         (long)getpid(),
         active,
@@ -178,7 +178,8 @@ static void write_state_file(void) {
         turn_desc,
         exit_info,
         g_state.destination,
-        g_state.source_name);
+        g_state.source_name,
+        g_seq);
     if (len > 0 && (size_t)len < sizeof(buf)) {
         /* Write directly to RGD_STATE_FILE without rename(): on QNX 6.5 /tmp is a symlink
          * to /dev/shmem (procnto shared-memory object manager), which returns ENOSYS on rename(). */

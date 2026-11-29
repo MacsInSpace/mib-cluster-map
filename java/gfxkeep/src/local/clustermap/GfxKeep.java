@@ -324,37 +324,42 @@ public final class GfxKeep implements Runnable {
                 return;
             }
         }
-        if (age > RGD_STALE_MS && !cockpitUp && dsiCp != 1 && !supervisorUp) {
-            if (rgdActive) {
-                stopRgd(now, "state stale and CarPlay stopped");
-            }
-            return;
-        }
+
         String text = readFileText(f, 3072);
         if (text == null || text.length() == 0) {
             return;
         }
-        /* Reject half-written / truncated state file reads lacking the trailing end=1 sentinel. */
-        if (parseIntProp(text, "end", 0) != 1) {
+        /* Reject half-written, truncated, or torn (old start + new end) reads:
+         * file must end with '\n' and trailing end=<seq> must equal seq=<seq>. */
+        int seq = parseIntProp(text, "seq", -1);
+        int endSeq = parseIntProp(text, "end", -2);
+        if (text.charAt(text.length() - 1) != '\n' || seq < 0 || endSeq != seq) {
             if (now - lastIncompleteStateLog >= 5000L) {
                 lastIncompleteStateLog = now;
-                log(now, "RGD state file incomplete (missing end=1), skipping poll");
+                log(now, "RGD state file incomplete or torn (seq=" + seq + ", end=" + endSeq + "), skipping poll");
             }
             return;
         }
 
-        /* 3. Kernel /proc/<pid> liveness check on the mm-ipod writer PID:
-         *    Prevents BOTH lingering arrows when mm-ipod is killed mid-route on unplug
-         *    AND ghost re-activation from an orphaned active=1 state file before next plug-in. */
+        /* 3. Kernel /proc/<pid> liveness check on the writer PID (mm-ipod for CarPlay, gal for AA):
+         *    - Prevents BOTH lingering arrows when the writer process exits mid-route on USB unplug
+         *      AND ghost re-activation from an orphaned active=1 state file before next plug-in.
+         *    - While /proc/<pid> is alive, RGD_STALE_MS does not fire even on multi-hour highway
+         *      stretches with zero updates (so neither CarPlay nor AA needs keepalive rewrites). */
         int writerPid = parseIntProp(text, "pid", 0);
         if (isWriterPidDead(writerPid)) {
             if (rgdActive) {
-                stopRgd(now, "mm-ipod pid " + writerPid + " exited (USB unplugged)");
+                stopRgd(now, "writer pid " + writerPid + " exited (USB unplugged)");
+            }
+            return;
+        }
+        if (age > RGD_STALE_MS && !isWriterPidAlive(writerPid) && !cockpitUp && dsiCp != 1 && !supervisorUp) {
+            if (rgdActive) {
+                stopRgd(now, "state stale and session stopped");
             }
             return;
         }
 
-        int seq = parseIntProp(text, "seq", -1);
         int active = parseIntProp(text, "active", 0);
         int routeState = parseIntProp(text, "route_state", 0);
         int prevRouteState = parseIntProp(text, "prev_route_state", 0);
@@ -1482,6 +1487,21 @@ public final class GfxKeep implements Runnable {
     }
 
     /* ---- CarPlay state files & session liveness ------------------------ */
+
+    private static boolean isWriterPidAlive(int pid) {
+        if (pid <= 0) {
+            return false;
+        }
+        String root = procRoot;
+        if (root == null || root.length() == 0) {
+            return false;
+        }
+        File procDir = new File(root);
+        if (!procDir.isDirectory()) {
+            return false;
+        }
+        return new File(procDir, String.valueOf(pid)).exists();
+    }
 
     private static boolean isWriterPidDead(int pid) {
         if (pid <= 0) {
