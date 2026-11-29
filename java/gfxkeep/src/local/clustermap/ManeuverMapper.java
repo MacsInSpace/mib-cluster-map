@@ -210,16 +210,24 @@ public final class ManeuverMapper {
                 }
                 break;
             case MT_OFF_RAMP:
+                if (rampGoesLeft(turnAngle, drivingSide)) {
+                    mainElement = EXIT_LEFT;
+                    direction = DIR_SLIGHT_LEFT;
+                } else {
+                    mainElement = EXIT_RIGHT;
+                    direction = DIR_SLIGHT_RIGHT;
+                }
+                break;
             case MT_ON_RAMP:
                 mainElement = TURN;
                 direction = rampGoesLeft(turnAngle, drivingSide) ? DIR_SLIGHT_LEFT : DIR_SLIGHT_RIGHT;
                 break;
             case MT_HIGHWAY_OFF_RAMP_LEFT:
-                mainElement = TURN;
+                mainElement = EXIT_LEFT;
                 direction = DIR_SLIGHT_LEFT;
                 break;
             case MT_HIGHWAY_OFF_RAMP_RIGHT:
-                mainElement = TURN;
+                mainElement = EXIT_RIGHT;
                 direction = DIR_SLIGHT_RIGHT;
                 break;
             case MT_ARRIVE_DESTINATION_LEFT:
@@ -269,22 +277,46 @@ public final class ManeuverMapper {
 
     /**
      * Synthesize a native C7.5 DDP2 RGI maneuver descriptor stream (short[]) for
-     * DSIDDP20Controller.setManeuver(5, rgiStream, true) on the C7.5 RS7 HUD/cluster.
+     * ClusterService.updateRGIString(rgiStream) / DSIDDP20Controller.setManeuver(5, rgiStream, true)
+     * on the C7.5 RS7 HUD/cluster.
      *
      * Captured native RGIString format on MHI2_ER_AU57x_K3663:
      *   - Simple maneuver / calculation: [mainElement, direction] (e.g. [9, 144])
-     *   - Turn / roundabout with side-street or exit ray after 0xFFFF (-1) separator:
-     *     [mainElement, direction, -1, sideOrExit] (e.g. [13, 192, -1, 64])
+     *   - Turn / roundabout with side-street rays after 0xFFFF (-1) separator:
+     *     [mainElement, direction, -1, sideDir0, sideDir1, ...] (e.g. [13, 192, -1, 64])
      */
     public static short[] buildDdp2RgiStream(int mainElement, int direction, int maneuverType) {
+        return buildDdp2RgiStream(mainElement, direction, maneuverType,
+                JUNCTION_NOT_SET, DRIVING_SIDE_NOT_SET, null, SideStreets.EXIT_ANGLE_MISSING, false, false);
+    }
+
+    public static short[] buildDdp2RgiStream(int mainElement, int direction, int maneuverType,
+                                             int junctionType, int drivingSide,
+                                             int[] junctionAngles, int turnAngle, boolean anglePresent,
+                                             boolean sideStreetsEnabled) {
         int dir = direction & 0xFF;
-        if (maneuverType >= MT_ROUNDABOUT_EXIT_1 && maneuverType <= MT_ROUNDABOUT_EXIT_19) {
-            return new short[] {
-                (short) mainElement,
-                (short) dir,
-                (short) -1,
-                (short) (maneuverType - MT_ROUNDABOUT_EXIT_1 + 1)
-            };
+        if (sideStreetsEnabled && maneuverType >= 0) {
+            int effJunction = junctionType;
+            if (effJunction == JUNCTION_NOT_SET) {
+                effJunction = (maneuverType >= MT_ROUNDABOUT_EXIT_1 && maneuverType <= MT_ROUNDABOUT_EXIT_19)
+                        ? JUNCTION_ROUNDABOUT : JUNCTION_SINGLE_INTERSECTION;
+            } else if (maneuverType >= MT_ROUNDABOUT_EXIT_1 && maneuverType <= MT_ROUNDABOUT_EXIT_19) {
+                effJunction = JUNCTION_ROUNDABOUT;
+            }
+            int effDrivingSide = (drivingSide == DRIVING_SIDE_LEFT) ? DRIVING_SIDE_LEFT : DRIVING_SIDE_RIGHT;
+            int effExitAngle = anglePresent ? turnAngle : SideStreets.EXIT_ANGLE_MISSING;
+            int[] sideDirs = SideStreets.calcSideStreetDirections(
+                    maneuverType, effJunction, effDrivingSide, junctionAngles, effExitAngle);
+            if (sideDirs != null && sideDirs.length > 0) {
+                short[] out = new short[3 + sideDirs.length];
+                out[0] = (short) mainElement;
+                out[1] = (short) dir;
+                out[2] = (short) -1;
+                for (int i = 0; i < sideDirs.length; i++) {
+                    out[3 + i] = (short) (sideDirs[i] & 0xFF);
+                }
+                return out;
+            }
         }
         return new short[] {
             (short) mainElement,

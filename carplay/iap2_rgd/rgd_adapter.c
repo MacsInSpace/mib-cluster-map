@@ -88,8 +88,10 @@ static void log_line(const char *line) {
 static void write_state_file(void) {
     struct rgd_current cur;
     int active = rgd_state_current(&g_state, &cur);
-    char buf[1536];
-    int len, fd, saved = errno;
+    char buf[2048];
+    char angles_buf[128];
+    int len, alen = 0, fd, saved = errno;
+    unsigned ai;
     int m_idx = (active && cur.has_maneuver) ? (int)cur.maneuver.index : -1;
     int m_type = (active && cur.has_maneuver && (cur.maneuver.present & RGD_M_TYPE)) ? (int)cur.maneuver.type : -1;
     int angle_present = (active && cur.has_maneuver && (cur.maneuver.present & RGD_M_ANGLE)) ? 1 : 0;
@@ -102,11 +104,22 @@ static void write_state_file(void) {
     const char *turn_desc = (active && cur.has_maneuver) ? cur.maneuver.description : "";
     const char *exit_info = (active && cur.has_maneuver) ? cur.maneuver.exit : "";
 
+    angles_buf[0] = '\0';
+    if (active && cur.has_maneuver && (cur.maneuver.present & RGD_M_JUNC_ANGLES)) {
+        for (ai = 0; ai < cur.maneuver.junction_angle_count && (size_t)alen + 10 < sizeof(angles_buf); ai++) {
+            int n = snprintf(angles_buf + alen, sizeof(angles_buf) - (size_t)alen,
+                             "%s%d", ai ? "," : "", (int)cur.maneuver.junction_angles[ai]);
+            if (n <= 0) break;
+            alen += n;
+        }
+    }
+
     g_seq++;
     len = snprintf(buf, sizeof(buf),
         "seq=%u\n"
         "active=%d\n"
         "route_state=%d\n"
+        "prev_route_state=%d\n"
         "maneuver_state=%d\n"
         "source_support=%d\n"
         "visible_in_app=%d\n"
@@ -115,6 +128,7 @@ static void write_state_file(void) {
         "turn_angle=%d\n"
         "angle_present=%d\n"
         "junction_type=%d\n"
+        "junction_angles=%s\n"
         "driving_side=%d\n"
         "dist_m=%u\n"
         "dist_present=%d\n"
@@ -131,10 +145,12 @@ static void write_state_file(void) {
         "turn_desc=%s\n"
         "exit_info=%s\n"
         "dest_name=%s\n"
-        "source_name=%s\n",
+        "source_name=%s\n"
+        "end=1\n",
         g_seq,
         active,
         g_state.route_known ? g_state.route_state : 0,
+        g_state.prev_route_state,
         g_state.maneuver_state,
         g_state.source_support,
         g_state.visible_in_app,
@@ -143,6 +159,7 @@ static void write_state_file(void) {
         turn_angle,
         angle_present,
         junction_type,
+        angles_buf,
         driving_side,
         (unsigned)g_state.distance_m,
         g_state.distance_known ? 1 : 0,
@@ -253,6 +270,20 @@ static void received(void *unused, const uint8_t *p, size_t n) {
                 }
                 value[j] = 0;
                 snprintf(line, sizeof(line), "guidance text msg=0x%04x field=%u value=%s", msg, id, value);
+                log_line(line);
+            } else if (msg == 0x5202 && id == 10 && size >= 6) {
+                char abuf[128];
+                int al = 0;
+                unsigned off;
+                abuf[0] = 0;
+                for (off = 4; off + 2 <= size && (size_t)al + 10 < sizeof(abuf); off += 2) {
+                    unsigned raw = ((unsigned)p[at + off] << 8) | p[at + off + 1];
+                    int ang = raw >= 32768 ? (int)raw - 65536 : (int)raw;
+                    int w = snprintf(abuf + al, sizeof(abuf) - (size_t)al, "%s%d", off > 4 ? "," : "", ang);
+                    if (w <= 0) break;
+                    al += w;
+                }
+                snprintf(line, sizeof(line), "guidance angles msg=0x%04x field=10 value=%s", msg, abuf);
                 log_line(line);
             }
             at += size;

@@ -101,17 +101,24 @@ static void order_field(struct rgd_state *s, const uint8_t *p, size_t n) {
 
 static void update_route(struct rgd_state *s, const struct rgd_event *e, const uint8_t *p, size_t n) {
     int old_support = s->source_support;
+    int old_known = s->route_known;
+    int old_state = s->route_state;
+    int prev_state = s->prev_route_state;
     char old_source[RGD_STATE_EXIT];
     memcpy(old_source, s->source_name, sizeof(old_source));
     if (present(e, 1)) {
         int next = (int)e->value[1];
-        if ((next == 0 || next == 2) && (!s->route_known || s->route_state != next)) {
+        if (old_known && next != old_state) {
+            prev_state = old_state;
+        }
+        if ((next == 0 || next == 2) && (!old_known || old_state != next)) {
             rgd_state_reset(s, s->component, s->session, s->epoch);
             s->source_support = old_support;
             memcpy(s->source_name, old_source, sizeof(s->source_name));
         }
         s->route_known = 1;
         s->route_state = next;
+        s->prev_route_state = prev_state;
     }
     if (present(e, 2)) s->maneuver_state = (int)e->value[2];
     if (present(e, 18)) s->visible_in_app = (int)e->value[18];
@@ -119,10 +126,12 @@ static void update_route(struct rgd_state *s, const struct rgd_event *e, const u
     text_field(s->source_name, sizeof(s->source_name), p, n, 19);
     if (s->source_support == 0 || (s->route_known && (s->route_state == 0 || s->route_state == 2))) {
         int known = s->route_known, state = s->route_state, support = s->source_support;
+        prev_state = s->prev_route_state;
         memcpy(old_source, s->source_name, sizeof(old_source));
         rgd_state_reset(s, s->component, s->session, s->epoch);
         s->route_known = known;
         s->route_state = state;
+        s->prev_route_state = prev_state;
         s->source_support = support;
         memcpy(s->source_name, old_source, sizeof(s->source_name));
         return;
@@ -169,6 +178,23 @@ int rgd_state_apply(struct rgd_state *s, uint64_t session, uint64_t epoch, const
         if (present(&e, 5)) { m->present |= RGD_M_STEP_DIST; m->step_distance_m = (uint32_t)e.value[5]; }
         if (present(&e, 8)) { m->present |= RGD_M_DRIVING; m->driving_side = (int)e.value[8]; }
         if (present(&e, 9)) { m->present |= RGD_M_JUNCTION; m->junction_type = (int)e.value[9]; }
+        if (present(&e, 10)) {
+            size_t at;
+            uint8_t count = 0;
+            for (at = 6; at < n; at += be16(p + at)) {
+                unsigned len = be16(p + at);
+                if (be16(p + at + 2) == 10 && len >= 6) {
+                    size_t off;
+                    for (off = 4; off + 2 <= len && count < RGD_MAX_ANGLES; off += 2) {
+                        unsigned raw = be16(p + at + off);
+                        int ang = raw >= 32768 ? (int)raw - 65536 : (int)raw;
+                        m->junction_angles[count++] = (int16_t)ang;
+                    }
+                }
+            }
+            m->junction_angle_count = count;
+            m->present |= RGD_M_JUNC_ANGLES;
+        }
         if (present(&e, 11)) {
             unsigned angle = (unsigned)e.value[11];
             m->present |= RGD_M_ANGLE;

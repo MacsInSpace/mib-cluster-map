@@ -14,14 +14,20 @@ OUT=${1:-"$ROOT/build"}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+
 QNX_TARGET=${QNX_TARGET:-/tmp/qnx65-armv7-toolchain/sdp/target/qnx6}
-[ -d "$QNX_TARGET/usr/include" ] || {
+if [ ! -f "$QNX_TARGET/usr/include/stdint.h" ]; then
+    docker run --rm --platform=linux/amd64 \
+        -v "$T:/work" qnx-sdp:latest sh -e -c \
+        'mkdir -p /work/qnx6/usr && cp -R /opt/qnx650/target/qnx6/usr/include /work/qnx6/usr/include'
+    QNX_TARGET="$T/qnx6"
+fi
+[ -f "$QNX_TARGET/usr/include/stdint.h" ] || {
     echo "ERROR: QNX 6.5 headers not found at $QNX_TARGET/usr/include" >&2
     exit 1
 }
-
-T=$(mktemp -d)
-trap 'rm -rf "$T"' EXIT
 
 CFLAGS="-target armv7-unknown-linux-gnueabi -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -mno-unaligned-access -fPIC -O2 -std=gnu99 -Wall -Wextra -Werror -fno-stack-protector -fno-builtin -nostdinc -isystem $QNX_TARGET/usr/include -D__QNX__ -D__QNXNTO__ -D__ARM__ -D__ARMEL__ -D__LITTLEENDIAN__ -D_QNX_SOURCE -DRGD_ADAPTER"
 

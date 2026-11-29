@@ -1,19 +1,41 @@
 #!/bin/bash
 # End-to-end host verification of:
 #  1. carplay/iap2_rgd C library (rgd_wire, rgd_monitor, rgd_packet, rgd_state)
-#     on synthetic iAP2 0x1D01 IdentificationInformation, 0x5201 RouteGuidanceUpdate,
-#     and 0x5202 RouteGuidanceManeuverUpdate frames.
-#  2. ManeuverMapper & GfxKeep RGD bridge driving ClusterService, DSIResponseContainer,
-#     RouteInfoElement, CombiElementBankDDP2, and updateCombiServiceHUDInfo(true).
+#     on synthetic iAP2 0x1D01 IdentificationInformation, 0x5201 RouteGuidanceUpdate
+#     (including reroute 5 -> 0 -> 0 -> 1 prev_route_state preservation), and
+#     0x5202 RouteGuidanceManeuverUpdate (including repeated and packed f10
+#     JunctionElementAngle signed 16-bit angles).
+#  2. SideStreets & ManeuverMapper (intersection & roundabout side-street rays,
+#     motorway EXIT_LEFT/EXIT_RIGHT icons, bargraph, HudTelemetry virtual dyno).
+#  3. GfxKeep StockBridge path (ClusterService.updateRgActive, updateRGIString,
+#     refreshDistanceToNextManeuver, private travelParameters update), end=1
+#     atomic read guard, rgActive re-assertion, reroute hold, 800 ms zero-state
+#     grace, and 3-second Frame 5 auto-fallback to direct DDP2 mode.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="$(cat /tmp/lsd/jdk 2>/dev/null || echo /usr)/bin:$PATH"
+for JCAND in "${JDK8_HOME:-}" "$ROOT"/../rs7-sdcard/tools/jxe2jar/jvms/*/zulu-8.jdk/Contents/Home; do
+    if [ -n "$JCAND" ] && [ -x "$JCAND/bin/javac" ]; then
+        export PATH="$JCAND/bin:$PATH"
+        break
+    fi
+done
 
 "$ROOT/java/gfxkeep/build.sh" "$ROOT/build" >/dev/null
 "$ROOT/carplay/iap2_rgd/build.sh" "$ROOT/build" >/dev/null
 
 T=$(mktemp -d)
-trap 'rm -rf "$T"' EXIT
+SAVED_FILES="/tmp/clustermap-rgd.state /tmp/clustermap-rgd.disabled /tmp/clustermap-gfxstate.log /tmp/clustermap-gfxkeep-off /tmp/mibr-carplay111.state /tmp/carplay_cluster.pid /tmp/gal_dualscreen.conf"
+for sf in $SAVED_FILES; do
+    [ -e "$sf" ] && mv "$sf" "$T/$(basename "$sf").saved"
+done
+cleanup() {
+    rm -f $SAVED_FILES
+    for sf in $SAVED_FILES; do
+        [ -e "$T/$(basename "$sf").saved" ] && mv "$T/$(basename "$sf").saved" "$sf"
+    done
+    rm -rf "$T"
+}
+trap cleanup EXIT
 
 # 1. Compile and run C test for rgd_wire, rgd_packet, rgd_monitor, rgd_state
 cat > "$T/test_rgd_c.c" <<'EOF'
@@ -38,47 +60,92 @@ int main(void) {
     assert(ident_out[0] == 0x40 && ident_out[1] == 0x40);
     assert((((unsigned)ident_out[2] << 8) | ident_out[3]) == out_len);
 
-    /* 2. Test rgd_state_apply with 0x5202 (left turn, -90 deg, LHT=1, step=450m)
-     *    and 0x5201 (route_state=1, dist=150m, dest_dist=3200m, rem=420s, order=[1]) */
+    /* 2. Test rgd_state_apply with 0x5202 (left turn, -90 deg, LHT=1, step=450m,
+     *    plus TWO repeated f10 JunctionElementAngle TLVs: 0 deg and +90 deg) */
     static const uint8_t msg_5202[] = {
-        0x40, 0x40, 0x00, 0x40, 0x52, 0x02,
+        0x40, 0x40, 0x00, 0x4c, 0x52, 0x02,
         0x00, 0x06, 0x00, 0x00, 0x00, 0x10,             /* f0 component=16 */
         0x00, 0x06, 0x00, 0x01, 0x00, 0x01,             /* f1 index=1 */
         0x00, 0x05, 0x00, 0x03, 0x01,                   /* f3 type=1 (LEFT_TURN) */
-        0x00, 0x11, 0x00, 0x04, 'G','e','o','r','g','e',' ','S','t','r','e','e','t', /* f4 AfterManeuverRoadName */
+        0x00, 0x11, 0x00, 0x04, 'G','e','o','r','g','e',' ','S','t','r','e','e','t',
         0x00, 0x08, 0x00, 0x05, 0x00, 0x00, 0x01, 0xc2, /* f5 step_dist=450 */
         0x00, 0x05, 0x00, 0x08, 0x01,                   /* f8 driving_side=1 (LHT) */
         0x00, 0x05, 0x00, 0x09, 0x00,                   /* f9 junction_type=0 */
+        0x00, 0x06, 0x00, 0x0a, 0x00, 0x00,             /* f10 angle[0]=0 */
+        0x00, 0x06, 0x00, 0x0a, 0x00, 0x5a,             /* f10 angle[1]=+90 */
         0x00, 0x06, 0x00, 0x0b, 0xff, 0xa6              /* f11 exit_angle=-90 */
+    };
+    /* Packed u16[] f10 TLV (-45, +45) for slot 2 */
+    static const uint8_t msg_5202_packed[] = {
+        0x40, 0x40, 0x00, 0x25, 0x52, 0x02,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
+        0x00, 0x06, 0x00, 0x01, 0x00, 0x02,
+        0x00, 0x05, 0x00, 0x03, 0x02,
+        0x00, 0x08, 0x00, 0x0a, 0xff, 0xd3, 0x00, 0x2d, /* f10 packed [-45, +45] */
+        0x00, 0x06, 0x00, 0x0b, 0x00, 0x5a
     };
     static const uint8_t msg_5201[] = {
         0x40, 0x40, 0x00, 0x56, 0x52, 0x01,
         0x00, 0x06, 0x00, 0x00, 0x00, 0x10,             /* f0 component=16 */
         0x00, 0x05, 0x00, 0x01, 0x01,                   /* f1 route_state=1 (ROUTE_SET) */
-        0x00, 0x0f, 0x00, 0x03, 'P','i','t','t',' ','S','t','r','e','e','t', /* f3 current_road */
+        0x00, 0x0f, 0x00, 0x03, 'P','i','t','t',' ','S','t','r','e','e','t',
         0x00, 0x0c, 0x00, 0x06, 0,0,0,0, 0,0,0x01,0xa4, /* f6 rem_sec=420 */
         0x00, 0x08, 0x00, 0x07, 0x00, 0x00, 0x0c, 0x80, /* f7 dest_dist=3200 */
         0x00, 0x08, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x96, /* f10 dist=150 */
         0x00, 0x06, 0x00, 0x0d, 0x00, 0x01,             /* f13 order=[1] */
-        0x00, 0x0f, 0x00, 0x13, 'G','o','o','g','l','e',' ','M','a','p','s', /* f19 source_name */
+        0x00, 0x0f, 0x00, 0x13, 'G','o','o','g','l','e',' ','M','a','p','s',
         0x00, 0x05, 0x00, 0x14, 0x01                    /* f20 source_support=1 */
+    };
+    static const uint8_t msg_5201_reroute[] = {
+        0x40, 0x40, 0x00, 0x11, 0x52, 0x01,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
+        0x00, 0x05, 0x00, 0x01, 0x05
+    };
+    static const uint8_t msg_5201_zero[] = {
+        0x40, 0x40, 0x00, 0x11, 0x52, 0x01,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
+        0x00, 0x05, 0x00, 0x01, 0x00
     };
 
     struct rgd_state st;
     struct rgd_current cur;
     rgd_state_reset(&st, 16, 1, 1);
-    assert(rgd_state_apply(&st, 1, 1, msg_5202, sizeof(msg_5202)) == 1);
     assert(rgd_state_apply(&st, 1, 1, msg_5201, sizeof(msg_5201)) == 1);
+    assert(rgd_state_apply(&st, 1, 1, msg_5202, sizeof(msg_5202)) == 1);
+    assert(rgd_state_apply(&st, 1, 1, msg_5202_packed, sizeof(msg_5202_packed)) == 1);
     assert(rgd_state_current(&st, &cur) == 1);
     assert(cur.has_maneuver == 1);
     assert(cur.maneuver.type == 1);
     assert(cur.maneuver.exit_angle == -90);
+    assert((cur.maneuver.present & RGD_M_JUNC_ANGLES) != 0);
+    assert(cur.maneuver.junction_angle_count == 2);
+    assert(cur.maneuver.junction_angles[0] == 0);
+    assert(cur.maneuver.junction_angles[1] == 90);
+    assert(st.slots[1].junction_angle_count == 2);
+    assert(st.slots[1].junction_angles[0] == -45);
+    assert(st.slots[1].junction_angles[1] == 45);
     assert(cur.maneuver.driving_side == 1);
     assert(cur.maneuver.step_distance_m == 450);
     assert(cur.distance_m == 150);
     assert(strcmp(cur.maneuver.road, "George Street") == 0);
     assert(strcmp(st.current_road, "Pitt Street") == 0);
     assert(strcmp(st.source_name, "Google Maps") == 0);
+
+    /* 3. Verify prev_route_state across 1 -> 5 -> 0 -> 0 -> 1 */
+    assert(rgd_state_apply(&st, 1, 1, msg_5201_reroute, sizeof(msg_5201_reroute)) == 1);
+    assert(st.route_state == 5 && st.prev_route_state == 1);
+    assert(rgd_state_apply(&st, 1, 1, msg_5201_zero, sizeof(msg_5201_zero)) == 1);
+    assert(st.route_state == 0 && st.prev_route_state == 5 && st.source_support == 1);
+    /* Second consecutive route_state=0 must preserve prev_route_state == 5 */
+    assert(rgd_state_apply(&st, 1, 1, msg_5201_zero, sizeof(msg_5201_zero)) == 1);
+    assert(st.route_state == 0 && st.prev_route_state == 5);
+    /* Resume route_state=1 */
+    assert(rgd_state_apply(&st, 1, 1, msg_5201, sizeof(msg_5201)) == 1);
+    assert(st.route_state == 1 && st.prev_route_state == 0);
+    /* Full session reset clears prev_route_state */
+    rgd_state_reset(&st, 16, 2, 1);
+    assert(st.route_state == 0 && st.prev_route_state == 0 && st.source_support == -1);
+
     printf("RGD_C_TESTS_OK\n");
     return 0;
 }
@@ -92,11 +159,13 @@ clang -O2 -Wall -Wextra -Werror -I"$ROOT/carplay/iap2_rgd" \
     -o "$T/test_rgd_c"
 "$T/test_rgd_c"
 
-# 2. Test ManeuverMapper in Java
+# 2. Test SideStreets, ManeuverMapper, and HudTelemetry in Java
 cat > "$T/TestMapper.java" <<'EOF'
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import local.clustermap.HudTelemetry;
 import local.clustermap.ManeuverMapper;
+import local.clustermap.SideStreets;
 
 public class TestMapper {
     public static void main(String[] args) throws Throwable {
@@ -104,10 +173,56 @@ public class TestMapper {
         if (left[0] != ManeuverMapper.TURN || left[1] != ManeuverMapper.DIR_LEFT) {
             throw new IllegalStateException("LEFT_TURN failed: " + left[0] + "," + left[1]);
         }
-        int[] rbtLht = ManeuverMapper.map(ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1, 0, 1, 1, true);
+
+        /* Exact K3663 native RGI capture parity: right turn (+90) with side street left (-90) -> [13, 192, -1, 64] */
+        int[] right = ManeuverMapper.map(ManeuverMapper.MT_RIGHT_TURN, 90, 0, 1, true);
+        short[] rgiRightCross = ManeuverMapper.buildDdp2RgiStream(
+                right[0], right[1], ManeuverMapper.MT_RIGHT_TURN, 0, 1, new int[] {-90}, 90, true, true);
+        if (!Arrays.equals(rgiRightCross, new short[] {13, 192, -1, 64})) {
+            throw new IllegalStateException("Right cross RGI mismatch: " + Arrays.toString(rgiRightCross));
+        }
+
+        /* SideStreets disabled -> [13, 192] */
+        short[] rgiNoSide = ManeuverMapper.buildDdp2RgiStream(
+                right[0], right[1], ManeuverMapper.MT_RIGHT_TURN, 0, 1, new int[] {-90}, 90, true, false);
+        if (!Arrays.equals(rgiNoSide, new short[] {13, 192})) {
+            throw new IllegalStateException("Disabled side streets mismatch: " + Arrays.toString(rgiNoSide));
+        }
+
+        /* Motorway off-ramp icons (EXIT_LEFT=16 / EXIT_RIGHT=15) + fixed side street [0] */
+        int[] rampL = ManeuverMapper.map(ManeuverMapper.MT_OFF_RAMP, -30, 0, 1, true);
+        if (rampL[0] != ManeuverMapper.EXIT_LEFT || rampL[1] != ManeuverMapper.DIR_SLIGHT_LEFT) {
+            throw new IllegalStateException("MT_OFF_RAMP LHT failed: " + Arrays.toString(rampL));
+        }
+        short[] rgiRampL = ManeuverMapper.buildDdp2RgiStream(
+                rampL[0], rampL[1], ManeuverMapper.MT_OFF_RAMP, 0, 1, null, -30, true, true);
+        if (!Arrays.equals(rgiRampL, new short[] {16, 32, -1, 0})) {
+            throw new IllegalStateException("MT_OFF_RAMP RGI failed: " + Arrays.toString(rgiRampL));
+        }
+        int[] hwyR = ManeuverMapper.map(ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 1000, 0, 0, false);
+        if (hwyR[0] != ManeuverMapper.EXIT_RIGHT || hwyR[1] != ManeuverMapper.DIR_SLIGHT_RIGHT) {
+            throw new IllegalStateException("MT_HIGHWAY_OFF_RAMP_RIGHT failed: " + Arrays.toString(hwyR));
+        }
+
+        /* Roundabout LHT with side streets at -90 and +90, exiting straight (0 deg) */
+        int[] rbtLht = ManeuverMapper.map(ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1, 0, -1, 1, true);
         if (rbtLht[0] != ManeuverMapper.ROUNDABOUT_TRS_LEFT || rbtLht[1] != ManeuverMapper.DIR_STRAIGHT) {
             throw new IllegalStateException("ROUNDABOUT LHT failed: " + rbtLht[0] + "," + rbtLht[1]);
         }
+        short[] rgiRbt = ManeuverMapper.buildDdp2RgiStream(
+                rbtLht[0], rbtLht[1], ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1, -1, 1,
+                new int[] {-90, 90}, 0, true, true);
+        if (!Arrays.equals(rgiRbt, new short[] {22, 0, -1, 64, 192})) {
+            throw new IllegalStateException("Roundabout side streets mismatch: " + Arrays.toString(rgiRbt));
+        }
+
+        /* Enter roundabout fixed side street: LHT=192, RHT=64 */
+        int[] enterLht = SideStreets.calcSideStreetDirections(ManeuverMapper.MT_ENTER_ROUNDABOUT, 0, 1, null, 1000);
+        int[] enterRht = SideStreets.calcSideStreetDirections(ManeuverMapper.MT_ENTER_ROUNDABOUT, 0, 0, null, 1000);
+        if (!Arrays.equals(enterLht, new int[] {192}) || !Arrays.equals(enterRht, new int[] {64})) {
+            throw new IllegalStateException("ENTER_ROUNDABOUT fixed side streets failed");
+        }
+
         int bar = ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 150, true, 300);
         if (bar != 50) {
             throw new IllegalStateException("Bargraph expected 50, got " + bar);
@@ -115,14 +230,6 @@ public class TestMapper {
         int barFar = ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 450, true, 500);
         if (barFar != -1) {
             throw new IllegalStateException("Bargraph expected -1, got " + barFar);
-        }
-        short[] rgi = ManeuverMapper.buildDdp2RgiStream(left[0], left[1], ManeuverMapper.MT_LEFT_TURN);
-        if (rgi == null || rgi.length != 2 || rgi[0] != ManeuverMapper.TURN || rgi[1] != 64) {
-            throw new IllegalStateException("buildDdp2RgiStream left turn failed");
-        }
-        short[] rgiRbt = ManeuverMapper.buildDdp2RgiStream(rbtLht[0], rbtLht[1], ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1);
-        if (rgiRbt == null || rgiRbt.length != 4 || rgiRbt[0] != ManeuverMapper.ROUNDABOUT_TRS_LEFT || rgiRbt[2] != -1 || rgiRbt[3] != 2) {
-            throw new IllegalStateException("buildDdp2RgiStream roundabout failed");
         }
         System.out.println("RGD_JAVA_MAPPER_OK");
 
@@ -136,16 +243,12 @@ public class TestMapper {
         ht.invoke(ht, mMid, new Object[] {new FakeMid(3, 5, 52, 14.2f), new Integer(1)});
         ht.invoke(ht, mHigh, new Object[] {new FakeHigh(2200, (byte) 10, 1.1f, 0.0f, 0, 0.05f, 0.0f, (byte) 20, 0.0f), new Integer(1)});
         ht.invoke(ht, mOil, new Object[] {new FakeTemp(1, 82.0f, 0), new Integer(1)});
-        /* Stock RS7 WOT pull at 6000 RPM, 1.20 bar boost (2.213 bar MAP), 110 km/h @ 0.52G:
-         * Fused calculator must derive ~412 kW / 560 HP / 656 Nm */
         ht.invoke(ht, mHigh, new Object[] {new FakeHigh(6000, (byte) 75, 2.20f, 0.0f, 0, 0.52f, 0.0f, (byte) 100, 110.0f), new Integer(1)});
         int stockHp = ht.getFusedPowerHp();
         int stockNm = ht.getFusedTorqueNm();
         if (stockHp < 540 || stockHp > 580 || stockNm < 630 || stockNm > 685) {
             throw new IllegalStateException("Stock WOT calc out of range: " + stockHp + " HP, " + stockNm + " Nm");
         }
-        /* Stage 2 tuned RS7 WOT pull at 6000 RPM, 1.65 bar boost (2.65 bar MAP), 130 km/h @ 0.62G,
-         * even if ECU reports 412 kW stock cap: Fused calculator must derive ~680-700 HP */
         for (int i = 0; i < 6; i++) {
             ht.invoke(ht, mHigh, new Object[] {new FakeHigh(6000, (byte) 100, 2.65f, 412.0f, 700, 0.62f, 0.0f, (byte) 100, 130.0f), new Integer(1)});
         }
@@ -209,3 +312,403 @@ public class TestMapper {
 EOF
 javac -cp "$ROOT/build/ClusterMapGfxKeep.jar" -d "$T" "$T/TestMapper.java"
 java -cp "$ROOT/build/ClusterMapGfxKeep.jar:$T" TestMapper
+
+# 3. Deterministic GfxKeep StockBridge, re-assert, reroute hold, end=1, and auto-fallback test
+mkdir -p "$T/stockfakes" "$T/rgdrun"
+cat > "$T/stockfakes/State.java" <<'EOF'
+package de.audi.tghu.navi.app;
+
+public final class State {
+    public static int view = 2;
+    public static boolean simulateConfirmFrame5 = true;
+    public static int frame5Req = 0;
+    public static int activeNaviFrame = 6;
+    public static int rgActiveCalls = 0;
+    public static boolean lastRgActiveArg = false;
+    public static short[] lastStockRgi;
+    public static String lastCurrentStreet = "";
+    public static String lastTurnStreet = "";
+    public static int refreshDistCalls = 0;
+    public static int lastDestDist = -1;
+    public static long lastRttMs = -1L;
+    public static boolean lastRttValid = false;
+    public static int travelFlushCalls = 0;
+    public static int directManeuverCalls = 0;
+    public static String lastDirectCell1 = "";
+    public static int directFrame5Req = -1;
+}
+EOF
+
+cat > "$T/stockfakes/Navigation.java" <<'EOF'
+package de.audi.tghu.navi.app;
+import de.audi.atip.base.IFrameworkAccess;
+import de.audi.tghu.navi.app.cluster.ClusterService;
+import de.audi.tghu.navi.app.cluster.GfxStreamController;
+
+public final class Navigation {
+    private static final Navigation INSTANCE = new Navigation();
+    private static final IFrameworkAccess FW = new IFrameworkAccess();
+    private final ClusterService cs = new ClusterService();
+    private final GfxStreamController gsc = new GfxStreamController();
+    public static Navigation getInstance() { return INSTANCE; }
+    public static IFrameworkAccess getFramework() { return FW; }
+    public ClusterService getClusterService() { return cs; }
+    public GfxStreamController getGfxStreamController() { return gsc; }
+}
+EOF
+
+cat > "$T/stockfakes/IFrameworkAccess.java" <<'EOF'
+package de.audi.atip.base;
+import de.audi.atip.sysapp.ISysApp;
+public class IFrameworkAccess {
+    private final ISysApp sys = new ISysApp();
+    public ISysApp getSysApp() { return sys; }
+}
+EOF
+
+cat > "$T/stockfakes/ISysApp.java" <<'EOF'
+package de.audi.atip.sysapp;
+import de.audi.atip.hmi.modelaccess.ChoiceModelApp;
+public class ISysApp {
+    private final ChoiceModelApp m = new ChoiceModelApp();
+    public ChoiceModelApp getChoiceModelApp(int id) { return m; }
+}
+EOF
+
+cat > "$T/stockfakes/ChoiceModelApp.java" <<'EOF'
+package de.audi.atip.hmi.modelaccess;
+import de.audi.tghu.navi.app.State;
+public class ChoiceModelApp {
+    public int getValue() { return State.view; }
+    public void setValue(int v) { State.view = v; }
+}
+EOF
+
+cat > "$T/stockfakes/ModelGroup.java" <<'EOF'
+package de.audi.atip.hmi.model;
+import de.audi.tghu.navi.app.State;
+public class ModelGroup {
+    public void flush() { State.travelFlushCalls++; }
+}
+EOF
+
+cat > "$T/stockfakes/Distance.java" <<'EOF'
+package de.audi.atip.metrics;
+public class Distance {
+    private float km;
+    public void setValue(float v) { km = v; }
+    public String formatByMode(int mode) {
+        int m = Math.round(km * 1000.0f);
+        return m >= 1000 ? ((m / 100) / 10.0f) + " km" : (m + " m");
+    }
+}
+EOF
+
+cat > "$T/stockfakes/DistanceToNextManeuver.java" <<'EOF'
+package org.dsi.ifc.navigation;
+public class DistanceToNextManeuver {
+    public boolean showDistance;
+    public int distance;
+    public boolean showBargraph;
+    public int bargraph;
+    public DistanceToNextManeuver(boolean sd, int d, boolean sb, int b) {
+        showDistance = sd; distance = d; showBargraph = sb; bargraph = b;
+    }
+}
+EOF
+
+cat > "$T/stockfakes/DSIResponseContainer.java" <<'EOF'
+package de.audi.tghu.navi.app.command;
+import org.dsi.ifc.navigation.DistanceToNextManeuver;
+public class DSIResponseContainer {
+    private static final DSIResponseContainer INST = new DSIResponseContainer();
+    public DistanceToNextManeuver lastDtnm;
+    public static DSIResponseContainer getInstance() { return INST; }
+    public void setDistanceToNextManeuver(DistanceToNextManeuver d) { lastDtnm = d; }
+    public DistanceToNextManeuver getDistanceToNextManeuver() { return lastDtnm; }
+    public short[] getRGIString() { return null; }
+}
+EOF
+
+cat > "$T/stockfakes/ManeuverElement.java" <<'EOF'
+package org.dsi.ifc.komoview;
+public class ManeuverElement {
+    public int element;
+    public short direction;
+    public int attribute;
+}
+EOF
+
+cat > "$T/stockfakes/RouteInfoElement.java" <<'EOF'
+package org.dsi.ifc.komoview;
+public class RouteInfoElement {
+    public String distanceToElement;
+    public String estimatedTimeToElement;
+    public String distanceToManeuver;
+    public String estimatedTimeToManeuver;
+    public int routeInfoElementType;
+    public ManeuverElement[] maneuverDescriptor;
+    public String turnToStreet;
+    public String exitNumber;
+}
+EOF
+
+cat > "$T/stockfakes/CombiFrameStatusHandler.java" <<'EOF'
+package de.audi.tghu.combi.ddp2;
+import de.audi.tghu.navi.app.State;
+public class CombiFrameStatusHandler {
+    public int getFrameStatusRequest(int id) { return id == 5 ? State.frame5Req : 18; }
+    public int getActiveNaviFrameID() { return State.activeNaviFrame; }
+    public void setActiveNaviFrame(int id) { State.activeNaviFrame = id; }
+    public void resetFrameStatus(int id) { if (id == 5) State.frame5Req = -1; }
+    public void updateFrame(int app, int id, int req) {
+        if (id == 5) {
+            State.frame5Req = req;
+            State.directFrame5Req = req;
+        }
+    }
+}
+EOF
+
+cat > "$T/stockfakes/CombiCommandQueue.java" <<'EOF'
+package de.audi.tghu.combi.ddp2;
+import de.audi.tghu.navi.app.State;
+public class CombiCommandQueue {
+    private final DsiCtrl ctrl = new DsiCtrl();
+    public DsiCtrl getDSIController() { return ctrl; }
+    public static class DsiCtrl {
+        public void applicationNaviUpdate(int a, int b) {}
+        public void setManeuver(int frame, short[] rgi, boolean flag) { State.directManeuverCalls++; }
+        public void updateText(int frame, short cell, String txt, short a, boolean b) {
+            if (frame == 5 && cell == 1) State.lastDirectCell1 = txt;
+        }
+        public void setDistanceBar(int frame, short bar, boolean hide, boolean b) {}
+    }
+}
+EOF
+
+cat > "$T/stockfakes/CombiAppConnector.java" <<'EOF'
+package de.audi.tghu.combi.ddp2.fw;
+import de.audi.tghu.combi.ddp2.CombiCommandQueue;
+import de.audi.tghu.combi.ddp2.CombiFrameStatusHandler;
+public class CombiAppConnector {
+    private final CombiCommandQueue commandQueue = new CombiCommandQueue();
+    private final CombiFrameStatusHandler frameStatusHandler = new CombiFrameStatusHandler();
+}
+EOF
+
+cat > "$T/stockfakes/GfxStreamController.java" <<'EOF'
+package de.audi.tghu.navi.app.cluster;
+import de.audi.tghu.navi.app.State;
+public class GfxStreamController {
+    public void switchViewMode(int v) { State.view = v; }
+    public String printGfxStreamStatus() { return "currentViewMode = MAP"; }
+}
+EOF
+
+cat > "$T/stockfakes/ClusterService.java" <<'EOF'
+package de.audi.tghu.navi.app.cluster;
+import de.audi.atip.hmi.model.ModelGroup;
+import de.audi.atip.metrics.Distance;
+import de.audi.tghu.combi.ddp2.fw.CombiAppConnector;
+import de.audi.tghu.navi.app.State;
+import org.dsi.ifc.komoview.RouteInfoElement;
+
+public final class ClusterService {
+    private boolean rgActive = false;
+    private boolean rgiDataValid = false;
+    private final ModelGroup travelParametersGroup = new ModelGroup();
+    private final Distance distanceToManeuver = new Distance();
+    private final Distance distanceToDestination = new Distance();
+    private final CombiAppConnector combiService = new CombiAppConnector();
+
+    public void mostAvailable(boolean f) {}
+    public void updateRgActive(boolean flag) {
+        this.rgActive = flag;
+        State.rgActiveCalls++;
+        State.lastRgActiveArg = flag;
+        if (flag && State.simulateConfirmFrame5) {
+            State.frame5Req = 1;
+        } else if (!flag) {
+            State.frame5Req = 0;
+        }
+    }
+    public void updateCurrentStreet(String s) { State.lastCurrentStreet = s; }
+    public void updateTurnToStreet(String s, boolean flag) { State.lastTurnStreet = s; }
+    public void updateRGIString(short[] rgi) {
+        this.rgiDataValid = rgi != null && rgi.length > 0;
+        State.lastStockRgi = rgi;
+    }
+    public void refreshDistanceToNextManeuver() { State.refreshDistCalls++; }
+    public void setRouteInfo(RouteInfoElement[] arr) {}
+    private void updateDistanceToDestination(int m) { State.lastDestDist = m; }
+    private void updateRemainingTravelTime(boolean valid, long ms) {
+        State.lastRttValid = valid;
+        State.lastRttMs = ms;
+    }
+    private void setDefaultValues() {}
+}
+EOF
+
+javac -nowarn -d "$T/stockfakes" $(find "$T/stockfakes" -name '*.java')
+
+cat > "$T/rgdrun/RunRgdTest.java" <<'EOF'
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.Arrays;
+
+public class RunRgdTest {
+    static void writeFile(String path, String content) throws Exception {
+        FileOutputStream o = new FileOutputStream(path);
+        o.write(content.getBytes("UTF-8"));
+        o.close();
+    }
+
+    static String readLog() throws Exception {
+        File f = new File("/tmp/clustermap-gfxstate.log");
+        if (!f.exists()) return "";
+        byte[] b = new byte[(int) f.length()];
+        FileInputStream in = new FileInputStream(f);
+        int n = in.read(b);
+        in.close();
+        return n > 0 ? new String(b, 0, n, "UTF-8") : "";
+    }
+
+    public static void main(String[] args) throws Exception {
+        URLClassLoader stock = new URLClassLoader(
+                new URL[] {new File(args[0]).toURI().toURL()},
+                RunRgdTest.class.getClassLoader().getParent());
+        URLClassLoader jar = new URLClassLoader(
+                new URL[] {new File(args[1]).toURI().toURL()}, stock) {
+            protected Class loadClass(String n, boolean r) throws ClassNotFoundException {
+                Class c = findLoadedClass(n);
+                if (c == null && (n.startsWith("local.") || n.endsWith(".UpdateGfxState"))) {
+                    c = findClass(n);
+                }
+                return c != null ? c : super.loadClass(n, r);
+            }
+        };
+
+        Class stateCls = stock.loadClass("de.audi.tghu.navi.app.State");
+        Class navCls = stock.loadClass("de.audi.tghu.navi.app.Navigation");
+        Object cs = navCls.getMethod("getClusterService", new Class[0])
+                .invoke(navCls.getMethod("getInstance", new Class[0]).invoke(null, new Object[0]), new Object[0]);
+        Field csRgField = cs.getClass().getDeclaredField("rgActive");
+        csRgField.setAccessible(true);
+
+        Class gkCls = jar.loadClass("local.clustermap.GfxKeep");
+        Constructor gkCtor = gkCls.getDeclaredConstructor(new Class[0]);
+        gkCtor.setAccessible(true);
+        Object gk = gkCtor.newInstance(new Object[0]);
+        Method stepRgd = gkCls.getDeclaredMethod("stepRgd", new Class[] {Long.TYPE, Boolean.TYPE});
+        stepRgd.setAccessible(true);
+
+        new FileOutputStream("/tmp/carplay_cluster.pid").close();
+        writeFile("/tmp/mibr-carplay111.state", "streaming\n");
+
+        /* 1. Half-written state file (no end=1) must be ignored */
+        writeFile("/tmp/clustermap-rgd.state", "seq=1\nactive=1\nroute_state=1\nmaneuver_type=2\n");
+        stepRgd.invoke(gk, new Object[] {new Long(10000L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Half-written state file was not ignored");
+        }
+
+        /* 2. Complete active state -> StockBridge path */
+        String activeRightTurn =
+                "seq=2\nactive=1\nroute_state=1\nprev_route_state=0\nsource_support=1\n" +
+                "maneuver_type=2\nturn_angle=90\nangle_present=1\njunction_type=0\njunction_angles=-90\n" +
+                "driving_side=1\ndist_m=250\ndist_present=1\nstep_dist_m=300\nstep_dist_present=1\n" +
+                "dest_dist_m=3200\ndest_dist_present=1\nrem_sec=420\nrem_present=1\n" +
+                "current_road=Pitt Street\nturn_road=George Street\nexit_info=\ndest_name=Home\nsource_name=Apple Maps\nend=1\n";
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn);
+        stepRgd.invoke(gk, new Object[] {new Long(10500L), Boolean.FALSE});
+
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 1 || !stateCls.getField("lastRgActiveArg").getBoolean(null)) {
+            throw new IllegalStateException("Stock path did not call ClusterService.updateRgActive(true)");
+        }
+        short[] gotRgi = (short[]) stateCls.getField("lastStockRgi").get(null);
+        if (!Arrays.equals(gotRgi, new short[] {13, 192, -1, 64})) {
+            throw new IllegalStateException("Stock RGI mismatch: " + Arrays.toString(gotRgi));
+        }
+        if (!"George Street".equals(stateCls.getField("lastTurnStreet").get(null))
+                || !"Pitt Street".equals(stateCls.getField("lastCurrentStreet").get(null))) {
+            throw new IllegalStateException("Stock street names not updated");
+        }
+        if (stateCls.getField("refreshDistCalls").getInt(null) != 1
+                || stateCls.getField("lastDestDist").getInt(null) != 3200
+                || stateCls.getField("lastRttMs").getLong(null) != 420000L
+                || stateCls.getField("travelFlushCalls").getInt(null) != 1) {
+            throw new IllegalStateException("Stock distance/travel parameters not updated");
+        }
+        if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Direct DDP2 path was called while stock path succeeded");
+        }
+
+        /* 3. Native nav clears ClusterService.rgActive -> GfxKeep re-asserts it */
+        csRgField.setBoolean(cs, false);
+        stepRgd.invoke(gk, new Object[] {new Long(11000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs) || stateCls.getField("rgActiveCalls").getInt(null) != 2) {
+            throw new IllegalStateException("GfxKeep failed to re-assert ClusterService.rgActive");
+        }
+
+        /* 4. Reroute hold: route_state 5 -> 0 must hold well past 800 ms without stopping */
+        writeFile("/tmp/clustermap-rgd.state",
+                "seq=3\nactive=1\nroute_state=5\nprev_route_state=1\nsource_support=1\nmaneuver_type=-1\nend=1\n");
+        stepRgd.invoke(gk, new Object[] {new Long(12000L), Boolean.FALSE});
+        writeFile("/tmp/clustermap-rgd.state",
+                "seq=4\nactive=0\nroute_state=0\nprev_route_state=5\nsource_support=1\nend=1\n");
+        stepRgd.invoke(gk, new Object[] {new Long(12500L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(17500L), Boolean.FALSE}); /* +5000 ms later */
+        if (!csRgField.getBoolean(cs) || !stateCls.getField("lastRgActiveArg").getBoolean(null)) {
+            throw new IllegalStateException("Reroute hold failed: HUD cleared during route_state=0 after 5");
+        }
+        /* Resume active route */
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=2", "seq=5"));
+        stepRgd.invoke(gk, new Object[] {new Long(18000L), Boolean.FALSE});
+
+        /* 5. Normal route_state=0 (prev=1): held at +400 ms, cleared after >=800 ms */
+        writeFile("/tmp/clustermap-rgd.state",
+                "seq=6\nactive=0\nroute_state=0\nprev_route_state=1\nsource_support=1\nend=1\n");
+        stepRgd.invoke(gk, new Object[] {new Long(19000L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(19400L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("800ms zero grace cleared too early at 400ms");
+        }
+        stepRgd.invoke(gk, new Object[] {new Long(19900L), Boolean.FALSE});
+        if (csRgField.getBoolean(cs) || stateCls.getField("lastRgActiveArg").getBoolean(null)) {
+            throw new IllegalStateException("Normal route_state=0 did not clear after 800ms grace");
+        }
+
+        /* 6. Auto-fallback: when Frame 5 stays unconfirmed (req5=0) for >=3000 ms, switch to direct path */
+        stateCls.getField("simulateConfirmFrame5").setBoolean(null, false);
+        stateCls.getField("frame5Req").setInt(null, 0);
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=2", "seq=7"));
+        stepRgd.invoke(gk, new Object[] {new Long(30000L), Boolean.FALSE});
+        if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Switched to direct before 3s verification window");
+        }
+        stepRgd.invoke(gk, new Object[] {new Long(33200L), Boolean.FALSE});
+        if (stateCls.getField("directManeuverCalls").getInt(null) == 0
+                || stateCls.getField("directFrame5Req").getInt(null) != 1) {
+            throw new IllegalStateException("Auto-fallback to direct DDP2 path did not fire at 3.2s");
+        }
+
+        String logText = readLog();
+        if (logText.indexOf("RGD stock re-assert") < 0
+                || logText.indexOf("RGD reroute hold") < 0
+                || logText.indexOf("RGD stock path fallback") < 0) {
+            throw new IllegalStateException("Expected diagnostic log entries missing:\n" + logText);
+        }
+
+        System.out.println("GFXKEEP_RGD_STOCK_AND_FALLBACK_OK");
+    }
+}
+EOF
+javac -nowarn -d "$T/rgdrun" "$T/rgdrun/RunRgdTest.java"
+java -cp "$T/rgdrun" RunRgdTest "$T/stockfakes" "$ROOT/build/ClusterMapGfxKeep.jar"

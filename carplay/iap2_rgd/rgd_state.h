@@ -6,6 +6,7 @@
 #define RGD_STATE_SLOTS 32
 #define RGD_STATE_TEXT 128
 #define RGD_STATE_EXIT 64
+#define RGD_MAX_ANGLES 16
 #define RGD_M_TYPE        (1u << 0)
 #define RGD_M_DESCRIPTION (1u << 1)
 #define RGD_M_ROAD        (1u << 2)
@@ -14,12 +15,15 @@
 #define RGD_M_STEP_DIST   (1u << 5)
 #define RGD_M_DRIVING     (1u << 6)
 #define RGD_M_JUNCTION    (1u << 7)
+#define RGD_M_JUNC_ANGLES (1u << 8)
 
 struct rgd_maneuver {
     int used;
     uint16_t index;
     unsigned present;
     uint8_t type;
+    uint8_t junction_angle_count;
+    int16_t junction_angles[RGD_MAX_ANGLES];
     int exit_angle;
     int driving_side;
     int junction_type;
@@ -30,7 +34,7 @@ struct rgd_maneuver {
 struct rgd_state {
     uint64_t session, epoch;
     uint16_t component;
-    int route_known, route_state, maneuver_state, source_support, visible_in_app;
+    int route_known, route_state, prev_route_state, maneuver_state, source_support, visible_in_app;
     int order_known;
     size_t order_count;
     uint16_t order[RGD_STATE_SLOTS];
