@@ -423,7 +423,8 @@ To use your own, replace `auto` with numbers and install again; the installer
 keeps them. Lower DPI draws the map and its text smaller; raise an inset (0
 to 127) if something hides behind the dials. `update_result.txt` says which
 values were used. Values owners have used are in the
-[Install guide](Install.md#settings-owners-have-settled-on).
+[Install guide](Install.md#settings-owners-have-settled-on); Skoda owners
+share full settings with photos in #224.
 
 </details>
 
