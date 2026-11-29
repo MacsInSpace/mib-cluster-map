@@ -58,8 +58,8 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
         for MF in TAB ROWS HEADER; do
             MV=`sed -n "s/^CLUSTERMAP_MEDIA_TEXT_$MF=\([0-9]*\).*/\1/p" /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
             if [ -z "$MV" ]; then
-                # the old single line, else the defaults (tab, rows on)
-                case "$MT:$MF" in layout:*|tab:TAB|:TAB|:ROWS) MV=1 ;; esac
+                # the old single line, else off (the default)
+                case "$MT:$MF" in layout:*|tab:TAB) MV=1 ;; esac
             fi
             if [ "$MV" = 1 ]; then
                 case "$MF" in TAB) MON="$MON title-in-tab" ;; ROWS) MON="$MON plain-rows" ;; *) MON="$MON no-CarPlay-line" ;; esac

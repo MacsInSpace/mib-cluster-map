@@ -1865,7 +1865,7 @@ if [ -z "$WZ_WHY" ]; then
         if [ "$WZ_NAME" = wheelzoom ]; then
             # Read by the jar itself (MediaText); this line only says
             # what the defaults are and where they are switched.
-            echo "Cockpit media tab: track title in the tab and rows without Track:/Artist:/Album: are on by default; hiding the Apple CarPlay line is off until switched on. Green menu > ClusterMap > ClusterMapMediaText."
+            echo "Cockpit media tab: off by default; green menu > ClusterMap > ClusterMapMediaText switches on the track title in the tab, rows without Track:/Artist:/Album: and the hidden Apple CarPlay line, together (2) or one by one."
         fi
     else
         echo "WARNING: could not add $WHEELZOOM_JAR; lsd.sh is unchanged. The roller zooms the stock map only." >&2

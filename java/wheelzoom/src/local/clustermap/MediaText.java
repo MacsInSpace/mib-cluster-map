@@ -35,9 +35,7 @@ import java.lang.reflect.Method;
  * Settings: the unit's own copy of gal_dualscreen.conf, read again when it
  * changes (checked every 2 s), switched from the green menu's
  * ClusterMapMediaText screen (scripts/menu_switch.sh). Three features, each
- * on with =1 and off with =0. With no line: the tab and the rows on, the
- * header kept (hiding it is the one opt-in feature); with no settings file
- * at all, everything stock:
+ * on with =1 and off with =0 or no line (the default):
  *   CLUSTERMAP_MEDIA_TEXT_TAB=1     the orange tab shows the track title
  *                                   ("Media" while there is no title);
  *   CLUSTERMAP_MEDIA_TEXT_ROWS=1    the rows lose their "Track:", "Artist:",
@@ -617,10 +615,8 @@ public final class MediaText implements Runnable {
             }
         }
         // A feature's own line wins; the old line counts for the others; with
-        // neither, the defaults: title in the tab and plain rows on, the
-        // "Apple CarPlay" line kept (hiding it is opt-in). No settings file at
-        // all (not installed by the hook): everything stock.
-        int base = haveLegacy ? legacy : f.exists() && !WheelKeys.otherBuild() ? (F_TAB | F_ROWS) : 0;
+        // neither, off (opt-in until a second car of the train confirms it).
+        int base = haveLegacy ? legacy : 0;
         int newFeatures = (on & given) | (base & ~given);
         boolean changed = newFeatures != features || legacyLog != logOnly;
         features = newFeatures;

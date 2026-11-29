@@ -8,8 +8,7 @@ setting()
 }
 # A feature's own line wins; the older CLUSTERMAP_MEDIA_TEXT line counts for
 # a feature with none (tab: the tab only, layout: all three); with neither,
-# the defaults: tab and rows ON, the Apple CarPlay line kept (opt-in), as
-# MediaText reads them.
+# OFF (the default), as MediaText reads them.
 OLD=`setting CLUSTERMAP_MEDIA_TEXT`
 feature()
 {
@@ -21,8 +20,7 @@ feature()
     case "$OLD:$1" in
         layout:*|tab:TAB) echo "ON (old CLUSTERMAP_MEDIA_TEXT=$OLD line)" ;;
         ?*:*) echo OFF ;;
-        :HEADER) echo "OFF (default; switch it on with 8)" ;;
-        *) echo "ON (default)" ;;
+        *) echo "OFF (default)" ;;
     esac
 }
 if sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar; then

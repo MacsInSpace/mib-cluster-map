@@ -96,7 +96,7 @@ public class Run {
         write("# no media text line\n");
         c("local.clustermap.MediaText").getMethod("start").invoke(null);
         Thread.sleep(1500);
-        expect("no line: defaults (tab and rows on, header kept)", "[Doin' It Right] {Apple CarPlay} Doin' It Right | STS, RJD2 | STS x RJD2");
+        expect("no line: stock (off by default)", stock);
 
         write("CLUSTERMAP_MEDIA_TEXT=log\n");
         Thread.sleep(2600);
