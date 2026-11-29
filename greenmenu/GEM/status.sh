@@ -52,6 +52,24 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
             log) echo "  wheel keys: log only (ClusterMapWheelKeys > 1 for details)" ;;
             *) echo "  wheel keys: off" ;;
         esac
+        # Media screen: each feature's own line, else the older single line.
+        MT=`sed -n 's/^CLUSTERMAP_MEDIA_TEXT=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        MON=""
+        for MF in TAB ROWS HEADER; do
+            MV=`sed -n "s/^CLUSTERMAP_MEDIA_TEXT_$MF=\([0-9]*\).*/\1/p" /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+            if [ -z "$MV" ]; then
+                # the old single line, else the defaults (tab, rows on)
+                case "$MT:$MF" in layout:*|tab:TAB|:TAB|:ROWS) MV=1 ;; esac
+            fi
+            if [ "$MV" = 1 ]; then
+                case "$MF" in TAB) MON="$MON title-in-tab" ;; ROWS) MON="$MON plain-rows" ;; *) MON="$MON no-CarPlay-line" ;; esac
+            fi
+        done
+        if [ -n "$MON" ]; then
+            echo "  media screen:$MON (ClusterMapMediaText > 1 for details)"
+        else
+            echo "  media screen: stock"
+        fi
     elif sh "$PKG/lsd_jar.sh" loaded ClusterMapNavAsiaZoom.jar; then
         if [ -r /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id ]; then echo "  steering-wheel zoom: loaded, roller id `cat /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id`"
         else echo "  steering-wheel zoom: loaded, log only (no roller id set)"; fi

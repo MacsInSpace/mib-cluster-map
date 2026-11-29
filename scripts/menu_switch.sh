@@ -7,7 +7,8 @@
 #   menu_switch.sh KEY VALUE WHEN "what it is, as a sentence"
 # WHEN: phone  = read by the player, counts from the next phone connection
 #       reboot = read by gal at its start, counts after a reboot
-#       now    = read again by the HMI as soon as it changes (wheel keys)
+#       now    = read again by the HMI as soon as it changes (wheel keys,
+#                media text)
 # Exit 0: switched. 3: nothing to change. Anything else: failed.
 HERE=`dirname "$0"`
 . "$HERE/lib_app_mount.sh"
@@ -31,6 +32,9 @@ case "$KEY=$VAL" in
     CLUSTERMAP_WHEEL_KEYS_PREV=0|CLUSTERMAP_WHEEL_KEYS_PREV=40961) ;;
     CLUSTERMAP_WHEEL_KEYS_DOUBLE_NEXT=0|CLUSTERMAP_WHEEL_KEYS_DOUBLE_NEXT=1) ;;
     CLUSTERMAP_WHEEL_KEYS_DOUBLE_PREV=0|CLUSTERMAP_WHEEL_KEYS_DOUBLE_PREV=1) ;;
+    CLUSTERMAP_MEDIA_TEXT_TAB=0|CLUSTERMAP_MEDIA_TEXT_TAB=1) ;;
+    CLUSTERMAP_MEDIA_TEXT_ROWS=0|CLUSTERMAP_MEDIA_TEXT_ROWS=1) ;;
+    CLUSTERMAP_MEDIA_TEXT_HEADER=0|CLUSTERMAP_MEDIA_TEXT_HEADER=1) ;;
     *) echo "usage: $0 KEY VALUE phone|reboot|now \"what\"" >&2; exit 2 ;;
 esac
 case "$WHEN" in

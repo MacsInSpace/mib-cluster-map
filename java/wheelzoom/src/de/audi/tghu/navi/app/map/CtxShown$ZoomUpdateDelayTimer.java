@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 
 import de.audi.atip.timer.Timer;
 import de.audi.atip.timer.TimerListener;
+import local.clustermap.MediaText;
 import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
 
@@ -92,6 +93,13 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
         // the installer's settings file is missing or says 0.
         try {
             WheelKeys.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The cockpit's media tab (MediaText): off when the installer's
+        // settings file is missing or its CLUSTERMAP_MEDIA_TEXT_* lines say 0.
+        try {
+            MediaText.start();
         } catch (Throwable t) {
             // never stop the navigation loading
         }

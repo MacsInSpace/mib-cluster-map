@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build ClusterMapWheelZoom.jar: steering-wheel zoom for the CarPlay map on
-# the AU57x cockpit (see src/local/clustermap/WheelZoom.java) and the wheel keys
-# (WheelKeys.java).
+# the AU57x cockpit (see src/local/clustermap/WheelZoom.java), the wheel keys
+# (WheelKeys.java) and the cockpit's media tab (MediaText.java).
 #
 #   java/wheelzoom/build.sh [output dir]      default: build/ at the repo root
 #
@@ -29,7 +29,8 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/classes"
 OURS=('de/audi/tghu/navi/app/map/CtxShown$ZoomUpdateDelayTimer.class' 'local/clustermap/WheelZoom.class'
-      'local/clustermap/WheelKeys.class' 'local/clustermap/KeyTap.class')
+      'local/clustermap/WheelKeys.class' 'local/clustermap/KeyTap.class'
+      'local/clustermap/MediaText.class' 'local/clustermap/MediaText$Widgets.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }
