@@ -10,7 +10,7 @@
 #     not after a flip the phone does not answer, and not for another route.
 #   smartphone with CLUSTERMAP_TEL_KEY_LED=any: lit for another route too;
 #     with CLUSTERMAP_TEL_KEY_LED=0: never.
-#   no line: on by default (smartphone, light any); 0: nothing installed.
+#   no line or 0: nothing installed (off by default); smartphone: light any.
 #   live: the green menu's switches on a running unit, no restart: ON
 #     installs the filter, light OFF / ON follow, OFF puts TEL back to stock.
 # Then the menu itself: every ClusterMapTelKey entry names a telkey_*.sh
@@ -35,7 +35,6 @@ run() { # conf text [switch]
     printf '%s' "$1" > "$T/conf"
     rm -f "$T/log"
     java -cp "$T/fakes:$JAR" -Dclustermap.telkey.conf="$T/conf" -Dclustermap.telkey.log="$T/log" \
-        -Dclustermap.lsd="${LSD:-$T/no-lsd}" \
         -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/conf" ${2:-} > "$T/out"
 }
 line() { sed -n "s/^$1: //p" "$T/out"; }
@@ -74,19 +73,13 @@ check "LED 0: never lit" "(none)(none)" "$(line 'led after tel-nav')$(line 'led 
 
 run 'X=1
 '
-check "no line: on by default, TEL held back" "(nothing)" "$(line tel-nav)"
-check "no line: smartphone screen up" "240000, 1126 = 0" "$(line 'screen after tel-nav')"
-check "no line: light on by default (any)" "4" "$(line 'led other route')"
+check "no line: off by default, TEL stock" "press 4; release 4;" "$(line tel-nav)"
+check "no line: 1126 untouched" "40149, 1126 = 1" "$(line 'screen after tel-nav')"
+[ ! -s "$T/log" ] && echo "ok    no line: nothing logged" || { echo "FAIL  no line, but logged:"; cat "$T/log"; fail=1; }
 
-# Another lsd.jxe build (the owner-asked K3341 trial): no line means off.
-head -c 1000 /dev/zero > "$T/other-lsd"
-LSD="$T/other-lsd" run 'X=1
+run 'CLUSTERMAP_TEL_KEY=smartphone
 '
-check "other lsd.jxe build, no line: TEL stock" "press 4; release 4;" "$(line tel-nav)"
-LSD="$T/other-lsd" run 'X=1
-CLUSTERMAP_TEL_KEY=smartphone
-'
-check "other lsd.jxe build, own line: TEL held back" "(nothing)" "$(line tel-nav)"
+check "smartphone, no light line: lit for another route (any)" "4" "$(line 'led other route')"
 
 run 'X=1
 CLUSTERMAP_TEL_KEY=0

@@ -12,7 +12,7 @@ if sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar; then
 else
     echo "Steering-wheel zoom jar: not loaded; the TEL key needs it (AU57x K3663)."
 fi
-MODE=`setting CLUSTERMAP_TEL_KEY smartphone`   # on by default
+MODE=`setting CLUSTERMAP_TEL_KEY 0`   # off by default
 LED=`setting CLUSTERMAP_TEL_KEY_LED any`
 case "$MODE" in
     smartphone) echo "TEL key: ON (TEL opens CarPlay / Android Auto while a phone is connected)" ;;

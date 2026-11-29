@@ -42,10 +42,9 @@ import java.lang.reflect.Method;
  * opened.
  *
  * Settings: the unit's gal_dualscreen.conf, read again when it changes.
- *   CLUSTERMAP_TEL_KEY=smartphone (also with no line, once the settings
- *       file exists)   TEL as above, and everything is logged.
+ *   CLUSTERMAP_TEL_KEY=smartphone   TEL as above, and everything is logged.
  *   CLUSTERMAP_TEL_KEY=log   install the filter and log only; TEL as stock.
- *   0 or anything else, or no settings file: nothing is installed. Once
+ *   0, no line (the default) or anything else: nothing is installed. Once
  *       installed, the filter stays until the next boot but only passes
  *       jobs on while off.
  *   CLUSTERMAP_TEL_KEY_LED=0|1|any   with smartphone: any (also with no
@@ -410,10 +409,9 @@ public final class TelKey implements Runnable {
             return;
         }
         confStamp = stamp;
-        // Defaults with no line (as the wheel keys): TEL opens the phone's
-        // screen and TEL is lit whenever it shows, once the hook has installed
-        // its settings file; with no file at all, off.
-        int newMode = f.exists() && !WheelKeys.otherBuild() ? SMARTPHONE_MODE : OFF_MODE, newLed = LED_ANY;
+        // With no line: off (opt-in until a second car of the train confirms
+        // it); once on, TEL is lit whenever the phone's screen shows.
+        int newMode = OFF_MODE, newLed = LED_ANY;
         boolean haveMode = false, haveLed = false;
         FileInputStream in = null;
         try {

@@ -71,7 +71,7 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
             echo "  media screen: stock"
         fi
         TK=`sed -n 's/^CLUSTERMAP_TEL_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
-        case "${TK:-smartphone}" in
+        case "$TK" in
             smartphone) echo "  TEL key: opens CarPlay / Android Auto (ClusterMapTelKey > 1 for details)" ;;
             log) echo "  TEL key: log only (ClusterMapTelKey > 1 for details)" ;;
             *) echo "  TEL key: stock" ;;

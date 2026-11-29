@@ -1864,7 +1864,7 @@ if [ -z "$WZ_WHY" ]; then
         fi
         if [ "$WZ_NAME" = wheelzoom ]; then
             # Read by the jar itself (MediaText, TelKey); these lines only say
-            # what the defaults are and where they are switched.
+            # where they are switched on.
             echo "Cockpit media tab: off by default; green menu > ClusterMap > ClusterMapMediaText switches on the track title in the tab, rows without Track:/Artist:/Album: and the hidden Apple CarPlay line, together (2) or one by one."
             echo "TEL key: off by default; green menu > ClusterMap > ClusterMapTelKey (6: all on) makes TEL open the phone's screen while CarPlay or Android Auto is connected, and light up."
         fi
