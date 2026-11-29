@@ -1759,6 +1759,26 @@ fi
 WHEELZOOM_TRY_SIZES=44051746
 WHEELZOOM_REVERSE=$PRELOAD_WRITE_DIR/wheel_zoom_reverse
 WHEELZOOM_ID_FILE=$PRELOAD_WRITE_DIR/wheel_zoom_id
+# CLUSTERMAP_WHEEL_KEYS (0 | log | remap, with _NEXT / _PREV model ids): the
+# wheel-zoom jar also carries WheelKeys, which reads these lines from the
+# unit's copy of gal_dualscreen.conf whenever it changes, so the green menu's
+# ClusterMapWheelKeys switches count at once. Read here only to report them.
+WK=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS=\([a-z0-9]*\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+WK_SET=$WK
+case "$WK" in
+    ''|remap) WK=remap ;;   # on by default
+    0|off) WK= ;;
+    log) ;;
+    *) echo "Wheel keys: CLUSTERMAP_WHEEL_KEYS=$WK not understood (0, log or remap); remap"
+       WK=remap ;;
+esac
+WK_NEXT=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS_NEXT=\([0-9]*\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+WK_PREV=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS_PREV=\([0-9]*\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+WK_NEXT=${WK_NEXT:-140001}
+WK_PREV=${WK_PREV:-40961}
 WZ=`sed -n 's/^CLUSTERMAP_CARPLAY_WHEEL_ZOOM=\([a-z0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 WZ_ASKED=0
@@ -1835,6 +1855,19 @@ if [ -z "$WZ_WHY" ]; then
             mount -ur /mnt/app 2>/dev/null || true
         fi
         echo "CarPlay map: steering-wheel zoom on${WZ:+ ($WZ)}${WZ_ID:+, roller id $WZ_ID}: the roller zooms the CarPlay map while it is on the cockpit."
+        if [ "$WZ_NAME" = wheelzoom ] && [ "$WZ_LSD" != 44688282 ] && [ -z "$WK_SET" ]; then
+            # A trial build (WHEELZOOM_TRY_SIZES): the button ids were read
+            # from the checked build only, so WheelKeys stays off there.
+            echo "Wheel keys: off on this lsd.jxe build (not the one they were checked on); CLUSTERMAP_WHEEL_KEYS=remap turns them on."
+        elif [ "$WZ_NAME" = wheelzoom ] && [ "$WK" = remap ]; then
+            echo "Wheel keys: remap: next track button ${WK_NEXT}, previous track button $WK_PREV (0 = stock; log: /tmp/clustermap-wheelkeys.log). A double tap gives a key its own job back. Green menu > ClusterMap > ClusterMapWheelKeys switches them."
+        elif [ "$WZ_NAME" = wheelzoom ] && [ "$WK" = log ]; then
+            echo "Wheel keys: log only: presses go to /tmp/clustermap-wheelkeys.log and on to the car unchanged."
+        elif [ "$WZ_NAME" = wheelzoom ]; then
+            echo "Wheel keys: off (green menu > ClusterMap > ClusterMapWheelKeys turns them on)."
+        elif [ -n "$WK" ]; then
+            echo "Wheel keys: not installed, they need the steering-wheel zoom jar (wheelzoom), not $WZ_NAME."
+        fi
     else
         echo "WARNING: could not add $WHEELZOOM_JAR; lsd.sh is unchanged. The roller zooms the stock map only." >&2
     fi
