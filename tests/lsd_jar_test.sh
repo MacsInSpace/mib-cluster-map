@@ -106,7 +106,7 @@ au37x > "$T/au37x.sh"
 # NOT -Xbootclasspath/p: on VMOPTIONS before $J9 (which -Xbootclasspath:$BOOTCLASSPATH would overwrite).
 want37x="    \$J9 \$VMOPTIONS -Xbootclasspath:\$BOOTCLASSPATH -Xbootclasspath/p:$T/au37x/eso/hmi/lsd/jars/Test.jar -jxe:\$LSD_DIR/lsd.jxe &"
 want37x_upgrade="    \$J9 \$VMOPTIONS -Xbootclasspath:\$BOOTCLASSPATH -Xbootclasspath/p:$T/au37x-upgrade/eso/hmi/lsd/jars/Test.jar -jxe:\$LSD_DIR/lsd.jxe &"
-# The prepend is only for the cover-art jar; Test.jar stands in for it here.
+# Test.jar stands in for the one shared bootstrap here.
 export LSD_JAR_TEST_PREPEND=Test.jar
 cycle au37x "$T/au37x.sh" "$want37x"
 
@@ -127,8 +127,29 @@ cmp -s "$lsd" "$T/au37x.sh" && ok "upgrade: remove restores original lsd.sh" || 
 if run loaded Test.jar; then bad "upgrade: loaded after remove"; else ok "upgrade: not loaded after remove"; fi
 [ -f "$lsd.before_Test" ] && ok "upgrade: backup lsd.sh.before_Test kept" || bad "upgrade: no backup"
 
-# Any other jar on AU37x (NavActiveIgnore, added by default on P5089) is only
-# copied into jars/: lsd.sh must stay byte for byte as it was.
+# Upgrade from the release where each A3 feature jar was independently
+# prepended. The new shared bootstrap must replace those two options.
+unset LSD_JAR_TEST_PREPEND
+app="$T/au37x-migrate"
+lsd="$app/eso/hmi/lsd/lsd.sh"
+mkdir -p "$app/eso/hmi/lsd/jars"
+legacy_aa="-Xbootclasspath/p:$app/eso/hmi/lsd/jars/AAcoverart_hook.jar"
+legacy_vs="-Xbootclasspath/p:$app/eso/hmi/lsd/jars/VCViewSwitch.jar"
+awk -v aa="$legacy_aa" -v vs="$legacy_vs" '
+    /\$J9 / { sub(/ -jxe:/, " " aa " " vs " -jxe:") }
+    { print }
+' "$T/au37x.sh" > "$lsd"
+run() { LSD_JAR_TEST_APP="$app" sh "$ROOT/scripts/lsd_jar.sh" "$@"; }
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x migration: bootstrap add failed: $(cat "$T/out")"
+grep -Fq -- "$legacy_aa" "$lsd" && bad "au37x migration: old cover-art prepend remains"
+grep -Fq -- "$legacy_vs" "$lsd" && bad "au37x migration: old view-sync prepend remains"
+grep -Fq -- "-Xbootclasspath/p:$app/eso/hmi/lsd/jars/A3JavaBootstrap.jar" "$lsd" &&
+    ok "au37x migration: only shared bootstrap is prepended" ||
+    bad "au37x migration: shared bootstrap prepend missing"
+
+# Other jars on AU37x (NavActiveIgnore and the optional A3 feature modules)
+# are only copied into jars/: lsd.sh must stay byte for byte as it was.
 app="$T/au37x-other"
 lsd="$app/eso/hmi/lsd/lsd.sh"
 mkdir -p "$app/eso/hmi/lsd/jars"
@@ -139,7 +160,12 @@ run add NavActiveIgnore.jar "$T/Test.jar" > "$T/out" 2>&1 || bad "au37x other ja
 cmp -s "$lsd" "$T/au37x.sh" && ok "au37x other jar: lsd.sh not edited" || bad "au37x other jar: lsd.sh was edited"
 run remove NavActiveIgnore.jar > "$T/out" 2>&1 || bad "au37x other jar: remove failed: $(cat "$T/out")"
 cmp -s "$lsd" "$T/au37x.sh" && ok "au37x other jar: lsd.sh still the same after remove" || bad "au37x other jar: lsd.sh changed by remove"
-unset LSD_JAR_TEST_PREPEND
+for helper in AAcoverart_hook.jar VCViewSwitch.jar; do
+    run add "$helper" "$T/Test.jar" > "$T/out" 2>&1 || bad "au37x helper $helper: add failed: $(cat "$T/out")"
+    cmp -s "$lsd" "$T/au37x.sh" && ok "au37x helper $helper: lsd.sh not edited" || bad "au37x helper $helper: lsd.sh was edited"
+    run remove "$helper" > "$T/out" 2>&1 || bad "au37x helper $helper: remove failed: $(cat "$T/out")"
+    cmp -s "$lsd" "$T/au37x.sh" && ok "au37x helper $helper: lsd.sh unchanged after remove" || bad "au37x helper $helper: lsd.sh changed by remove"
+done
 
 for real in "$@"; do
     cycle real "$real" 'BOOTCLASSPATH="$BOOTCLASSPATH:/eso/hmi/lsd/jars/Test.jar"'

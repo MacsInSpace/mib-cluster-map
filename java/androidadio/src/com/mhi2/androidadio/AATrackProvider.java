@@ -23,6 +23,7 @@ public class AATrackProvider {
     private Object combiModule;
     private Object pictureManager;
     private Object mediaConnector;
+    private java.util.Timer pendingStationTimer;
     private String lastTitle;
     private String lastArtist;
     private String lastAlbum;
@@ -43,6 +44,13 @@ public class AATrackProvider {
     // Instance fields read by IPictureProvider proxy so it always serves the
     // latest track's cover art (registered once, not per-track).
     private boolean pictureProviderRegistered;
+
+    private synchronized void cancelPendingTimer() {
+        if (pendingStationTimer != null) {
+            try { pendingStationTimer.cancel(); } catch (Throwable t) {}
+            pendingStationTimer = null;
+        }
+    }
 
     public static AATrackProvider getInstance() {
         return instance;
@@ -1027,6 +1035,51 @@ public class AATrackProvider {
                 debugLog(sbx.toString());
             }
         }
+        boolean changed = !title.equals(lastTitle) || !artist.equals(lastArtist) || !album.equals(lastAlbum);
+        final boolean deferStationUpdate = changed && embeddedCoverLocator == null;
+        if (changed) {
+            cancelPendingTimer();
+            lastTitle = title;
+            lastArtist = artist;
+            lastAlbum = album;
+        }
+        if (deferStationUpdate) {
+            lastCoverUrl = "";
+            currentCoverPath = "";
+            currentPicId = 0;
+            lastListRef = 0;
+            sentWithoutCover = true;
+            deleteOldCoverFiles();
+            final java.util.Timer stationTimer = new java.util.Timer();
+            synchronized (this) {
+                pendingStationTimer = stationTimer;
+                stationTimer.schedule(new java.util.TimerTask() {
+                    public void run() {
+                        synchronized (AATrackProvider.this) {
+                            if (pendingStationTimer != stationTimer) return;
+                            pendingStationTimer = null;
+                            try {
+                                Class<?> infoCls = forName("de.audi.atip.interapp.combi.bap.audio.data.CombiBAPCurrentStationInfo");
+                                if (infoCls == null) return;
+                                Object info = infoCls.getDeclaredConstructor().newInstance();
+                                int pType = lastTitle.length() > 0 ? 6 : 0;
+                                Method setPrimary = infoCls.getMethod("setPrimaryInformation", new Class[]{String.class, int.class, int.class});
+                                setPrimary.invoke(info, new Object[]{lastTitle, new Integer(pType), new Integer(0)});
+                                int sType = lastArtist.length() > 0 ? 73 : 0;
+                                Method setSecondary = infoCls.getMethod("setSecondaryInformation", new Class[]{String.class, int.class});
+                                setSecondary.invoke(info, new Object[]{lastArtist, new Integer(sType)});
+                                int tType = lastAlbum.length() > 0 ? 74 : 0;
+                                Method setTertiary = infoCls.getMethod("setTertiaryInformation", new Class[]{String.class, int.class});
+                                setTertiary.invoke(info, new Object[]{lastAlbum, new Integer(tType)});
+                                registerPictureProviderProxy();
+                                sendCurrentStation(info, 0, "", 0L);
+                            } catch (Throwable t) {}
+                            finally { stationTimer.cancel(); }
+                        }
+                    }
+                }, 200L);
+            }
+        }
         coverUrl = normalizeCoverArtUrl(lastCoverUrl);
         // Read live activeSource.sourceType from BAP Function 16
         readSourceType();
@@ -1038,16 +1091,6 @@ public class AATrackProvider {
         sb3.append(album);
         sb3.append("'");
         debugLog(sb3.toString());
-        boolean changed = !title.equals(lastTitle) || !artist.equals(lastArtist) || !album.equals(lastAlbum);
-        // On a track change clear stale cover state and mark cover-as-missing so
-        // new tracks never flash the old cover art while the new art loads.
-        if (changed) {
-            lastCoverUrl = "";
-            currentCoverPath = "";
-            currentPicId = 0;
-            sentWithoutCover = true;
-            deleteOldCoverFiles();
-        }
         lastTitle = title;
         lastArtist = artist;
         lastAlbum = album;
@@ -1071,20 +1114,29 @@ public class AATrackProvider {
             // Generate non-zero 16-bit listRef when cover art is present.
             long listRef = 0;
             if (coverUrl != null && coverUrl.length() > 0 && currentPicId != 0) {
-                listRef = ((System.currentTimeMillis() & 0x7FFFFFFFL) % 65533L) + 1;
-                lastListRef = listRef;
-                StringBuffer sbw = new StringBuffer("handleNowPlayingData: generated listRef=");
-                sbw.append(listRef);
-                debugLog(sbw.toString());
+                if (lastListRef > 0 && lastListRef < 65535) {
+                    listRef = lastListRef;
+                    StringBuffer sbw = new StringBuffer("handleNowPlayingData: reusing listRef=");
+                    sbw.append(listRef);
+                    debugLog(sbw.toString());
+                } else {
+                    listRef = ((System.currentTimeMillis() & 0x7FFFFFFFL) % 65533L) + 1;
+                    lastListRef = listRef;
+                    StringBuffer sbw = new StringBuffer("handleNowPlayingData: generated listRef=");
+                    sbw.append(listRef);
+                    debugLog(sbw.toString());
+                }
             } else if (coverUrl != null && coverUrl.length() > 0 && currentPicId == 0) {
                 sentWithoutCover = true;
-            } else {
+            } else if (!deferStationUpdate) {
                 sentWithoutCover = false;
             }
             // Register IPictureProvider proxy once before sendCurrentStation triggers
             // the Virtual Cockpit's requestPicture callback.
             registerPictureProviderProxy();
-            sendCurrentStation(info, effectivePicId(coverUrl), coverUrl, listRef);
+            if (!deferStationUpdate) {
+                sendCurrentStation(info, effectivePicId(coverUrl), coverUrl, listRef);
+            }
         } catch (Throwable t) {
             StringBuffer sbx = new StringBuffer("handleNowPlayingData: threw ");
             sbx.append(t);
@@ -1110,6 +1162,7 @@ public class AATrackProvider {
     }
 
     public void handleCoverArtUrl(ResourceLocator resourceLocator, int instanceId) {
+        cancelPendingTimer();
         StringBuffer sb = new StringBuffer("handleCoverArtUrl called, resourceLocator=");
         sb.append(resourceLocator != null ? "non-null" : "null");
         debugLog(sb.toString());
@@ -1173,10 +1226,10 @@ public class AATrackProvider {
             } else if (!changed && currentPicId != 0) {
                 listRef = lastListRef > 0 && lastListRef < 65535 ? lastListRef : 1;
             }
-            sendCurrentStation(info, effectivePicId(coverPath), coverPath, listRef);
             // Register IPictureProvider proxy once (AbstractPictureManager.requestCoverArt
             // looks up pictureProviders by type 0 hardcoded).
             registerPictureProviderProxy();
+            sendCurrentStation(info, effectivePicId(coverPath), coverPath, listRef);
         } catch (Throwable t) {
             StringBuffer sbx = new StringBuffer("handleCoverArtUrl: threw ");
             sbx.append(t);

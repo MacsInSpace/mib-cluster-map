@@ -8,6 +8,9 @@
 extern "C" {
 #endif
 
+typedef enum { GAL_VC_VIEW_CLASSIC = 0, GAL_VC_VIEW_LARGE, GAL_VC_VIEW_SPORT, GAL_VC_VIEW_COUNT } gal_vc_view;
+typedef struct gal_vc_insets { unsigned top, bottom, left, right; int configured; } gal_vc_insets;
+
 typedef struct gal_secondary_config {
     unsigned width;
     unsigned height;
@@ -34,6 +37,8 @@ typedef struct gal_secondary_config {
      * crops them off. High-resolution modes leave cockpit-window pixels. */
     unsigned margin_width;
     unsigned margin_height;
+    gal_vc_view active_view;
+    gal_vc_insets view_insets[GAL_VC_VIEW_COUNT];
 } gal_secondary_config;
 
 int gal_hook_init(const gal_secondary_config *config);
@@ -97,6 +102,8 @@ int gal_hook_focus_mirror_enabled(void);
 int gal_hook_main_input_id_enabled(void);
 const char *gal_hook_output_mode_name(void);
 const gal_secondary_config *gal_hook_config(void);
+int gal_hook_set_active_view(gal_vc_view view);
+int gal_hook_set_live_insets(unsigned top, unsigned bottom, unsigned left, unsigned right);
 /* Insets per cockpit view (#183, opt-in): on when GAL_SECONDARY_LARGE_INSETS
  * or GAL_SECONDARY_SPORT_INSETS is set. gal_hook_view_command takes one line
  * of /tmp/gal_view ("classic", "large", "sport" or top,bottom,left,right). */
