@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -65,7 +66,12 @@ static void carplay_launcher_start(void)
     argv[3] = NULL;
 
     null_fd = open("/dev/null", O_RDWR);
-    log_fd = open(LAUNCH_LOG, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    {
+        /* /tmp is the unit's RAM: start the log over past 256 KB. */
+        struct stat st;
+        int trunc = stat(LAUNCH_LOG, &st) == 0 && st.st_size > 256L * 1024L;
+        log_fd = open(LAUNCH_LOG, O_WRONLY | O_CREAT | (trunc ? O_TRUNC : O_APPEND), 0644);
+    }
     if (log_fd < 0) log_fd = null_fd;
     if (null_fd < 0 || log_fd < 0) {
         if (null_fd >= 0) close(null_fd);

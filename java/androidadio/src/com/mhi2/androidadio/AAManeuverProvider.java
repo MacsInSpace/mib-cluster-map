@@ -254,6 +254,8 @@ public class AAManeuverProvider {
             sb.append(sdf.format(new Date()));
             sb.append(" AAManeuverProvider: ");
             sb.append(msg);
+            java.io.File capped = new java.io.File("/tmp/aacoverart.log"); // RAM: 64 KB at most
+            if (capped.length() > 65536L) capped.delete();
             FileWriter fw = new FileWriter("/tmp/aacoverart.log", true);
             PrintWriter pw = new PrintWriter(fw);
             pw.println(sb.toString());
