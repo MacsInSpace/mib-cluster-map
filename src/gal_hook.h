@@ -104,6 +104,9 @@ int gal_hook_views_enabled(void);
 int gal_hook_view_command(const char *line);
 /* video_sink_hook.c: send the phone a new UiConfig on the cluster's video
  * channel (0 sent, -1 not: no session, bad payload). */
+/* video_sink_hook.c: gal is exiting; delete the HUD state file if this
+ * process wrote it (GAL_NAV_RGD_STATE). */
+void gal_nav_rgd_exit(void) __attribute__((visibility("hidden")));
 int gal_video_send_ui_config(unsigned top, unsigned bottom, unsigned left,
                              unsigned right, unsigned ui_theme)
     __attribute__((visibility("hidden")));

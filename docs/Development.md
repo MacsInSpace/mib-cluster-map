@@ -297,6 +297,23 @@ are this receiver's own `k*FieldNumber` symbols. Host test:
 cc -I src tests/nav_translate_test.c src/nav_translate.c -o /tmp/navtest && /tmp/navtest
 ```
 
+For the Audi HUD and cluster (#215), `src/nav_rgd.c` turns the same messages
+(the turn and distance after translation, the status before it, so that
+rerouting survives) into `/tmp/clustermap-rgd.state`, the key=value file the
+cockpit-side bridge reads (#179): iAP2 `ManeuverType`, exit angle, driving side,
+distance and road, with `writer=android_auto`. It is off unless
+`GAL_NAV_RGD_STATE=1`. The units' `/tmp` is QNX shared memory with no `rename()`,
+so, like the CarPlay proxy, the hook rewrites the file in place with one
+`write()`. The last line is `end=<seq>`, so a reader can drop a read that caught a
+rewrite half done. The test checks that a file cut at any byte, or an old
+file's start with a new one's end, never passes that check. It is rewritten on every
+navigation message (so its age is the phone's), and deleted at the next session
+and when gal exits, only if the hook wrote it. Host test:
+
+```sh
+cc -I src tests/nav_rgd_test.c src/nav_rgd.c -o /tmp/rgdtest && /tmp/rgdtest
+```
+
 Lanes and the distance and time to the destination are decoded by kombibridge
 but have no field in the old messages. Showing them on the cockpit needs the
 Java side (its `LaneGuidance`, `DistanceToDestination` and `TimeToDestination`
