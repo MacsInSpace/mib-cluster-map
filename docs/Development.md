@@ -85,7 +85,16 @@ unit (`/mnt/app`, `/mnt/system`) until both partitions have taken a test
 write, there is room on them and on the card, and the untouched config is
 saved on the card and on the unit. A failure before that point leaves the
 unit as it was and says "Nothing on the unit was changed." The uninstall
-never removes a file the config still loads. This holds for every change and
+never removes a file the config still loads.
+
+**The one exception: the menu screen** (`cluster-map.esd` in
+`/mnt/app/eso/hmi/engdefs/`). The SD update copies it before any of our
+scripts run (it is the update's only module), so nothing can be checked
+first. It stays that way on purpose: it is our own small file, nothing of
+the car's, and it is how an owner reaches Save logs and Uninstall. Without
+it a unit could be left with no way to uninstall from the menu. A failed
+install keeps it for that reason; the uninstall removes it in every state.
+No other write may come before the checks and the backup. This holds for every change and
 every pull request: regression guard 14 refuses a build or pull request
 that writes earlier, and the unit simulator checks each state an install can
 leave behind (#66).

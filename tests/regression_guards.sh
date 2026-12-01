@@ -194,6 +194,8 @@ grep -q 'CONFIG_HOOKED' scripts/disable_hook.sh || bad "disable_hook.sh needs a 
 #     the card's logs/backups, test writes, remount, and save the backups.
 #     common.sh writes nothing when it is loaded; install.sh writes nothing
 #     before it starts enable_hook.sh (its writes are in functions run after).
+#     The only exception is the menu screen the SD update itself copies
+#     before our scripts run (owner: it keeps the unit uninstallable).
 WRITE_RE='(^|[;&|({ ]|then |do |else |! )(cp|mv|rm|mkdir|chmod|ln|touch|tee|dd)[ ]|mount -uw|[^0-9&]>>? *"?[$/]'
 awk '/Saved before any change/ { exit } !/^[ \t]*#/' scripts/enable_hook.sh | grep -E "$WRITE_RE" |
     grep -vE 'ORIGINAL|PERSISTENT_BACKUP|BACKUP_DIR|LOG_DIR|WRITE_PROBE|CW_PROBE|SYSTEM_TEMP|mount -u[rw] "\$(APP|SYSTEM)_MOUNT"|>&2|/dev/null *(\|\||$)' |
