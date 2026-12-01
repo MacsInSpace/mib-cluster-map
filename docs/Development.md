@@ -87,7 +87,7 @@ saved on the card and on the unit. A failure before that point leaves the
 unit as it was and says "Nothing on the unit was changed." The uninstall
 never removes a file the config still loads.
 
-**The one exception: the menu screen** (`cluster-map.esd` in
+**The only exception: the menu screen** (`cluster-map.esd` in
 `/mnt/app/eso/hmi/engdefs/`). The SD update copies it before any of our
 scripts run (it is the update's only module), so nothing can be checked
 first. It stays that way on purpose: it is our own small file, nothing of

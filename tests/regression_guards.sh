@@ -194,8 +194,10 @@ grep -q 'CONFIG_HOOKED' scripts/disable_hook.sh || bad "disable_hook.sh needs a 
 #     the card's logs/backups, test writes, remount, and save the backups.
 #     common.sh writes nothing when it is loaded; install.sh writes nothing
 #     before it starts enable_hook.sh (its writes are in functions run after).
-#     The only exception is the menu screen the SD update itself copies
-#     before our scripts run (owner: it keeps the unit uninstallable).
+#     The ONLY exception: the menu screen cluster-map.esd, which the SD
+#     update itself copies into /mnt/app/eso/hmi/engdefs/ before our scripts
+#     run (owner: otherwise a catch-22 that could leave a unit with no menu
+#     to uninstall from). The update may copy nothing else to the unit.
 WRITE_RE='(^|[;&|({ ]|then |do |else |! )(cp|mv|rm|mkdir|chmod|ln|touch|tee|dd)[ ]|mount -uw|[^0-9&]>>? *"?[$/]'
 awk '/Saved before any change/ { exit } !/^[ \t]*#/' scripts/enable_hook.sh | grep -E "$WRITE_RE" |
     grep -vE 'ORIGINAL|PERSISTENT_BACKUP|BACKUP_DIR|LOG_DIR|WRITE_PROBE|CW_PROBE|SYSTEM_TEMP|mount -u[rw] "\$(APP|SYSTEM)_MOUNT"|>&2|/dev/null *(\|\||$)' |
@@ -206,6 +208,10 @@ awk '/^[A-Za-z_]+\(\)/ { f = 1 } f && /^}/ { f = 0; next } !f && !/^[ \t]*#/' gr
 awk '/^[A-Za-z_]+\(\)/ { f = 1 } f && /^}/ { f = 0; next } /enable_hook\.sh"/ { exit } !f && !/^[ \t]*#/' greenmenu/GEM/install.sh | grep -E "$WRITE_RE" | grep -vE '/dev/null *$|>&2' | grep -q . &&
     bad "greenmenu/GEM/install.sh writes before enable_hook.sh (rule 14)"
 rm -f /tmp/guard14.txt
+grep '^Destination = ' tools/make_metainfo.py | grep -v '^Destination = "/net/mmx/mnt/app/eso/hmi/engdefs/cluster-map.esd"$' | grep -q . &&
+    bad "the SD update copies something other than the menu screen to the unit (rule 14 allows only cluster-map.esd)"
+[ `grep -c '^Destination = ' tools/make_metainfo.py` -eq 1 ] ||
+    bad "the SD update must copy exactly one file, the menu screen (rule 14)"
 
 # 15. 2026-12-01: replies link to docs anchors (FAQ, Features). An anchor that
 #     is renamed or removed breaks every link already posted: keep the old id
