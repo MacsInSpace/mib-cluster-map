@@ -194,6 +194,20 @@ hw_check()
     cp "$PKG/hwcheck/clip_800x480.h264" ${HWC}.h264 2>/dev/null
     cp "$PKG/hwcheck/clip_800x480.expect" ${HWC}.expect 2>/dev/null
     chmod 755 ${HWC}_bin 2>/dev/null
+    # A clip cut short on the card or in the copy feeds the decoder a few
+    # bytes and reads as "not usable" (#94: 44 of 62656 bytes). Say so instead.
+    HWC_WANT=`cat "$PKG/hwcheck/clip_800x480.size" 2>/dev/null`
+    if [ -n "$HWC_WANT" ]; then
+        HWC_CARD=`wc -c < "$PKG/hwcheck/clip_800x480.h264" 2>/dev/null | sed 's/ //g'`
+        HWC_TMP=`wc -c < ${HWC}.h264 2>/dev/null | sed 's/ //g'`
+        if [ "$HWC_CARD" != "$HWC_WANT" ] || [ "$HWC_TMP" != "$HWC_WANT" ]; then
+            mkdir -p "$PKG/logs" 2>/dev/null
+            echo "test clip damaged: ${HWC_CARD:-0} bytes on the card, ${HWC_TMP:-0} in /tmp, $HWC_WANT expected" > "$PKG/logs/hw_check.txt" 2>/dev/null
+            rm -f ${HWC}_bin ${HWC}.h264 ${HWC}.expect ${HWC}.txt
+            echo "Hardware decoder: not checked, the test clip on the card is damaged (${HWC_CARD:-0} of $HWC_WANT bytes). Copy the release zip onto the card again."
+            return 2
+        fi
+    fi
     LD_LIBRARY_PATH=/eso/lib:/mnt/app/usr/lib:/mnt/app/armle/lib:/mnt/app/armle/graphics:/mnt/app/armle/lib/dll:/mnt/app/armle/usr/lib:/mnt/app/root/lib-target:/lib:/usr/lib:/lib/dll \
         ${HWC}_bin ${HWC}.h264 ${HWC}.txt ${HWC}.expect >/dev/null 2>&1
     HWC_VERDICT=`grep '^VERDICT: ' ${HWC}.txt 2>/dev/null | sed -n '1p'`
