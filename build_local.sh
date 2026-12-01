@@ -134,14 +134,17 @@ build_java() {
   # tests/navasiazoom_check.sh the Chinese K1006_2's.
   "$ROOT/java/wheelzoom/build.sh" "$ROOT/build"
   "$ROOT/java/navasiazoom/build.sh" "$ROOT/build"
-  # The AU57x cockpit map view for the CarPlay map (java/gfxkeep):
-  # tests/gfxkeep_logic_test.sh runs it against stand-ins of the stock classes.
+  # The AU57x cockpit map view for the CarPlay map and the HUD turn arrows
+  # (java/gfxkeep): tests/gfxkeep_logic_test.sh and tests/rgd_bridge_test.sh
+  # run it against stand-ins of the stock classes.
   "$ROOT/java/gfxkeep/build.sh" "$ROOT/build"
   # The A3 8V Android Auto cover art (java/androidadio, #195), built against
   # stand-ins of the stock classes, so no firmware file is needed.
   "$ROOT/java/androidadio/build.sh" "$ROOT/build"
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
+  "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||
+    { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
   # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
   # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
   for t in wheelzoom wheelkeys mediatext telkey carkey; do

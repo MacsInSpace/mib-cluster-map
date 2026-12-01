@@ -21,16 +21,19 @@ import java.lang.reflect.Method;
  *     log any observed native short[] rgiString once per change to
  *     /tmp/clustermap-gfxstate.log for diagnostic verification.
  *
- * Every step goes to /tmp/clustermap-gfxstate.log. touch
- * /tmp/clustermap-gfxkeep-off stops both until the next boot. Stock classes
- * are reached by reflection only (as WheelZoom), Java 1.2 library only.
+ * Each part is off unless gal_dualscreen.conf turns it on: 1 with
+ * CLUSTERMAP_CARPLAY_GFX_KEEP=1, 2 and 3 with GAL_NAV_RGD_STATE=1 (the Android
+ * Auto source, written by the gal hook). The installer loads this jar for
+ * either, so neither may switch the other on. Every step goes to
+ * /tmp/clustermap-gfxstate.log (capped at LOG_MAX). touch
+ * /tmp/clustermap-gfxkeep-off stops all of it until the next boot. Stock
+ * classes are reached by reflection only (as WheelZoom), Java 1.2 library only.
  */
 public final class GfxKeep implements Runnable {
     private static final String STATE = "/tmp/mibr-carplay111.state";
     private static final String SUPERVISOR = "/tmp/carplay_cluster.pid";
     private static final String RGD_STATE = "/tmp/clustermap-rgd.state";
     private static final String RGD_OFF = "/tmp/clustermap-rgd.disabled";
-    private static final String TELEMETRY_OFF = "/tmp/clustermap-telemetry.disabled";
     private static final String OFF = "/tmp/clustermap-gfxkeep-off";
     private static final String LOG = "/tmp/clustermap-gfxstate.log";
     private static final String[] CONF_PATHS = new String[] {
@@ -54,6 +57,8 @@ public final class GfxKeep implements Runnable {
     static String procRoot = "/proc";
     private static boolean announced;
     private static Thread worker;
+    /* CLUSTERMAP_CARPLAY_GFX_KEEP=1, read by the worker; filter() only reads it. */
+    private static volatile boolean cfgGfxKeep;
 
     private boolean forcing;
     private int previous = -1;
@@ -68,6 +73,7 @@ public final class GfxKeep implements Runnable {
     private boolean stockFallbackTriggered;
     private boolean cfgForceDirectPath;
     private boolean cfgSideStreetsEnabled = true;
+    private boolean cfgRgdEnabled;
     private long lastConfigReadMs;
     private long rgdSessionStartMs;
     private int lastActiveRouteState;
@@ -91,7 +97,6 @@ public final class GfxKeep implements Runnable {
     private long lastRgdPush;
     private long lastRgdDiagLog;
     private String lastNativeRgi = "";
-    private final HudTelemetry telemetry = new HudTelemetry();
 
     private GfxKeep() {
     }
@@ -102,7 +107,7 @@ public final class GfxKeep implements Runnable {
         try {
             startWorker();
             String why = null;
-            if (state == 0 && !new File(OFF).exists()) {
+            if (state == 0 && cfgGfxKeep && !new File(OFF).exists()) {
                 if (carplayOnCockpit()) {
                     why = "CarPlay map on the cockpit";
                 } else if (stateChangedRecently()) {
@@ -159,7 +164,8 @@ public final class GfxKeep implements Runnable {
     private void step() throws Exception {
         long now = System.currentTimeMillis();
         boolean disabled = new File(OFF).exists();
-        boolean on = !disabled && carplayOnCockpit();
+        refreshRgdConfig(now, false);
+        boolean on = !disabled && cfgGfxKeep && carplayOnCockpit();
         if (on) {
             offSince = 0;
             if (!forcing) {
@@ -188,16 +194,6 @@ public final class GfxKeep implements Runnable {
             stepRgd(now, disabled);
         } catch (Throwable t) {
             note("rgd step failed: ", t);
-        }
-        try {
-            Object cs = null;
-            try {
-                cs = call(nav(), "getClusterService");
-            } catch (Throwable ignored) {
-            }
-            telemetry.step(now, cs, rgdActive, lastDistM, disabled || new File(TELEMETRY_OFF).exists());
-        } catch (Throwable t) {
-            note("telemetry step failed: ", t);
         }
     }
 
@@ -264,6 +260,8 @@ public final class GfxKeep implements Runnable {
         lastConfigReadMs = now;
         boolean direct = false;
         boolean sideStreets = true;
+        boolean rgd = false;
+        boolean gfxKeep = false;
         for (int i = CONF_PATHS.length - 1; i >= 0; i--) {
             File cf = new File(CONF_PATHS[i]);
             if (!cf.exists()) continue;
@@ -274,6 +272,14 @@ public final class GfxKeep implements Runnable {
                 direct = true;
             } else if ("stock".equalsIgnoreCase(p)) {
                 direct = false;
+            }
+            String r = parseConfProp(txt, "GAL_NAV_RGD_STATE");
+            if (r.length() > 0) {
+                rgd = "1".equals(r);
+            }
+            String g = parseConfProp(txt, "CLUSTERMAP_CARPLAY_GFX_KEEP");
+            if (g.length() > 0) {
+                gfxKeep = "1".equals(g);
             }
             String ss = parseConfProp(txt, "CLUSTERMAP_RGD_SIDESTREETS");
             if ("0".equals(ss) || "false".equalsIgnoreCase(ss) || "no".equalsIgnoreCase(ss)) {
@@ -289,10 +295,24 @@ public final class GfxKeep implements Runnable {
             }
         }
         cfgSideStreetsEnabled = sideStreets;
+        if (rgd != cfgRgdEnabled || gfxKeep != cfgGfxKeep) {
+            log(now, "settings: HUD route guidance " + (rgd ? "on" : "off")
+                    + " (GAL_NAV_RGD_STATE), CarPlay cockpit map view " + (gfxKeep ? "on" : "off")
+                    + " (CLUSTERMAP_CARPLAY_GFX_KEEP)");
+        }
+        cfgRgdEnabled = rgd;
+        cfgGfxKeep = gfxKeep;
     }
 
     private void stepRgd(long now, boolean disabled) throws Exception {
         File f = new File(RGD_STATE);
+        refreshRgdConfig(now, false);
+        if (!cfgRgdEnabled) {
+            if (rgdActive) {
+                stopRgd(now, "turned off (GAL_NAV_RGD_STATE)");
+            }
+            return;
+        }
         if (disabled || new File(RGD_OFF).exists() || !f.exists()) {
             if (rgdActive) {
                 stopRgd(now, "state file absent or disabled");
@@ -329,10 +349,11 @@ public final class GfxKeep implements Runnable {
         if (text == null || text.length() == 0) {
             return;
         }
-        /* Reject half-written, truncated, or torn (old start + new end) reads:
-         * file must end with '\n' and trailing end=<seq> must equal seq=<seq>. */
+        /* Reject half-written, truncated, or torn reads: the file must end with
+         * '\n' and its LAST line must be end=<seq>. A shorter file written over a
+         * longer one can leave the old tail after a matching end= line (#215). */
         int seq = parseIntProp(text, "seq", -1);
-        int endSeq = parseIntProp(text, "end", -2);
+        int endSeq = lastLineEnd(text);
         if (text.charAt(text.length() - 1) != '\n' || seq < 0 || endSeq != seq) {
             if (now - lastIncompleteStateLog >= 5000L) {
                 lastIncompleteStateLog = now;
@@ -429,7 +450,6 @@ public final class GfxKeep implements Runnable {
         int drivingSide = parseIntProp(text, "driving_side", -1);
         int distM = parseIntProp(text, "dist_m", 0);
         boolean distPresent = parseIntProp(text, "dist_present", 0) == 1;
-        int stepDistM = parseIntProp(text, "step_dist_m", 0);
         int destDistM = parseIntProp(text, "dest_dist_m", 0);
         boolean destDistPresent = parseIntProp(text, "dest_dist_present", 0) == 1;
         long remSec = parseLongProp(text, "rem_sec", 0L);
@@ -458,7 +478,7 @@ public final class GfxKeep implements Runnable {
                         junctionType, drivingSide, junctionAngles, turnAngle, anglePresent, cfgSideStreetsEnabled);
         String rgiStr = formatShortArray(rgiStream);
 
-        int bar = ManeuverMapper.computeBargraph(mType, distM, distPresent, stepDistM);
+        int bar = ManeuverMapper.computeBargraph(mType, distM, distPresent);
         String turnStreet = turnRoad.length() > 0 ? turnRoad : (turnDesc.length() > 0 ? turnDesc : destName);
         if (turnStreet.length() == 0 && sourceName.length() > 0) {
             turnStreet = sourceName;
@@ -1333,6 +1353,23 @@ public final class GfxKeep implements Runnable {
         }
     }
 
+    /* end=<n> from the last line of text (which ends in '\n'), or -2. */
+    private static int lastLineEnd(String text) {
+        int stop = text.length() - 1;
+        if (stop < 0 || text.charAt(stop) != '\n') {
+            return -2;
+        }
+        int start = text.lastIndexOf('\n', stop - 1) + 1;
+        if (!text.startsWith("end=", start)) {
+            return -2;
+        }
+        try {
+            return Integer.parseInt(text.substring(start + 4, stop));
+        } catch (Throwable t) {
+            return -2;
+        }
+    }
+
     private static long parseLongProp(String text, String key, long defVal) {
         String s = parseStrProp(text, key);
         if (s.length() == 0) return defVal;
@@ -1581,10 +1618,6 @@ public final class GfxKeep implements Runnable {
         String s = status().replace('\n', ' ').replace('\r', ' ').trim();
         logText(new StringBuffer(s.length() + 32).append(System.currentTimeMillis())
                 .append(" view=").append(viewName(getView())).append(' ').append(s).toString());
-    }
-
-    static void logTelemetry(long now, String what) {
-        log(now, what);
     }
 
     private static void log(long now, String what) {

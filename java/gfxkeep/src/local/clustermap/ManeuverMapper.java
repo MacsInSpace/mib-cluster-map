@@ -252,27 +252,24 @@ public final class ManeuverMapper {
         return new int[] { mainElement, direction };
     }
 
+    /** The HUD's distance bar is full at this value: it draws bargraph / 200. */
+    public static final int BAR_FULL_M = 200;
+
     /**
-     * Compute distance bargraph percentage (0..100) or -1 if outside countdown window.
+     * The HUD distance bar for the next turn: the metres still to go, shown from
+     * 200 m (full) down to 0, or -1 to hide it. The HUD draws the value / 200 as
+     * the distance remaining, and the car's own navigation shows the bar the
+     * same way, from 200 m, emptying toward the turn (A6 C7.5, #215). A rising
+     * percentage made the bar fill up instead, and stop at half.
      */
-    public static int computeBargraph(int maneuverType, int distM, boolean distPresent, int stepDistM) {
-        if (!distPresent || distM < 0) {
+    public static int computeBargraph(int maneuverType, int distM, boolean distPresent) {
+        if (!distPresent || distM < 0 || distM > BAR_FULL_M) {
             return -1;
         }
         if (maneuverType == MT_NO_TURN || maneuverType == MT_FOLLOW_ROAD || maneuverType == MT_NOT_SET) {
             return -1;
         }
-        int threshold = isHighwayManeuver(maneuverType) ? 1000 : 300;
-        if (stepDistM > 0 && stepDistM < threshold) {
-            threshold = stepDistM;
-        }
-        if (threshold <= 0 || distM > threshold) {
-            return -1;
-        }
-        int pct = ((threshold - distM) * 100) / threshold;
-        if (pct < 0) pct = 0;
-        if (pct > 100) pct = 100;
-        return pct;
+        return distM;
     }
 
     /**
@@ -406,16 +403,6 @@ public final class ManeuverMapper {
             return "R /";
         }
         return "^";
-    }
-
-    public static boolean isHighwayManeuver(int maneuverType) {
-        return maneuverType == MT_OFF_RAMP
-                || maneuverType == MT_ON_RAMP
-                || maneuverType == MT_HIGHWAY_OFF_RAMP_LEFT
-                || maneuverType == MT_HIGHWAY_OFF_RAMP_RIGHT
-                || maneuverType == MT_CHANGE_HIGHWAY
-                || maneuverType == MT_CHANGE_HIGHWAY_LEFT
-                || maneuverType == MT_CHANGE_HIGHWAY_RIGHT;
     }
 
     private static boolean hasDirectionalTurnAngle(int turnAngle) {

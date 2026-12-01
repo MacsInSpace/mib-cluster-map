@@ -13,11 +13,11 @@ import java.util.zip.ZipFile;
  * Verifies build/ClusterMapGfxKeep.jar against a converted stock lsd.jar of
  * MHI2_ER_AU57x_K3663:
  *  1. Runs WheelZoomCheck on UpdateGfxState + GfxKeep + ManeuverMapper +
- *     SideStreets + HudTelemetry (class version 46, bytecode verification,
- *     stock UpdateGfxState shape).
+ *     SideStreets (class version 46, bytecode verification, stock
+ *     UpdateGfxState shape).
  *  2. Verifies every class, method (public or declared), constructor, and
- *     field (public or declared) accessed via Java reflection in GfxKeep and
- *     HudTelemetry against the stock lsd.jar class files.
+ *     field (public or declared) accessed via Java reflection in GfxKeep
+ *     against the stock lsd.jar class files.
  */
 public final class GfxKeepCheck {
     static final int ACC_PUBLIC = 0x1, ACC_STATIC = 0x8;
@@ -195,8 +195,7 @@ public final class GfxKeepCheck {
             "de/audi/tghu/navi/app/cluster/UpdateGfxState",
             "local/clustermap/GfxKeep",
             "local/clustermap/ManeuverMapper",
-            "local/clustermap/SideStreets",
-            "local/clustermap/HudTelemetry"
+            "local/clustermap/SideStreets"
         });
     }
 

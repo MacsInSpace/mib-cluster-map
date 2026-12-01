@@ -667,8 +667,10 @@ The car's own guidance screens are not fed by the map. With
 `CLUSTERMAP_TURN_INFO=1`, VW, SEAT and Skoda get Android Auto's arrow,
 distance and road name, on the trains where that jar is known to fit
 (`update_result.txt` says whether it was added). On a car with a factory
-head-up display the arrow shows there too (discussion #197). Audi has no
-such jar yet. Showing the arrows and the map together works on SEAT
+head-up display the arrow shows there too (discussion #197). On an Audi
+A6/A7 C7.5 (`K3663`), `GAL_NAV_RGD_STATE=1` puts Android Auto's arrow,
+distance and distance bar on the factory head-up display and cockpit
+(car-tested on one A6, #215). Other Audis have no such jar yet. Showing the arrows and the map together works on SEAT
 with `CLUSTERMAP_KEEP_ARROWS=1`; on VW leave it at 0, because the map has
 gone blank when a route starts there (#44 is the exception).
 
@@ -679,7 +681,7 @@ gone blank when a route starts there (#44 is the exception).
   example driving data or the distance to the car ahead), not by this
   project (#45, #44).
 - **CarPlay arrows on the cockpit or the head-up display:** on the to-do
-  list (#179); Android Auto arrows on the Audi head-up display too (#215).
+  list (#179).
 - **Roundabouts with Waze:** Waze sends the exit number but no exit angle,
   and the arrow was a U-turn at every roundabout (#216). Since v1.2.14 the
   arrow is drawn from the exit number: the exits are spread round the

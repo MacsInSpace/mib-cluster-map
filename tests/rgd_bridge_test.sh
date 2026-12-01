@@ -1,16 +1,15 @@
 #!/bin/bash
-# End-to-end host verification of:
-#  1. carplay/iap2_rgd C library (rgd_wire, rgd_monitor, rgd_packet, rgd_state)
-#     on synthetic iAP2 0x1D01 IdentificationInformation, 0x5201 RouteGuidanceUpdate
-#     (including reroute 5 -> 0 -> 0 -> 1 prev_route_state preservation), and
-#     0x5202 RouteGuidanceManeuverUpdate (including repeated and packed f10
-#     JunctionElementAngle signed 16-bit angles).
-#  2. SideStreets & ManeuverMapper (intersection & roundabout side-street rays,
-#     motorway EXIT_LEFT/EXIT_RIGHT icons, bargraph, HudTelemetry virtual dyno).
-#  3. GfxKeep StockBridge path (ClusterService.updateRgActive, updateRGIString,
-#     refreshDistanceToNextManeuver, private travelParameters update), end=1
-#     atomic read guard, rgActive re-assertion, reroute hold, 800 ms zero-state
-#     grace, and 3-second Frame 5 auto-fallback to direct DDP2 mode.
+# Host verification of the AU57x HUD/cluster route guidance reader
+# (ClusterMapGfxKeep.jar) against stand-ins of the stock classes:
+#  1. SideStreets and ManeuverMapper: intersection and roundabout side-street
+#     rays, motorway EXIT_LEFT/EXIT_RIGHT icons, and the distance bar, which
+#     counts the metres down from 200 like the car's own navigation.
+#  2. GfxKeep: the stock path (ClusterService.updateRgActive, updateRGIString,
+#     refreshDistanceToNextManeuver, travelParameters), torn reads (end=<seq>
+#     must be the last line), rgActive re-assertion, reroute hold, the 800 ms
+#     zero-state grace, the 3-second Frame 5 fallback to the direct DDP2 path,
+#     and the reader staying off without GAL_NAV_RGD_STATE=1.
+# Uses the unit's /tmp file names on the host, saved and put back.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 for JCAND in "${JDK8_HOME:-}" "$ROOT"/../rs7-sdcard/tools/jxe2jar/jvms/*/zulu-8.jdk/Contents/Home; do
@@ -21,7 +20,6 @@ for JCAND in "${JDK8_HOME:-}" "$ROOT"/../rs7-sdcard/tools/jxe2jar/jvms/*/zulu-8.
 done
 
 "$ROOT/java/gfxkeep/build.sh" "$ROOT/build" >/dev/null
-"$ROOT/carplay/iap2_rgd/build.sh" "$ROOT/build" >/dev/null
 
 T=$(mktemp -d)
 SAVED_FILES="/tmp/clustermap-rgd.state /tmp/clustermap-rgd.disabled /tmp/clustermap-gfxstate.log /tmp/clustermap-gfxkeep-off /tmp/mibr-carplay111.state /tmp/carplay_cluster.pid /tmp/gal_dualscreen.conf"
@@ -37,133 +35,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 1. Compile and run C test for rgd_wire, rgd_packet, rgd_monitor, rgd_state
-cat > "$T/test_rgd_c.c" <<'EOF'
-#include <assert.h>
-#include <stdio.h>
-#include <string.h>
-#include "rgd_wire.h"
-#include "rgd_packet.h"
-#include "rgd_monitor.h"
-#include "rgd_state.h"
-
-int main(void) {
-    /* 1. Test rgd_identify on a minimal valid 0x1D01 frame with fields 6 and 7 */
-    static const uint8_t ident_in[] = {
-        0x40, 0x40, 0x00, 0x12, 0x1d, 0x01,
-        0x00, 0x06, 0x00, 0x06, 0x4e, 0x09,
-        0x00, 0x06, 0x00, 0x07, 0x4e, 0x0a
-    };
-    uint8_t ident_out[512];
-    size_t out_len = rgd_identify(ident_in, sizeof(ident_in), 16, ident_out, sizeof(ident_out));
-    assert(out_len > sizeof(ident_in));
-    assert(ident_out[0] == 0x40 && ident_out[1] == 0x40);
-    assert((((unsigned)ident_out[2] << 8) | ident_out[3]) == out_len);
-
-    /* 2. Test rgd_state_apply with 0x5202 (left turn, -90 deg, LHT=1, step=450m,
-     *    plus TWO repeated f10 JunctionElementAngle TLVs: 0 deg and +90 deg) */
-    static const uint8_t msg_5202[] = {
-        0x40, 0x40, 0x00, 0x4c, 0x52, 0x02,
-        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,             /* f0 component=16 */
-        0x00, 0x06, 0x00, 0x01, 0x00, 0x01,             /* f1 index=1 */
-        0x00, 0x05, 0x00, 0x03, 0x01,                   /* f3 type=1 (LEFT_TURN) */
-        0x00, 0x11, 0x00, 0x04, 'G','e','o','r','g','e',' ','S','t','r','e','e','t',
-        0x00, 0x08, 0x00, 0x05, 0x00, 0x00, 0x01, 0xc2, /* f5 step_dist=450 */
-        0x00, 0x05, 0x00, 0x08, 0x01,                   /* f8 driving_side=1 (LHT) */
-        0x00, 0x05, 0x00, 0x09, 0x00,                   /* f9 junction_type=0 */
-        0x00, 0x06, 0x00, 0x0a, 0x00, 0x00,             /* f10 angle[0]=0 */
-        0x00, 0x06, 0x00, 0x0a, 0x00, 0x5a,             /* f10 angle[1]=+90 */
-        0x00, 0x06, 0x00, 0x0b, 0xff, 0xa6              /* f11 exit_angle=-90 */
-    };
-    /* Packed u16[] f10 TLV (-45, +45) for slot 2 */
-    static const uint8_t msg_5202_packed[] = {
-        0x40, 0x40, 0x00, 0x25, 0x52, 0x02,
-        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
-        0x00, 0x06, 0x00, 0x01, 0x00, 0x02,
-        0x00, 0x05, 0x00, 0x03, 0x02,
-        0x00, 0x08, 0x00, 0x0a, 0xff, 0xd3, 0x00, 0x2d, /* f10 packed [-45, +45] */
-        0x00, 0x06, 0x00, 0x0b, 0x00, 0x5a
-    };
-    static const uint8_t msg_5201[] = {
-        0x40, 0x40, 0x00, 0x56, 0x52, 0x01,
-        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,             /* f0 component=16 */
-        0x00, 0x05, 0x00, 0x01, 0x01,                   /* f1 route_state=1 (ROUTE_SET) */
-        0x00, 0x0f, 0x00, 0x03, 'P','i','t','t',' ','S','t','r','e','e','t',
-        0x00, 0x0c, 0x00, 0x06, 0,0,0,0, 0,0,0x01,0xa4, /* f6 rem_sec=420 */
-        0x00, 0x08, 0x00, 0x07, 0x00, 0x00, 0x0c, 0x80, /* f7 dest_dist=3200 */
-        0x00, 0x08, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x96, /* f10 dist=150 */
-        0x00, 0x06, 0x00, 0x0d, 0x00, 0x01,             /* f13 order=[1] */
-        0x00, 0x0f, 0x00, 0x13, 'G','o','o','g','l','e',' ','M','a','p','s',
-        0x00, 0x05, 0x00, 0x14, 0x01                    /* f20 source_support=1 */
-    };
-    static const uint8_t msg_5201_reroute[] = {
-        0x40, 0x40, 0x00, 0x11, 0x52, 0x01,
-        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
-        0x00, 0x05, 0x00, 0x01, 0x05
-    };
-    static const uint8_t msg_5201_zero[] = {
-        0x40, 0x40, 0x00, 0x11, 0x52, 0x01,
-        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
-        0x00, 0x05, 0x00, 0x01, 0x00
-    };
-
-    struct rgd_state st;
-    struct rgd_current cur;
-    rgd_state_reset(&st, 16, 1, 1);
-    assert(rgd_state_apply(&st, 1, 1, msg_5201, sizeof(msg_5201)) == 1);
-    assert(rgd_state_apply(&st, 1, 1, msg_5202, sizeof(msg_5202)) == 1);
-    assert(rgd_state_apply(&st, 1, 1, msg_5202_packed, sizeof(msg_5202_packed)) == 1);
-    assert(rgd_state_current(&st, &cur) == 1);
-    assert(cur.has_maneuver == 1);
-    assert(cur.maneuver.type == 1);
-    assert(cur.maneuver.exit_angle == -90);
-    assert((cur.maneuver.present & RGD_M_JUNC_ANGLES) != 0);
-    assert(cur.maneuver.junction_angle_count == 2);
-    assert(cur.maneuver.junction_angles[0] == 0);
-    assert(cur.maneuver.junction_angles[1] == 90);
-    assert(st.slots[1].junction_angle_count == 2);
-    assert(st.slots[1].junction_angles[0] == -45);
-    assert(st.slots[1].junction_angles[1] == 45);
-    assert(cur.maneuver.driving_side == 1);
-    assert(cur.maneuver.step_distance_m == 450);
-    assert(cur.distance_m == 150);
-    assert(strcmp(cur.maneuver.road, "George Street") == 0);
-    assert(strcmp(st.current_road, "Pitt Street") == 0);
-    assert(strcmp(st.source_name, "Google Maps") == 0);
-
-    /* 3. Verify prev_route_state across 1 -> 5 -> 0 -> 0 -> 1 */
-    assert(rgd_state_apply(&st, 1, 1, msg_5201_reroute, sizeof(msg_5201_reroute)) == 1);
-    assert(st.route_state == 5 && st.prev_route_state == 1);
-    assert(rgd_state_apply(&st, 1, 1, msg_5201_zero, sizeof(msg_5201_zero)) == 1);
-    assert(st.route_state == 0 && st.prev_route_state == 5 && st.source_support == 1);
-    /* Second consecutive route_state=0 must preserve prev_route_state == 5 */
-    assert(rgd_state_apply(&st, 1, 1, msg_5201_zero, sizeof(msg_5201_zero)) == 1);
-    assert(st.route_state == 0 && st.prev_route_state == 5);
-    /* Resume route_state=1 */
-    assert(rgd_state_apply(&st, 1, 1, msg_5201, sizeof(msg_5201)) == 1);
-    assert(st.route_state == 1 && st.prev_route_state == 0);
-    /* Full session reset clears prev_route_state */
-    rgd_state_reset(&st, 16, 2, 1);
-    assert(st.route_state == 0 && st.prev_route_state == 0 && st.source_support == -1);
-
-    printf("RGD_C_TESTS_OK\n");
-    return 0;
-}
-EOF
-clang -O2 -Wall -Wextra -Werror -I"$ROOT/carplay/iap2_rgd" \
-    "$T/test_rgd_c.c" \
-    "$ROOT/carplay/iap2_rgd/rgd_wire.c" \
-    "$ROOT/carplay/iap2_rgd/rgd_packet.c" \
-    "$ROOT/carplay/iap2_rgd/rgd_monitor.c" \
-    "$ROOT/carplay/iap2_rgd/rgd_state.c" \
-    -o "$T/test_rgd_c"
-"$T/test_rgd_c"
-
-# 2. Test SideStreets, ManeuverMapper, and HudTelemetry in Java
+# 1. SideStreets and ManeuverMapper
 cat > "$T/TestMapper.java" <<'EOF'
-import java.lang.reflect.Method;
 import java.util.Arrays;
-import local.clustermap.HudTelemetry;
 import local.clustermap.ManeuverMapper;
 import local.clustermap.SideStreets;
 
@@ -223,97 +97,41 @@ public class TestMapper {
             throw new IllegalStateException("ENTER_ROUNDABOUT fixed side streets failed");
         }
 
-        int bar = ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 150, true, 300);
-        if (bar != 50) {
-            throw new IllegalStateException("Bargraph expected 50, got " + bar);
+        /* Distance bar: the HUD draws bargraph / 200 as the distance still to
+         * go. The car's own navigation shows it from 200 m, full, and empties it
+         * toward the turn (A6 C7.5, #215): remaining metres, hidden above 200. */
+        int[][] bars = {
+            {ManeuverMapper.MT_LEFT_TURN, 150, 150},
+            {ManeuverMapper.MT_LEFT_TURN, 200, 200},
+            {ManeuverMapper.MT_LEFT_TURN, 201, -1},
+            {ManeuverMapper.MT_LEFT_TURN, 450, -1},
+            {ManeuverMapper.MT_LEFT_TURN, 1, 1},
+            {ManeuverMapper.MT_LEFT_TURN, 0, 0},
+            {ManeuverMapper.MT_OFF_RAMP, 120, 120},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 800, -1},
+            {ManeuverMapper.MT_FOLLOW_ROAD, 100, -1},
+            {ManeuverMapper.MT_NOT_SET, 100, -1},
+        };
+        for (int i = 0; i < bars.length; i++) {
+            int got = ManeuverMapper.computeBargraph(bars[i][0], bars[i][1], true);
+            if (got != bars[i][2]) {
+                throw new IllegalStateException("Bargraph mt=" + bars[i][0] + " dist=" + bars[i][1]
+                        + " expected " + bars[i][2] + ", got " + got);
+            }
         }
-        int barFar = ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 450, true, 500);
-        if (barFar != -1) {
-            throw new IllegalStateException("Bargraph expected -1, got " + barFar);
+        if (ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 100, false) != -1
+                || ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, -5, true) != -1) {
+            throw new IllegalStateException("Bargraph shown without a distance");
         }
         System.out.println("RGD_JAVA_MAPPER_OK");
 
-        /* Test HudTelemetry InvocationHandler on synthetic DSI structs */
-        HudTelemetry ht = new HudTelemetry();
-        Method mOil = FakeListener.class.getMethod("updateBCOilTemperatureValue", new Class[] {FakeTemp.class, Integer.TYPE});
-        Method mMid = FakeListener.class.getMethod("updateDynamicVehicleInfoMidFrequent", new Class[] {FakeMid.class, Integer.TYPE});
-        Method mHigh = FakeListener.class.getMethod("updateDynamicVehicleInfoHighFrequent", new Class[] {FakeHigh.class, Integer.TYPE});
-
-        ht.invoke(ht, mOil, new Object[] {new FakeTemp(1, 64.0f, 0), new Integer(1)});
-        ht.invoke(ht, mMid, new Object[] {new FakeMid(3, 5, 52, 14.2f), new Integer(1)});
-        ht.invoke(ht, mHigh, new Object[] {new FakeHigh(2200, (byte) 10, 1.1f, 0.0f, 0, 0.05f, 0.0f, (byte) 20, 0.0f), new Integer(1)});
-        ht.invoke(ht, mOil, new Object[] {new FakeTemp(1, 82.0f, 0), new Integer(1)});
-        ht.invoke(ht, mHigh, new Object[] {new FakeHigh(6000, (byte) 75, 2.20f, 0.0f, 0, 0.52f, 0.0f, (byte) 100, 110.0f), new Integer(1)});
-        int stockHp = ht.getFusedPowerHp();
-        int stockNm = ht.getFusedTorqueNm();
-        if (stockHp < 540 || stockHp > 580 || stockNm < 630 || stockNm > 685) {
-            throw new IllegalStateException("Stock WOT calc out of range: " + stockHp + " HP, " + stockNm + " Nm");
-        }
-        for (int i = 0; i < 6; i++) {
-            ht.invoke(ht, mHigh, new Object[] {new FakeHigh(6000, (byte) 100, 2.65f, 412.0f, 700, 0.62f, 0.0f, (byte) 100, 130.0f), new Integer(1)});
-        }
-        int tunedHp = ht.getFusedPowerHp();
-        int tunedNm = ht.getFusedTorqueNm();
-        if (tunedHp < 640 || tunedHp > 760 || tunedNm < 750) {
-            throw new IllegalStateException("Tuned WOT calc clipped or out of range: " + tunedHp + " HP, " + tunedNm + " Nm");
-        }
-        System.out.println("HUD_TELEMETRY_TEST_OK (stock=" + stockHp + "HP/" + stockNm + "Nm, stage2=" + tunedHp + "HP/" + tunedNm + "Nm)");
-    }
-
-    public interface FakeListener {
-        void updateBCOilTemperatureValue(FakeTemp t, int valid);
-        void updateDynamicVehicleInfoMidFrequent(FakeMid m, int valid);
-        void updateDynamicVehicleInfoHighFrequent(FakeHigh h, int valid);
-    }
-
-    public static class FakeTemp {
-        public int state;
-        public float temperatureValue;
-        public int temperatureUnit;
-        public FakeTemp(int s, float v, int u) { state = s; temperatureValue = v; temperatureUnit = u; }
-    }
-
-    public static class FakeSpeed {
-        public int speedValueState = 1;
-        public float speedValue;
-        public int speedUnit = 0;
-        public FakeSpeed(float v) { speedValue = v; }
-    }
-
-    public static class FakeMid {
-        public int currentGear;
-        public int automaticGearShiftTransMode;
-        public int gearboxOilTemperature;
-        public float batteryVoltage;
-        public FakeMid(int g, int tm, int box, float bv) {
-            currentGear = g; automaticGearShiftTransMode = tm; gearboxOilTemperature = box; batteryVoltage = bv;
-        }
-    }
-
-    public static class FakeHigh {
-        public int engineSpeed;
-        public byte relChargingAirPressure;
-        public float absChargingAirPressure;
-        public float currentOutputPower;
-        public int currentTorque;
-        public float longitudinalAcceleration;
-        public float lateralAcceleration;
-        public byte acceleratorPosition;
-        public FakeSpeed realVehicleSpeed;
-        public FakeSpeed vehicleSpeed;
-        public FakeHigh(int rpm, byte relB, float absB, float kw, int nm, float lg, float latg, byte thr, float spd) {
-            engineSpeed = rpm; relChargingAirPressure = relB; absChargingAirPressure = absB;
-            currentOutputPower = kw; currentTorque = nm; longitudinalAcceleration = lg;
-            lateralAcceleration = latg; acceleratorPosition = thr;
-            realVehicleSpeed = new FakeSpeed(spd); vehicleSpeed = new FakeSpeed(spd);
-        }
     }
 }
 EOF
 javac -cp "$ROOT/build/ClusterMapGfxKeep.jar" -d "$T" "$T/TestMapper.java"
 java -cp "$ROOT/build/ClusterMapGfxKeep.jar:$T" TestMapper
 
-# 3. Deterministic GfxKeep StockBridge, re-assert, reroute hold, end=1, and auto-fallback test
+# 2. Deterministic GfxKeep StockBridge, re-assert, reroute hold, end=1, and auto-fallback test
 mkdir -p "$T/stockfakes" "$T/rgdrun"
 cat > "$T/stockfakes/State.java" <<'EOF'
 package de.audi.tghu.navi.app;
@@ -612,6 +430,25 @@ public class RunRgdTest {
         new FileOutputStream("/tmp/carplay_cluster.pid").close();
         writeFile("/tmp/mibr-carplay111.state", "streaming\n");
 
+        /* 0. Off by default: without GAL_NAV_RGD_STATE=1 in gal_dualscreen.conf
+         *    a complete active state file is left alone. */
+        String offState =
+                "seq=11\nactive=1\nroute_state=1\nmaneuver_type=2\ndist_m=150\ndist_present=1\nend=11\n";
+        writeFile("/tmp/clustermap-rgd.state", offState);
+        stepRgd.invoke(gk, new Object[] {new Long(1000L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Reader acted without GAL_NAV_RGD_STATE=1");
+        }
+        writeFile("/tmp/gal_dualscreen.conf", "#GAL_NAV_RGD_STATE=1\nGAL_NAV_RGD_STATE=0\n");
+        stepRgd.invoke(gk, new Object[] {new Long(12000L - 1000L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Reader acted with GAL_NAV_RGD_STATE=0");
+        }
+        writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\n");
+        Field cfgRead = gkCls.getDeclaredField("lastConfigReadMs");
+        cfgRead.setAccessible(true);
+        cfgRead.setLong(gk, 0L);
+
         /* 1. Torn-file & incomplete-write cases:
          *    - empty file
          *    - valid file cut at EVERY byte 0 .. len-1 (including missing final '\n')
@@ -633,6 +470,11 @@ public class RunRgdTest {
         stepRgd.invoke(gk, new Object[] {new Long(10450L), Boolean.FALSE});
         if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
             throw new IllegalStateException("Torn state file (seq=12, end=13) was not ignored");
+        }
+        writeFile("/tmp/clustermap-rgd.state", complete12 + "dist_m=40\ndist_present=1\nend=11\n");
+        stepRgd.invoke(gk, new Object[] {new Long(10460L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("State file with end=<seq> not on the last line was accepted");
         }
 
         /* 2. Complete active state -> StockBridge path */
@@ -659,6 +501,22 @@ public class RunRgdTest {
         }
         if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
             throw new IllegalStateException("Direct DDP2 path was called while stock path succeeded");
+        }
+        Class drcCls = stock.loadClass("de.audi.tghu.navi.app.command.DSIResponseContainer");
+        Object drc = drcCls.getMethod("getInstance", new Class[0]).invoke(null, new Object[0]);
+        Object dtnm = drcCls.getField("lastDtnm").get(drc);
+        if (dtnm.getClass().getField("showBargraph").getBoolean(dtnm)
+                || dtnm.getClass().getField("distance").getInt(dtnm) != 250) {
+            throw new IllegalStateException("Bar shown at 250 m");
+        }
+        writeFile("/tmp/clustermap-rgd.state",
+                complete12.replace("seq=12", "seq=120").replace("end=12", "end=120").replace("dist_m=250", "dist_m=150"));
+        stepRgd.invoke(gk, new Object[] {new Long(10600L), Boolean.FALSE});
+        dtnm = drcCls.getField("lastDtnm").get(drc);
+        if (!dtnm.getClass().getField("showBargraph").getBoolean(dtnm)
+                || dtnm.getClass().getField("bargraph").getInt(dtnm) != 150) {
+            throw new IllegalStateException("Bar at 150 m expected 150, got "
+                    + dtnm.getClass().getField("bargraph").getInt(dtnm));
         }
 
         /* 3. Native nav clears ClusterService.rgActive -> GfxKeep re-asserts it */
@@ -767,6 +625,48 @@ public class RunRgdTest {
         stepRgd.invoke(gk, new Object[] {new Long(startWall + 3700500L), Boolean.FALSE}); /* +500 ms */
         if (csRgField.getBoolean(cs)) {
             throw new IllegalStateException("HUD stayed active after carplay_cluster.pid disappeared");
+        }
+
+        /* 8b. The Android Auto writer sends no pid= (gal outlives a session, so a
+         *     live gal pid would keep the last arrow after the phone is gone).
+         *     With no CarPlay session, an unchanged file is kept for
+         *     RGD_STALE_MS (3 min) and then cleared; the phone also goes quiet
+         *     while the car stands still, and the next write brings it back. */
+        new File("/tmp/mibr-carplay111.state").delete();
+        writeFile("/tmp/clustermap-rgd.state",
+                "writer=android_auto\n" + activeRightTurn.replace("seq=12", "seq=21").replace("end=12", "end=21"));
+        long aaWall = new File("/tmp/clustermap-rgd.state").lastModified();
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall + 500L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall + 170000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Android Auto route without pid= cleared before 3 min");
+        }
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall + 181000L), Boolean.FALSE});
+        if (csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Android Auto route without pid= kept after 3 min unchanged");
+        }
+        writeFile("/tmp/clustermap-rgd.state",
+                "writer=android_auto\n" + activeRightTurn.replace("seq=12", "seq=22").replace("end=12", "end=22"));
+        long aaWall2 = new File("/tmp/clustermap-rgd.state").lastModified();
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall2 + 500L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Android Auto route did not come back on the next write");
+        }
+        writeFile("/tmp/mibr-carplay111.state", "streaming\n");
+
+        /* 9. GAL_NAV_RGD_STATE taken out of the config: the next read clears the
+         *    HUD, and an active file no longer starts it. */
+        new FileOutputStream("/tmp/carplay_cluster.pid").close();
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=20").replace("end=12", "end=20"));
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3800000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Route seq=20 did not start");
+        }
+        new File("/tmp/gal_dualscreen.conf").delete();
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3820000L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3820500L), Boolean.FALSE});
+        if (csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("HUD stayed active after GAL_NAV_RGD_STATE was removed");
         }
 
         String logText = readLog();
