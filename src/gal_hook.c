@@ -85,6 +85,8 @@ static int g_second_sink;
 static int g_inject_meta;
 static unsigned g_aap_minor = 2u;
 static int g_aap_minor_overridden;
+static unsigned g_aap_major = 1u;
+static int g_aap_major_overridden;
 static int g_cluster_input;
 static int g_log_fd = -1;
 
@@ -401,6 +403,8 @@ static void load_environment(void)
     if (value != NULL) g_config.insets_right = (unsigned)strtoul(value, NULL, 0);
     value = getenv("GAL_SECONDARY_UI_THEME");
     if (value != NULL) g_config.ui_theme = (unsigned)strtoul(value, NULL, 0);
+    value = getenv("GAL_SECONDARY_HIDE_TURN_CARD");
+    g_config.hide_turn_card = (value != NULL && strcmp(value, "1") == 0) ? 1u : 0u;
     value = getenv("GAL_SECONDARY_UI_CONFIG_HEX");
     if (value != NULL && !parse_hex_payload(value, g_config.ui_config_payload,
                                              &g_config.ui_config_payload_len)) {
@@ -706,6 +710,11 @@ int gal_hook_init(const gal_secondary_config *config)
     g_aap_minor = g_aap_minor_overridden ?
         (unsigned)strtoul(value, NULL, 10) : 2u;
     if (g_aap_minor > 255u) { g_aap_minor = 2u; g_aap_minor_overridden = 0; }
+    value = getenv("GAL_DUALSCREEN_AAP_MAJOR");
+    g_aap_major = (value != NULL && *value != '\0') ?
+        (unsigned)strtoul(value, NULL, 10) : 1u;
+    if (g_aap_major < 1u || g_aap_major > 6u) g_aap_major = 1u;
+    g_aap_major_overridden = (g_aap_major != 1u);
     g_cluster_input = environment_flag_default_on("GAL_DUALSCREEN_CLUSTER_INPUT");
 
     if (!((g_config.width == 800u && g_config.height == 480u) ||
@@ -829,8 +838,8 @@ int gal_hook_init(const gal_secondary_config *config)
     }
     g_initialized = 1;
     gal_hook_logf(
-        "event=init build=%s enabled=%d debug=%d second_sink=%d inject_meta=%d aap_minor=%u cluster_input=%d width=%u height=%u fps=%u dpi=%u insets=%u,%u,%u,%u ui_theme=%u viewing_distance=%u pixel_aspect_e4=%u qnx_displayable=%u vc_display=%u context=%u aap_display=%u service=%s",
-        GAL_HOOK_BUILD, g_enabled, g_debug, g_second_sink, g_inject_meta, g_aap_minor, g_cluster_input, g_config.width, g_config.height, g_config.fps,
+        "event=init build=%s enabled=%d debug=%d second_sink=%d inject_meta=%d aap=%u.%u hide_turn_card=%u cluster_input=%d width=%u height=%u fps=%u dpi=%u insets=%u,%u,%u,%u ui_theme=%u viewing_distance=%u pixel_aspect_e4=%u qnx_displayable=%u vc_display=%u context=%u aap_display=%u service=%s",
+        GAL_HOOK_BUILD, g_enabled, g_debug, g_second_sink, g_inject_meta, g_aap_major, g_aap_minor, g_config.hide_turn_card, g_cluster_input, g_config.width, g_config.height, g_config.fps,
         g_config.dpi,
         g_config.insets_top, g_config.insets_bottom, g_config.insets_left, g_config.insets_right,
         g_config.ui_theme,
@@ -855,6 +864,8 @@ int gal_hook_is_enabled(void) { return g_enabled; }
 int gal_hook_second_sink_enabled(void) { return g_second_sink; }
 int gal_hook_inject_meta_enabled(void) { return g_inject_meta; }
 unsigned gal_hook_aap_minor(void) { return g_aap_minor; }
+unsigned gal_hook_aap_major(void) { return g_aap_major; }
+int gal_hook_aap_major_overridden(void) { return g_aap_major_overridden; }
 int gal_hook_aap_minor_overridden(void) { return g_aap_minor_overridden; }
 int gal_hook_cluster_input_enabled(void) { return g_cluster_input; }
 

@@ -34,6 +34,9 @@ typedef struct gal_secondary_config {
      * crops them off. High-resolution modes leave cockpit-window pixels. */
     unsigned margin_width;
     unsigned margin_height;
+    /* F10 experiment: GAL_SECONDARY_HIDE_TURN_CARD=1 (see
+     * video_insets_payload.h). Needs GAL_DUALSCREEN_AAP_MAJOR=4 or more. */
+    unsigned hide_turn_card;
 } gal_secondary_config;
 
 int gal_hook_init(const gal_secondary_config *config);
@@ -60,6 +63,13 @@ int gal_hook_inject_meta_enabled(void);
  */
 unsigned gal_hook_aap_minor(void);
 int gal_hook_aap_minor_overridden(void);
+/*
+ * AAP major version to advertise. Defaults to 1, the stock value.
+ * GAL_DUALSCREEN_AAP_MAJOR=4 (with minor 3 or more) is the F10 experiment:
+ * Android Auto reads the cluster's hidden_ui_elements only from 4.3 up.
+ */
+unsigned gal_hook_aap_major(void);
+int gal_hook_aap_major_overridden(void);
 /*
  * Advertise a cluster InputSourceService (display id 1) beside the
  * secondary video sink. Proven necessary against DHU; defaults OFF so it

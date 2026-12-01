@@ -633,9 +633,20 @@ static void apply_video_config_insets(void *vconf, const gal_secondary_config *c
         payload_len = config->ui_config_payload_len;
         memcpy(payload, config->ui_config_payload, payload_len);
     } else {
-        payload_len = gal_build_insets_payload(
+        int hide = config != NULL && config->hide_turn_card;
+        payload_len = gal_build_ui_payload(
             payload, hd_mode ? sizeof(payload) : 15u,
-            top, bottom, left, right, ui_theme);
+            top, bottom, left, right, ui_theme, hide);
+        if (hide && payload_len == 0u) {
+            /* 800x480 keeps this in a 15-byte string: insets first. */
+            gal_hook_logf("event=turn_card.hide result=skipped tag=%s reason=too_long",
+                          context_tag);
+            payload_len = gal_build_insets_payload(
+                payload, hd_mode ? sizeof(payload) : 15u,
+                top, bottom, left, right, ui_theme);
+        } else if (hide) {
+            gal_hook_logf("event=turn_card.hide result=sent tag=%s bytes=28:05", context_tag);
+        }
         /*
          * Too long for the string: used to send nothing at all, silently, so
          * the phone fell back to the whole frame. Now cut the smallest value
@@ -1533,9 +1544,12 @@ static int rewrite_media_sink(const unsigned char *m, unsigned n, int secondary,
                 config->ui_config_payload_len <= sizeof config->ui_config_payload) {
                 pb_put(&v, config->ui_config_payload, config->ui_config_payload_len);
             } else {
-                ui_len = gal_build_insets_payload(
+                ui_len = gal_build_ui_payload(
                     ui, sizeof ui, config->insets_top, config->insets_bottom,
-                    config->insets_left, config->insets_right, config->ui_theme);
+                    config->insets_left, config->insets_right, config->ui_theme,
+                    (int)config->hide_turn_card);
+                if (config->hide_turn_card && ui_len > 0u)
+                    gal_hook_log("event=turn_card.hide result=sent tag=wire bytes=28:05");
                 pb_put(&v, ui, (unsigned)ui_len);
             }
             if (v.overflow) return -1;
@@ -2626,6 +2640,7 @@ void _ZN10Controller18sendVersionRequestEv(void *receiver)
     const gal_secondary_config *config = gal_hook_config();
     unsigned char message[6];
     unsigned minor;
+    unsigned major;
 
     /*
      * Unless a version was explicitly configured, hand this straight back to
@@ -2637,7 +2652,7 @@ void _ZN10Controller18sendVersionRequestEv(void *receiver)
      * change. The second display is carried by the injected unknown fields
      * 6 and 7, not by the advertised version.
      */
-    if (!gal_hook_aap_minor_overridden()) {
+    if (!gal_hook_aap_minor_overridden() && !gal_hook_aap_major_overridden()) {
         (void)resolve_symbol("_ZN10Controller18sendVersionRequestEv",
                              (void **)&g_send_version_request);
         if (g_send_version_request != NULL) {
@@ -2651,8 +2666,9 @@ void _ZN10Controller18sendVersionRequestEv(void *receiver)
     (void)resolve_symbol("_ZN13MessageRouter24queueOutgoingUnencryptedEhPvj",
                          (void **)&g_queue_unencrypted);
     minor = gal_hook_aap_minor();
+    major = gal_hook_aap_major();
     message[0] = 0u; message[1] = 1u;    /* message id 0x0001 */
-    message[2] = 0u; message[3] = 1u;    /* major 1 */
+    message[2] = 0u; message[3] = (unsigned char)major;  /* stock: 1 */
     message[4] = 0u; message[5] = (unsigned char)minor;
 
     if (g_queue_unencrypted == NULL || receiver == NULL) {
@@ -2665,8 +2681,8 @@ void _ZN10Controller18sendVersionRequestEv(void *receiver)
         void *router = (void *)(uintptr_t)load_u32(receiver, 0x08u);
         unsigned char channel = ((const unsigned char *)receiver)[5];
         g_queue_unencrypted(router, channel, message, sizeof(message));
-        gal_hook_logf("event=aap.version result=sent major=1 minor=%u stock_minor=2 router=%p channel=%u",
-                      minor, router, (unsigned)channel);
+        gal_hook_logf("event=aap.version result=sent major=%u minor=%u stock=1.2 router=%p channel=%u",
+                      major, minor, router, (unsigned)channel);
     } else {
         gal_hook_logf("event=aap.version result=skipped reason=controller_not_ready minor=%u",
                       minor);
@@ -2714,6 +2730,13 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
         if (m != NULL && nbytes >= 2u) {
             unsigned id = ((unsigned)m[0] << 8) | m[1];
             g_channel_last_id[channel] = (unsigned short)id;
+            /* The phone's version answer (control channel, id 0x0002):
+             * major, minor, status. F10 needs to see what was agreed. */
+            if (channel == 0u && id == 0x0002u && nbytes >= 8u) {
+                gal_hook_logf("event=aap.version_response major=%u minor=%u status=%d",
+                              ((unsigned)m[2] << 8) | m[3], ((unsigned)m[4] << 8) | m[5],
+                              (int)(short)(((unsigned)m[6] << 8) | m[7]));
+            }
             if (g_channel_traced[channel] < CHANNEL_TRACE_MESSAGES &&
                 channel != (unsigned char)g_secondary_service_id &&
                 !(g_primary_sink != NULL &&
@@ -3429,7 +3452,9 @@ int gal_video_send_ui_config(unsigned top, unsigned bottom, unsigned left,
 
     (void)resolve_symbol("_ZN13MessageRouter13queueOutgoingEhPvj", (void **)&g_queue_outgoing);
     if (g_queue_outgoing == NULL || g_secondary_sink == NULL) return -1;
-    len = gal_build_insets_payload(pkt, sizeof pkt, top, bottom, left, right, ui_theme);
+    /* Keep the F10 flag on view switches too (#183), or an update could drop it. */
+    len = gal_build_ui_payload(pkt, sizeof pkt, top, bottom, left, right, ui_theme,
+                               (int)gal_hook_config()->hide_turn_card);
     if (len == 0u || len + 2u > sizeof out) {
         gal_hook_logf("event=views.send result=fail reason=bad_payload");
         return -1;
