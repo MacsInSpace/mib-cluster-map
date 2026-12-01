@@ -35,6 +35,7 @@ Car support is a separate question: see
 | <a id="sharper-map"></a>Sharper map (whole frame, 720p, 1080p) | Larger cockpits | `CLUSTERMAP_FULL_FRAME`, `CLUSTERMAP_720P`, `CLUSTERMAP_1080P` | [FAQ](FAQ.md#hd-decoder) |
 | <a id="hw-decoder"></a>Hardware video decoder | On by itself on `P4521`, `K4525`, A3 8V; others after the check | Green menu `ClusterMapOptions` | #125 |
 | <a id="carplay-scale"></a>Smaller CarPlay text, more map | CarPlay cars | `CLUSTERMAP_CARPLAY_SCALE=130` | #146, discussion #193 |
+| <a id="carplay-switch"></a>Switch the CarPlay map off and on in the green menu (CarPlay itself stays) | All with the CarPlay map | ClusterMapOptions > 7 OFF / 8 ON: installs again, then reboot. Same as `CLUSTERMAP_CARPLAY=0` | #225 |
 | <a id="carplay-zoom"></a>Steering-wheel zoom of the CarPlay map | Audi A6/A7 C7.5 `K3663`, `K1006_2`; trial on `K3341` | On by itself; `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` on `K3341`. Both directions again since v1.2.14 | #156, #171, #128 |
 | <a id="wheel-keys"></a>Steering-wheel buttons as next / previous song (CarPlay) | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapWheelKeys` > 2, or `CLUSTERMAP_WHEEL_KEYS=remap`. Voice button = next (hold: fast-forward), nav-info button = previous (hold: rewind), double tap = the button's own job | #171 |
 | <a id="media-tab"></a>Song title in the cockpit's Media tab, rows without "Track:/Artist:/Album:" (CarPlay) | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapMediaText` > 2 (all), or each on its own; `CLUSTERMAP_MEDIA_TEXT_TAB=1`, `_ROWS=1`. Also hides the "Apple CarPlay" line (> 8, `CLUSTERMAP_MEDIA_TEXT_HEADER=1`) | #171 |
@@ -54,7 +55,6 @@ Car support is a separate question: see
 | <a id="todo-k3342-music"></a>Android Auto track title with the turn-info build | VW `K3342` | Cover shows, title missing on one car | #65 |
 | <a id="todo-carplay-hud"></a>CarPlay turn arrows on the factory HUD and in the dials | VW, Audi | Leads in PR #180 | #179 |
 | <a id="todo-vw-wheel-zoom"></a>Steering-wheel roller zooms the CarPlay map | VW, SEAT, Skoda | Roller steps found in the SEAT `P4709` and VW `K3342` navigation; a logging test build comes first. Needs an iPhone owner per train to test | #19, discussion #186, discussion #193 |
-| <a id="todo-carplay-switch"></a>A green-menu switch for the CarPlay map (the map ON/OFF switch is for Android Auto) | All with the CarPlay map | Today: `CLUSTERMAP_CARPLAY=0` and install again | #225 |
 | <a id="todo-carplay-cover"></a>CarPlay cover art on the cockpit | All | The car's CarPlay service passes on title, artist and album only | #19, #162 |
 
 ## Being looked at
