@@ -56,6 +56,7 @@ Car support is a separate question: see
 | <a id="todo-carplay-hud"></a>CarPlay turn arrows on the factory HUD and in the dials | VW, Audi | Leads in PR #180 | #179 |
 | <a id="todo-vw-wheel-zoom"></a>Steering-wheel roller zooms the CarPlay map | VW, SEAT, Skoda | Roller steps found in the SEAT `P4709` and VW `K3342` navigation; a logging test build comes first. Needs an iPhone owner per train to test | #19, discussion #186, discussion #193 |
 | <a id="todo-carplay-cover"></a>CarPlay cover art on the cockpit | All | The car's CarPlay service passes on title, artist and album only | #19, #162 |
+| <a id="todo-carplay-views"></a>CarPlay insets per cockpit view, like the Android Auto ones | All with the CarPlay map | Idea from SEAT `P4709` comparisons | discussion #241 |
 
 ## Being looked at
 
@@ -68,6 +69,8 @@ Asked recently; the answer is in the issue when there is one.
 | <a id="look-roller-presets"></a>Steering-wheel roller to step through map presets | #205 |
 | <a id="look-touchpad"></a>MMI touchpad as a cursor in Google Maps | #107 |
 | <a id="look-hud-next"></a>Next manoeuvre on the VW HUD before the last 200 m | discussion #229 |
+| <a id="look-turn-card"></a>Hiding the app's own turn card on the cockpit map (a newer Android Auto has a setting for it; testing whether this unit can ask for it) | #219, #224, #235 |
+| <a id="look-guidance-extras"></a>Lanes, arrival time and remaining distance in the car's own guidance (newer Android Auto sends them; other projects show them on MST2) | #119, #227 |
 
 ## Not possible
 
@@ -81,7 +84,6 @@ depend on the phone, the app or the car, not on this project.
 | <a id="np-waze-day"></a>Waze in day colours on the cockpit | Waze before 5.28 always draws it dark. Waze 5.28 (beta) switches with the headlights on one VW so far: update Waze | #129, #20, discussion #199, #239 |
 | <a id="np-aa-zoom"></a>Zooming the Android Auto map | Android Auto has no zoom for the cockpit map | #63, #96, #116, #136 |
 | <a id="np-layers"></a>Satellite view, Google Maps' arrival time, Waze's second manoeuvre on the cockpit | The app chooses what the cockpit picture contains | #63, #154, #175, discussion #202 |
-| <a id="np-turn-card"></a>Hiding the app's own turn card on the map | Drawn by the app | #219 |
 | <a id="np-other-apps"></a>A map from Yanosik, Mapy.com, 2GIS, Yandex Navi | These apps send only their icon | #120, #167, #185 |
 | <a id="np-two-apps"></a>One app on the cockpit and another on the centre screen | Android Auto gives the cockpit to the navigation app in front | #107, #116 |
 | <a id="np-carplay-home"></a>CarPlay or Android Auto home screen or video on the cockpit | Only the map picture is sent there | discussion #135, #76 |
@@ -96,7 +98,6 @@ depend on the phone, the app or the car, not on this project.
 | <a id="no-data-bar"></a>~~Speed, oil temperature or other car data drawn over the map~~ | | #187 |
 | <a id="no-rear-camera"></a>~~Rear camera or drive modes on the cockpit~~ | The camera is a hardware video layer on the centre screen | #147 |
 | <a id="no-car-model"></a>~~3D car model, cockpit colours, other Audi coding~~ | See [Toprr's database](https://github.com/Toprr/audi-a6-a7-c7-mib2-high-diy-info-database-carplay-cockpit-overlay-vehicle-data-3d-car-model-kzb-mods) | #210 |
-| <a id="no-guidance-extras"></a>~~Arrival time, remaining distance and lanes in the car's own guidance~~ | Needs a guidance jar per firmware; maybe later | #119, #227 |
 | <a id="no-analogue-arrows"></a>~~CarPlay arrows on the small display between analogue dials~~ | No map window there; see chrzanowy/mhi2-aid-carplay | #46 |
 | <a id="no-overview"></a>~~Centre screen leaving route overview when the cockpit leaves map view~~ | Reopens with a Save logs from a current release | #48 |
 | <a id="no-other-platforms"></a>~~MIB2 Standard, Delphi, TechniSat, MIB3, MH2P~~ | Different platforms; see [the FAQ](FAQ.md#other-units) | #87, #88, #117, #138 |

@@ -257,6 +257,8 @@ on `auto` follows it without editing anything.
 | VW 12.3 in Tiguan (`K4525`) | 145 | `56,120,127,127` | totocastellano-cmd, #27 |
 | VW Tiguan / Tiguan Allspace (`P4521`), 1010×376 cockpit, full frame, *auto* for VW 1010×376 since v1.2.7 | 115 | `102,52,127,127` | brzeskibartosz, #95 (turn card showing; ETA card not yet) |
 | Skoda 1010×376 (`P4526`), *auto* | 125 | `40,127,127,127` | raskrivuska, #15 |
+| Skoda Superb 3 (`P4526`), 720p | 120 | `30,40,318,318`; Large view `40,80,40,40` | Spidmax, #224 (big left/right insets put Google's card on top) |
+| Skoda Kodiaq (`P4526`), 720p | auto | `40,40,318,318`; Large `40,50,40,40`; Sport `40,40,245,245` | pepsonEL, #224 |
 | Audi A4 B9 1440×455 (`K3346`), *auto* | 140 | `40,40,127,127` | mariuszhejnold-arch, #14 |
 | Audi Q5 FY 1440×455 (`K3346`), *auto* | 140 | `40,40,127,127` | pioottr20, #96 (context 72) |
 | Audi Q5 FY, smaller card, car above the bottom bar | 100 | `40,90,127,127` | pioottr20, #96 |

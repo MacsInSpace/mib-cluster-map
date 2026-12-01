@@ -597,8 +597,8 @@ Track info goes to the cockpit's own media page instead (see
   [speed cameras](#speed-limits) for the cost).
 - **Day and night**: Google Maps follows the car. Waze stayed dark on the
   cockpit whatever the centre screen showed (#129, #40), until Waze 5.28
-  (beta, November 2026): on kronk78's e-Golf it now switches with the
-  headlights (#239). Older Waze versions stay dark. The green menu can
+  (beta, November 2026): on kronk78's e-Golf and Tiguan it now switches
+  with the headlights (#239). Older Waze versions stay dark. The green menu can
   force light or dark (`ClusterMapPicture`).
 - **The car's own overlays**: lines the cockpit draws over its map, such as
   the street name bar on an Audi A6/A7, stay there (#126). Raise the bottom
