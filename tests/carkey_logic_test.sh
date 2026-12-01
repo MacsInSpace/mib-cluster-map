@@ -80,6 +80,6 @@ for f in "$GEM"/carkey_*.sh; do
     done || fail=1
 done
 check "menu: switches used" "CLUSTERMAP_CAR_KEY=0 CLUSTERMAP_CAR_KEY=lift CLUSTERMAP_CAR_KEY_POPUP=0 CLUSTERMAP_CAR_KEY_POPUP=1" \
-    "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/carkey_*.sh | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/carkey_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
 
 [ "$fail" = 0 ] && echo CARKEY_LOGIC_OK || { echo CARKEY_LOGIC_FAILED; exit 1; }

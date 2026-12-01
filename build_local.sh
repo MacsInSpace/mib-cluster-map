@@ -142,6 +142,12 @@ build_java() {
   "$ROOT/java/androidadio/build.sh" "$ROOT/build"
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
+  # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
+  # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
+  for t in wheelzoom wheelkeys mediatext telkey carkey; do
+    LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" >/dev/null 2>&1 ||
+      { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; }
+  done
 }
 
 package() {

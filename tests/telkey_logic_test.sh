@@ -117,7 +117,7 @@ for f in "$GEM"/telkey_*.sh; do
     done || fail=1
 done
 check "menu: switches used" "CLUSTERMAP_TEL_KEY=0 CLUSTERMAP_TEL_KEY=smartphone CLUSTERMAP_TEL_KEY_LED=0 CLUSTERMAP_TEL_KEY_LED=any" \
-    "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/telkey_*.sh | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/telkey_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
 [ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
 
 [ "$fail" = 0 ] && echo TELKEY_LOGIC_OK || { echo TELKEY_LOGIC_FAILED; exit 1; }
