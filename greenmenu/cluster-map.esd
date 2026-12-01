@@ -3,10 +3,11 @@
 # Custom Green Engineering Menu screen: phone map on the digital cluster
 # Attached to the top level of the green engineering menu, so it does not
 # depend on any other screen being installed.
-# Main -> ClusterMap, with two screens under it:
-#   ClusterMapPicture  the picture switches
-#   ClusterMapOptions  on/off switches (scripts/menu_switch.sh)
-#   ClusterMapSupport  the rare entries (porting files, turn arrows)
+# Main -> ClusterMap, with these screens under it:
+#   ClusterMapPicture    the picture switches
+#   ClusterMapOptions    on/off switches (scripts/menu_switch.sh)
+#   ClusterMapSupport    the rare entries (porting files, turn arrows)
+#   ClusterMapWheelKeys  steering-wheel keys as next/previous track (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
 # every menu file on the unit.
@@ -140,3 +141,74 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_sport.sh"
     label   "9. Map insets for the Sport view (only with view insets set)"
+
+###########################################################################################
+screen ClusterMapWheelKeys ClusterMap
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "mib-cluster-map add-on, CarPlay music: voice btn = next"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "song (hold: fast-fwd), nav-info btn = previous (hold: rew)."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Double-tap gives a button its own job (Siri / last nav cue)."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Changes apply in seconds. OFF = all buttons as Audi made."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_status.sh"
+    label   "1. Status and last presses"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_on.sh"
+    label   "2. Wheel keys ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_off.sh"
+    label   "3. Wheel keys OFF (all buttons as stock)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_voice_on.sh"
+    label   "4. Voice key = next track (hold: seek forward)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_voice_off.sh"
+    label   "5. Voice key = stock (Siri)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_nav_on.sh"
+    label   "6. Nav-info key = previous track"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_nav_off.sh"
+    label   "7. Nav-info key = stock"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_voice_double_on.sh"
+    label   "8. Voice key double tap = Siri ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_voice_double_off.sh"
+    label   "9. Voice key double tap = Siri OFF"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_nav_double_on.sh"
+    label   "10. Nav-info key double tap = repeat announcement ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_nav_double_off.sh"
+    label   "11. Nav-info key double tap = repeat announcement OFF"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/wheelkeys_log.sh"
+    label   "12. Log only (find a button's number, buttons as stock)"

@@ -7,6 +7,7 @@
 #   menu_switch.sh KEY VALUE WHEN "what it is, as a sentence"
 # WHEN: phone  = read by the player, counts from the next phone connection
 #       reboot = read by gal at its start, counts after a reboot
+#       now    = read again by the HMI as soon as it changes (wheel keys)
 # Exit 0: switched. 3: nothing to change. Anything else: failed.
 HERE=`dirname "$0"`
 . "$HERE/lib_app_mount.sh"
@@ -25,11 +26,16 @@ case "$KEY=$VAL" in
     GAL_PLAYER_STATS=0|GAL_PLAYER_STATS=1) ;;
     GAL_DUALSCREEN_ENABLE=0|GAL_DUALSCREEN_ENABLE=1) ;;
     GAL_SECONDARY_UI_THEME=0|GAL_SECONDARY_UI_THEME=1|GAL_SECONDARY_UI_THEME=2) ;;
-    *) echo "usage: $0 KEY VALUE phone|reboot \"what\"" >&2; exit 2 ;;
+    CLUSTERMAP_WHEEL_KEYS=0|CLUSTERMAP_WHEEL_KEYS=log|CLUSTERMAP_WHEEL_KEYS=remap) ;;
+    CLUSTERMAP_WHEEL_KEYS_NEXT=0|CLUSTERMAP_WHEEL_KEYS_NEXT=140001) ;;
+    CLUSTERMAP_WHEEL_KEYS_PREV=0|CLUSTERMAP_WHEEL_KEYS_PREV=40961) ;;
+    CLUSTERMAP_WHEEL_KEYS_DOUBLE_NEXT=0|CLUSTERMAP_WHEEL_KEYS_DOUBLE_NEXT=1) ;;
+    CLUSTERMAP_WHEEL_KEYS_DOUBLE_PREV=0|CLUSTERMAP_WHEEL_KEYS_DOUBLE_PREV=1) ;;
+    *) echo "usage: $0 KEY VALUE phone|reboot|now \"what\"" >&2; exit 2 ;;
 esac
 case "$WHEN" in
-    phone|reboot) ;;
-    *) echo "usage: $0 KEY VALUE phone|reboot \"what\"" >&2; exit 2 ;;
+    phone|reboot|now) ;;
+    *) echo "usage: $0 KEY VALUE phone|reboot|now \"what\"" >&2; exit 2 ;;
 esac
 
 if [ ! -r "$CONF" ]; then
@@ -70,6 +76,8 @@ sync
 echo "$WHAT."
 if [ "$WHEN" = reboot ]; then
     echo "Hold the power button for 10 seconds to reboot the unit."
+elif [ "$WHEN" = now ]; then
+    echo "Counts within a few seconds, no reboot needed."
 else
     echo "Reconnect the phone: unplug it and plug it in again."
 fi

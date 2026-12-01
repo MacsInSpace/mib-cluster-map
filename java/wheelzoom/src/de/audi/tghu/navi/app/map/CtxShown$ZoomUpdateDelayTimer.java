@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 
 import de.audi.atip.timer.Timer;
 import de.audi.atip.timer.TimerListener;
+import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
 
 /*
@@ -86,6 +87,13 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
                 this.roomTimer = null;
                 WheelZoom.note("zoom room timer not started: ", String.valueOf(t));
             }
+        }
+        // Steering-wheel keys as next/previous track (WheelKeys): off when
+        // the installer's settings file is missing or says 0.
+        try {
+            WheelKeys.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
         }
     }
 

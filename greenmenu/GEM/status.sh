@@ -46,6 +46,12 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
     if sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar; then
         if [ -f /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_reverse ]; then echo "  steering-wheel zoom: loaded, reversed"; else echo "  steering-wheel zoom: loaded"; fi
         if [ -r /tmp/clustermap-wheelzoom.log ]; then tail -2 /tmp/clustermap-wheelzoom.log | sed 's/^/    /'; fi
+        WK=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$WK" in
+            remap) echo "  wheel keys: on (ClusterMapWheelKeys > 1 for details)" ;;
+            log) echo "  wheel keys: log only (ClusterMapWheelKeys > 1 for details)" ;;
+            *) echo "  wheel keys: off" ;;
+        esac
     elif sh "$PKG/lsd_jar.sh" loaded ClusterMapNavAsiaZoom.jar; then
         if [ -r /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id ]; then echo "  steering-wheel zoom: loaded, roller id `cat /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id`"
         else echo "  steering-wheel zoom: loaded, log only (no roller id set)"; fi

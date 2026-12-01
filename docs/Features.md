@@ -36,6 +36,7 @@ Car support is a separate question: see
 | <a id="hw-decoder"></a>Hardware video decoder | On by itself on `P4521`, `K4525`, A3 8V; others after the check | Green menu `ClusterMapOptions` | #125 |
 | <a id="carplay-scale"></a>Smaller CarPlay text, more map | CarPlay cars | `CLUSTERMAP_CARPLAY_SCALE=130` | #146, discussion #193 |
 | <a id="carplay-zoom"></a>Steering-wheel zoom of the CarPlay map | Audi A6/A7 C7.5 `K3663`, `K1006_2`; trial on `K3341` | On by itself; `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` on `K3341`. Both directions again since v1.2.14 | #156, #171, #128 |
+| <a id="wheel-keys"></a>Steering-wheel buttons as next / previous song (CarPlay) | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapWheelKeys` > 2, or `CLUSTERMAP_WHEEL_KEYS=remap`. Voice button = next (hold: fast-forward), nav-info button = previous (hold: rewind), double tap = the button's own job | #171 |
 | <a id="view-insets"></a>Different insets per cockpit view | Cars with several views (A3 8V, SEAT large dials) | `GAL_SECONDARY_LARGE_INSETS`, `_SPORT_INSETS`, green menu `ClusterMapSupport` 7-9 | #183, #211 |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
 
