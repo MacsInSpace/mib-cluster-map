@@ -119,6 +119,14 @@ And every such change:
 A pull request tested on one car is taken as an opt-in setting, not as a new
 default.
 
+Every pull request runs **Unit script checks** (`.github/workflows/lint.yml`):
+commands some units lack (`tools/check_scripts.py`), shell shapes the unit's
+pdksh treats differently (`tools/unit_shell_lint.py`), and the regression
+guards, including the one that wants a size cap on every log written to
+`/tmp` (the unit's RAM). The same checks run in `./build_local.sh`; to run
+them alone, copy `scripts greenmenu carplay swdl` into an empty folder and
+run the two tools on it, then `sh tests/regression_guards.sh`.
+
 **Faults that reached a release, and what guards them now**
 
 | Release | Fault | Cause | Guard |
