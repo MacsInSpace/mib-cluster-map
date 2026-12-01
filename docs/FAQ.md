@@ -91,7 +91,7 @@ The details per make are below.
     the installer hides the iPhone's route from the car instead
     (`CLUSTERMAP_CARPLAY_HIDE_NAV`, on by itself since v1.2.6), which keeps
     the map on a route (#111).
-- **`K3332`** (Golf 7, MU1187): works since v1.2.3 (#45).
+- **`K3332`** (Golf 7, Passat B8, MU1187): works since v1.2.3 (#45). The CarPlay map is on by itself since v1.2.16 (#231, a Passat B8 Alltrack whose CarPlay library is 857743 bytes).
 - **`P3301`**: works (#33).
 - **`S2125`**: update to `K3342` first (see *My firmware is older*). On S2125
   itself NavActiveIgnore stopped Android Auto, so the map goes when a route
