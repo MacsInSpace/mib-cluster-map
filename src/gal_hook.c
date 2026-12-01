@@ -1010,6 +1010,7 @@ static void gal_hook_destructor(void)
         return;
     }
     fc_shutdown();
+    gal_nav_rgd_exit();
     /* gal is exiting: no pings left to answer, so let the player put the
      * Kombi map back itself. */
     vc_player_stop_wait(3000);
