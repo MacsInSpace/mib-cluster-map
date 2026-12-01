@@ -19,6 +19,9 @@ public final class FwHMI implements de.audi.atip.hmi.HMIService, de.audi.atip.ba
     }
 
     public de.audi.atip.hmi.HMIService getHMIService() { return this; }
+    public de.audi.atip.hmi.event.EventDispatcher getEventDispatcher() {
+        return de.audi.atip.hmi.event.TestHmiThread.INSTANCE;
+    }
     public de.audi.atip.hmi.IHMIServiceApp getHmiServiceApp() { return this; }
 
     public LabelModelApp getLabelModel(final int id) {
@@ -36,6 +39,7 @@ public final class FwHMI implements de.audi.atip.hmi.HMIService, de.audi.atip.ba
     }
 
     public static synchronized void set(int id, String s) {
+        de.audi.atip.hmi.event.TestHmiThread.check("model " + id);
         synchronized (labels) { labels.put(id, s); }
         Screen[] now = shown;
         for (int i = 0; i < now.length; i++) {

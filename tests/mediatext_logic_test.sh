@@ -160,6 +160,11 @@ public class Run {
         write("CLUSTERMAP_MEDIA_TEXT=0\n");
         Thread.sleep(2600);
         expect("0: stock", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+        Class<?> h = c("de.audi.atip.hmi.event.TestHmiThread");
+        String offThread = (String) h.getMethod("offThread").invoke(null);
+        int posted = (Integer) h.getMethod("posted").invoke(null);
+        if (offThread.equals("none") && posted > 0) System.out.println("ok    screen changes on the HMI thread only");
+        else { System.out.println("FAIL  off the HMI thread: " + offThread + ", posted " + posted); failures++; }
         System.exit(failures == 0 ? 0 : 1);
     }
 }
