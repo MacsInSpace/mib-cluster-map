@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import de.audi.atip.timer.Timer;
 import de.audi.atip.timer.TimerListener;
 import local.clustermap.MediaText;
+import local.clustermap.CarKey;
 import local.clustermap.TelKey;
 import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
@@ -108,6 +109,13 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
         // when the installer's settings file is missing or says 0.
         try {
             TelKey.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // Holding the console CAR key raises / lowers the car (CarKey): does
+        // nothing unless CLUSTERMAP_CAR_KEY is set in the settings file.
+        try {
+            CarKey.start();
         } catch (Throwable t) {
             // never stop the navigation loading
         }

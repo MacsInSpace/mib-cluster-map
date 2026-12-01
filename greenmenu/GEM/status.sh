@@ -76,6 +76,12 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
             log) echo "  TEL key: log only (ClusterMapTelKey > 1 for details)" ;;
             *) echo "  TEL key: stock" ;;
         esac
+        CK=`sed -n 's/^CLUSTERMAP_CAR_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$CK" in
+            lift) echo "  CAR key: hold to raise / lower the car (ClusterMapCarKey > 1 for details)" ;;
+            log) echo "  CAR key: log only (ClusterMapCarKey > 1 for details)" ;;
+            *) echo "  CAR key: stock" ;;
+        esac
     elif sh "$PKG/lsd_jar.sh" loaded ClusterMapNavAsiaZoom.jar; then
         if [ -r /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id ]; then echo "  steering-wheel zoom: loaded, roller id `cat /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id`"
         else echo "  steering-wheel zoom: loaded, log only (no roller id set)"; fi

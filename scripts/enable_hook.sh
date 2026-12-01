@@ -1863,10 +1863,11 @@ if [ -z "$WZ_WHY" ]; then
             echo "Wheel keys: not installed, they need the steering-wheel zoom jar (wheelzoom), not $WZ_NAME."
         fi
         if [ "$WZ_NAME" = wheelzoom ]; then
-            # Read by the jar itself (MediaText, TelKey); these lines only say
+            # Read by the jar itself (MediaText, TelKey, CarKey); these lines only say
             # where they are switched on.
             echo "Cockpit media tab: off by default; green menu > ClusterMap > ClusterMapMediaText switches on the track title in the tab, rows without Track:/Artist:/Album: and the hidden Apple CarPlay line, together (2) or one by one."
             echo "TEL key: off by default; green menu > ClusterMap > ClusterMapTelKey (6: all on) makes TEL open the phone's screen while CarPlay or Android Auto is connected, and light up."
+            echo "CAR key: off by default; green menu > ClusterMap > ClusterMapCarKey (2: on) makes holding CAR raise or lower a car with air suspension (lift mode)."
         fi
     else
         echo "WARNING: could not add $WHEELZOOM_JAR; lsd.sh is unchanged. The roller zooms the stock map only." >&2
