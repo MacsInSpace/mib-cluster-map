@@ -205,5 +205,12 @@ awk '/^[A-Za-z_]+\(\)/ { f = 1 } f && /^}/ { f = 0; next } /enable_hook\.sh"/ { 
     bad "greenmenu/GEM/install.sh writes before enable_hook.sh (rule 14)"
 rm -f /tmp/guard14.txt
 
+# 15. 2026-12-01: replies link to docs anchors (FAQ, Features). An anchor that
+#     is renamed or removed breaks every link already posted: keep the old id
+#     beside the new one. docs/anchors.txt lists every anchor ever published.
+for A in `cat docs/anchors.txt`; do
+    grep -q "id=\"$A\"" docs/*.md || bad "docs anchor $A is gone; posted links break (keep it as an alias)"
+done
+
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL
