@@ -26,9 +26,8 @@ mount -uw "$VOLUME" 2>/dev/null
 # not the same everywhere: /fs/sda0 in slot 1, /fs/sdb0 in slot 2, /fs/usb0_0
 # for a stick, and units differ in which they have. The update copies the
 # screen with /fs/sda0 in it, so after an install from anywhere else every
-# entry said "script not found" (#109, a USB install). Whenever one of these
-# scripts runs (the update runs them too), point the screen at the card it ran
-# from. The menu reads the file when the centre screen starts, so this shows
+# entry said "script not found" (#109, a USB install). After an install has
+# worked, point the screen at the card it ran from. The menu reads the file when the centre screen starts, so this shows
 # after the reboot the install asks for anyway.
 menu_follow_card()
 {
@@ -52,7 +51,8 @@ menu_follow_card()
     mount -ur /mnt/app 2>/dev/null
     return 0
 }
-menu_follow_card
+# Not run here: no script writes to the unit before its checks and backups
+# (#66). install.sh runs it once an install has worked.
 
 # A failed "." ends the shell, and with it the whole install, so check first.
 if [ ! -r "$PKG/scripts/lib_unit.sh" ] || [ ! -r "$PKG/profiles.conf" ]; then

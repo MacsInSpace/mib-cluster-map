@@ -41,6 +41,7 @@ refresh_menu()
             fi
             rm -f $MENU_TMP 2>/dev/null ;;
     esac
+    menu_follow_card
     return 0
 }
 # A first install that failed: remove what it copied. The system file is

@@ -31,6 +31,13 @@ stub() {
       for l in "$@"; do echo "$l"; done; } > "$f"
     chmod 755 "$f"
 }
+# The menu screen, as the SD update copies it before the final script runs,
+# pointing at another card slot: a script that rewrites it before the checks
+# and the backup (rule 14) changes the unit during "collect".
+if [ -f /card/ClusterMap/GEM/cluster-map.esd ]; then
+    mkdir -p /mnt/app/eso/hmi/engdefs
+    sed 's|"/[^"]*/ClusterMap/GEM/|"/fs/sdb0/ClusterMap/GEM/|' /card/ClusterMap/GEM/cluster-map.esd > /mnt/app/eso/hmi/engdefs/cluster-map.esd
+fi
 stub /bin/mount 'exit 0'
 # df -k as the owner's Golf prints it (unit_dump/state/df.txt), including the
 # read-only image mounted inside /mnt/app/eso/lib that is always 100% full.

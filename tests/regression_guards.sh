@@ -29,10 +29,11 @@ if [ "$NOW" != "$WANT" ]; then
     bad "/fs/sda0 mentions differ from tests/sda0.allow (#109). Now:"
     echo "$NOW"
 fi
-# The menu file keeps /fs/sda0 only because every menu script rewrites it to
-# the card it ran from (common.sh); that call has to stay.
-grep -q '^menu_follow_card$' greenmenu/GEM/common.sh ||
-    bad "greenmenu/GEM/common.sh no longer calls menu_follow_card (#109)"
+# The menu file keeps /fs/sda0 only because a successful install rewrites it
+# to the card it ran from (install.sh refresh_menu, since rule 14 common.sh
+# no longer does it on load); that call has to stay.
+awk '/^refresh_menu\(\)/,/^}/' greenmenu/GEM/install.sh | grep -q '^[ 	]*menu_follow_card$' ||
+    bad "install.sh refresh_menu no longer calls menu_follow_card (#109)"
 
 # 3. v1.2.0: the installer runs under set -eu on the unit. A test harness
 #    without it let a release through that stopped on an unset variable.
@@ -186,6 +187,23 @@ for J in WheelZoom CarKey TelKey MediaText WheelKeys; do grep -q "LOG_MAX = " ja
 awk '/Saved before any change/ { s = NR } /^mount -uw "\$APP_MOUNT" 2>\/dev\/null \|\| \{/ { if (!a) a = NR } END { exit (s && a && s < a) ? 0 : 1 }' scripts/enable_hook.sh ||
     bad "enable_hook.sh writes to /mnt/app before saving the untouched config (#66)"
 grep -q 'CONFIG_HOOKED' scripts/disable_hook.sh || bad "disable_hook.sh needs a backup even when the config was never changed (#66)"
+
+# 14. 2026-12-01, a rule (owner, after #66 and five merged pull requests):
+#     nothing is written to the unit before the file-system checks and the
+#     backup. Before "Saved before any change", enable_hook.sh may only write
+#     the card's logs/backups, test writes, remount, and save the backups.
+#     common.sh writes nothing when it is loaded; install.sh writes nothing
+#     before it starts enable_hook.sh (its writes are in functions run after).
+WRITE_RE='(^|[;&|({ ]|then |do |else |! )(cp|mv|rm|mkdir|chmod|ln|touch|tee|dd)[ ]|mount -uw|[^0-9&]>>? *"?[$/]'
+awk '/Saved before any change/ { exit } !/^[ \t]*#/' scripts/enable_hook.sh | grep -E "$WRITE_RE" |
+    grep -vE 'ORIGINAL|PERSISTENT_BACKUP|BACKUP_DIR|LOG_DIR|WRITE_PROBE|CW_PROBE|SYSTEM_TEMP|mount -u[rw] "\$(APP|SYSTEM)_MOUNT"|>&2|/dev/null *(\|\||$)' |
+    sed 's/^/    /' > /tmp/guard14.txt
+[ -s /tmp/guard14.txt ] && { cat /tmp/guard14.txt; bad "enable_hook.sh writes before the checks and the backup (rule 14)"; }
+awk '/^[A-Za-z_]+\(\)/ { f = 1 } f && /^}/ { f = 0; next } !f && !/^[ \t]*#/' greenmenu/GEM/common.sh | grep -E "$WRITE_RE|^[ \t]*menu_follow_card[ \t]*$" | grep -vE '/dev/null *$|>&2' | grep -q . &&
+    bad "greenmenu/GEM/common.sh writes when it is loaded (rule 14)"
+awk '/^[A-Za-z_]+\(\)/ { f = 1 } f && /^}/ { f = 0; next } /enable_hook\.sh"/ { exit } !f && !/^[ \t]*#/' greenmenu/GEM/install.sh | grep -E "$WRITE_RE" | grep -vE '/dev/null *$|>&2' | grep -q . &&
+    bad "greenmenu/GEM/install.sh writes before enable_hook.sh (rule 14)"
+rm -f /tmp/guard14.txt
 
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

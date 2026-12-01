@@ -94,6 +94,8 @@ for f in `$T/cut -c35- /tmp/snap0`; do
     # Our own arrows jars, loaded by an earlier release: an install updates
     # them (the stale-jar fix) and an uninstall leaves the newer copy loaded.
     case "$f" in */jars/VCAndroidAuto*.jar) [ -n "$b" ] && continue ;; esac
+    # The menu screen the update copied: the uninstall removes it on purpose.
+    case "$f" in */engdefs/cluster-map.esd) [ -z "$b" ] && continue ;; esac
     [ "$a" = "$b" ] || BAD="$BAD $f"
 done
 if [ -z "$BAD" ]; then res uninstall.restores PASS -; else res uninstall.restores FAIL "differs from before install:$BAD"; fi

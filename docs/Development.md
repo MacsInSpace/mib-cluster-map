@@ -80,6 +80,16 @@ them on the unit. From v1.2.6 these are treated as settled. Releases from
 v1.2.1 to v1.2.6 changed car lists, per-car options, installer edge cases and
 diagnostics.
 
+**Rule: check, then back up, then write.** No script writes anything to the
+unit (`/mnt/app`, `/mnt/system`) until both partitions have taken a test
+write, there is room on them and on the card, and the untouched config is
+saved on the card and on the unit. A failure before that point leaves the
+unit as it was and says "Nothing on the unit was changed." The uninstall
+never removes a file the config still loads. This holds for every change and
+every pull request: regression guard 14 refuses a build or pull request
+that writes earlier, and the unit simulator checks each state an install can
+leave behind (#66).
+
 **What is settled**
 
 | Part | Files |
