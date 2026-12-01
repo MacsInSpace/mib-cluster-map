@@ -9,34 +9,57 @@ echo "Phone map on the digital cluster: install"
 # an AAClusterMap folder that newer cards do not have. Once this version's
 # screen is on the unit, the old one only leads nowhere, so it goes.
 ENGDEFS=/mnt/app/eso/hmi/engdefs
-if [ -f $ENGDEFS/aa-cluster-map.esd ] && [ -f $ENGDEFS/cluster-map.esd ]; then
-    mount -uw /mnt/app 2>/dev/null && rm -f $ENGDEFS/aa-cluster-map.esd && echo "Removed the old AAClusterMap menu screen."; mount -ur /mnt/app 2>/dev/null
-fi
-# The screen itself comes with the SD update (Custom/GreenMenu). An install
-# from this menu kept the old one, so v1.2.13's view entries (Support 7-9)
-# were missing (#183). Put this package's screen in place, pointed at this
-# card as menu_follow_card does, when it differs from the unit's.
-MENU_NEW="$PKG/GEM/cluster-map.esd"
-MENU_TMP=/tmp/clustermap-menu.esd
-case "$VOLUME" in
-    /fs/*)
-        if [ -f $ENGDEFS/cluster-map.esd ] && [ -r "$MENU_NEW" ] &&
-           sed "s|\"/[^\"]*/ClusterMap/GEM/|\"$VOLUME/ClusterMap/GEM/|" "$MENU_NEW" > $MENU_TMP 2>/dev/null &&
-           [ -s $MENU_TMP ]; then
-            MENU_A=`wc -c < $MENU_TMP | sed 's/ //g'`
-            MENU_B=`wc -c < $ENGDEFS/cluster-map.esd | sed 's/ //g'`
-            if [ "$MENU_A" != "$MENU_B" ] && mount -uw /mnt/app 2>/dev/null; then
-                if cp $MENU_TMP $ENGDEFS/cluster-map.esd.new 2>/dev/null &&
-                   mv $ENGDEFS/cluster-map.esd.new $ENGDEFS/cluster-map.esd 2>/dev/null; then
-                    echo "Green menu: its screen is now this version's (after the reboot)."
-                else
-                    rm -f $ENGDEFS/cluster-map.esd.new 2>/dev/null
+# Put this package's menu screen in place once an install has worked: nothing
+# on the unit changes before that (#66).
+refresh_menu()
+{
+    if [ -f $ENGDEFS/aa-cluster-map.esd ] && [ -f $ENGDEFS/cluster-map.esd ]; then
+        mount -uw /mnt/app 2>/dev/null && rm -f $ENGDEFS/aa-cluster-map.esd && echo "Removed the old AAClusterMap menu screen."; mount -ur /mnt/app 2>/dev/null
+    fi
+    # The screen itself comes with the SD update (Custom/GreenMenu). An install
+    # from this menu kept the old one, so v1.2.13's view entries (Support 7-9)
+    # were missing (#183). Put this package's screen in place, pointed at this
+    # card as menu_follow_card does, when it differs from the unit's.
+    MENU_NEW="$PKG/GEM/cluster-map.esd"
+    MENU_TMP=/tmp/clustermap-menu.esd
+    case "$VOLUME" in
+        /fs/*)
+            if [ -f $ENGDEFS/cluster-map.esd ] && [ -r "$MENU_NEW" ] &&
+               sed "s|\"/[^\"]*/ClusterMap/GEM/|\"$VOLUME/ClusterMap/GEM/|" "$MENU_NEW" > $MENU_TMP 2>/dev/null &&
+               [ -s $MENU_TMP ]; then
+                MENU_A=`wc -c < $MENU_TMP | sed 's/ //g'`
+                MENU_B=`wc -c < $ENGDEFS/cluster-map.esd | sed 's/ //g'`
+                if [ "$MENU_A" != "$MENU_B" ] && mount -uw /mnt/app 2>/dev/null; then
+                    if cp $MENU_TMP $ENGDEFS/cluster-map.esd.new 2>/dev/null &&
+                       mv $ENGDEFS/cluster-map.esd.new $ENGDEFS/cluster-map.esd 2>/dev/null; then
+                        echo "Green menu: its screen is now this version's (after the reboot)."
+                    else
+                        rm -f $ENGDEFS/cluster-map.esd.new 2>/dev/null
+                    fi
+                    mount -ur /mnt/app 2>/dev/null
                 fi
-                mount -ur /mnt/app 2>/dev/null
             fi
-        fi
-        rm -f $MENU_TMP 2>/dev/null ;;
-esac
+            rm -f $MENU_TMP 2>/dev/null ;;
+    esac
+    return 0
+}
+# A first install that failed: remove what it copied. The system file is
+# changed last, so while it does not load our hook nothing else uses them.
+undo_failed()
+{
+    CONFIG=/mnt/system/etc/eso/production/smartphone_integrator.json
+    if grep -q 'libgal_hook.so' "$CONFIG" 2>/dev/null || grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
+        return 0
+    fi
+    echo
+    echo "The system file was not changed. Removing the files this attempt copied:"
+    if sh "$PKG/disable_hook.sh"; then
+        echo "The unit is as it was before the install."
+    else
+        echo "Some files could not be removed; run the uninstall once the cause is fixed."
+    fi
+    return 0
+}
 echo "Head unit: $FAMILY"
 echo "Firmware train: $TRAIN"
 # Before anything changes: a unit without a command the scripts need stops
@@ -81,8 +104,10 @@ if train_supported; then
     RC=$?
     echo
     if [ $RC -eq 0 ]; then
+        refresh_menu
         echo "CLUSTERMAP_INSTALL_OK"
     else
+        undo_failed
         echo "CLUSTERMAP_INSTALL_FAILED (code $RC). Read the messages above."
     fi
     [ $RC -eq 0 ] && echo "Hold the power button for 10 seconds to reboot the unit."
@@ -95,6 +120,7 @@ if tbt_supported; then
     RC=$?
     echo
     if [ $RC -eq 0 ]; then
+        refresh_menu
         echo "CLUSTERMAP_TURN_BY_TURN_OK"
         echo "Hold the power button for 10 seconds to reboot the unit."
     else

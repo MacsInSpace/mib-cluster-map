@@ -105,7 +105,7 @@ unit_tools()
     for t in sed grep awk wc cp mv rm mkdir chmod mount expr head tail; do
         command -v $t >/dev/null 2>&1 || UNIT_MISSING="$UNIT_MISSING $t"
     done
-    for t in printf tr cmp diff cut sort; do
+    for t in printf tr cmp diff cut sort df; do
         command -v $t >/dev/null 2>&1 || UNIT_ABSENT="$UNIT_ABSENT $t"
     done
     return 0

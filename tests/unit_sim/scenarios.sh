@@ -116,5 +116,66 @@ if N=`shell_noise /tmp/gem_install.out`; then res gem.install.shell FAIL "`echo 
 
 sh $PKG/GEM/uninstall.sh > /tmp/gem_uninstall.out 2>&1; echo "CODE uninstall $?"
 if N=`shell_noise /tmp/gem_uninstall.out`; then res gem.uninstall.shell FAIL "`echo "$N" | head -2`"; fi
+
+# 6-10: every state a unit can be left in (#66). The unit is uninstalled here.
+CFG=/mnt/system/etc/eso/production/smartphone_integrator.json
+same() {   # $1 name, $2 $3 snapshots; .original backups may differ
+    grep -v 'gal-dualscreen\.original' "$2" > /tmp/same.a; grep -v 'gal-dualscreen\.original' "$3" > /tmp/same.b
+    if $T/cmp -s /tmp/same.a /tmp/same.b; then res "$1" PASS -
+    else res "$1" FAIL "`$T/diff /tmp/same.a /tmp/same.b | grep '^[<>]' | $T/cut -c37- | $T/sort -u | head -5 | $T/tr '\n' ' '`"; fi
+}
+nohook() { if grep -q libgal_hook.so $CFG; then res "$1" FAIL "config loads the hook"; else res "$1" PASS -; fi; }
+rm -f $CFG.gal-dualscreen.original $PKG/backups/*.original
+mkdir -p /mnt/app/eso/hmi/engdefs
+snap /tmp/snap6a
+# 6. v1.2.0 stopped part way: our files and the menu, no backup, config untouched.
+mkdir -p /mnt/app/eso/lib/gal_dualscreen
+cp $PKG/libgal_hook.so $PKG/lib/libdmdt_flush.so /mnt/app/eso/lib/gal_dualscreen/
+cp $PKG/lib/libdmdt_flush.so /mnt/app/eso/lib/
+cp $PKG/GEM/cluster-map.esd /mnt/app/eso/hmi/engdefs/cluster-map.esd
+: > "$PKG/UNINSTALL.txt"; run_update partial; rm -f "$PKG/UNINSTALL.txt"
+expect partial CLUSTERMAP_UNINSTALL_OK
+expect partial "never changed by this package"
+snap /tmp/snap6b; same partial.clean /tmp/snap6a /tmp/snap6b; nohook partial.config
+# 7. a fresh install whose copy fails half way (the #66 step, a full /mnt/app):
+#    it removes what it copied; the config is untouched.
+mv /bin/cp /bin/cp.sim
+{ echo '#!/bin/sh'; echo 'for a; do last=$a; done'
+  echo 'case "$last" in */gal_dualscreen/profiles.conf) echo "cp: $last: No space left on device" >&2; exit 1 ;; esac'
+  echo 'exec /bin/cp.sim "$@"'; } > /bin/cp; chmod 755 /bin/cp
+run_update failcopy
+mv -f /bin/cp.sim /bin/cp
+expect failcopy CLUSTERMAP_INSTALL_FAILED
+expect failcopy "The unit is as it was before the install"
+expect failcopy "Saved before any change"
+snap /tmp/snap7; same failcopy.undone /tmp/snap6a /tmp/snap7; nohook failcopy.config
+if [ -f $CFG.gal-dualscreen.original ]; then res failcopy.backup_first PASS -; else res failcopy.backup_first FAIL "no unit backup"; fi
+# 8, 9. no room on /mnt/app or /mnt/system: refused before any write.
+rm -f $CFG.gal-dualscreen.original $PKG/backups/*.original
+for P in app sys; do
+    if [ $P = app ]; then echo 1000 > /tmp/sim_free_app; else echo 20 > /tmp/sim_free_sys; fi
+    run_update full_$P; rm -f /tmp/sim_free_app /tmp/sim_free_sys
+    expect full_$P "Nothing on the unit was changed"
+    expect full_$P CLUSTERMAP_INSTALL_FAILED
+    snap /tmp/snap8; same full_$P.untouched /tmp/snap6a /tmp/snap8
+    if [ -f $CFG.gal-dualscreen.original ]; then res full_$P.no_write FAIL "backup written"; else res full_$P.no_write PASS -; fi
+done
+# 10. installed, then both backups lost: the uninstall removes nothing (the
+#     config still loads the hook) and says so.
+run_update lost; expect lost CLUSTERMAP_INSTALL_OK
+rm -f $CFG.gal-dualscreen.original $PKG/backups/*.original
+: > "$PKG/UNINSTALL.txt"; run_update lostun; rm -f "$PKG/UNINSTALL.txt"
+expect lostun CLUSTERMAP_UNINSTALL_FAILED
+expect lostun "Nothing was removed"
+if [ -f /mnt/app/eso/lib/gal_dualscreen/libgal_hook.so ] && grep -q libgal_hook.so $CFG; then res lostun.kept PASS -
+else res lostun.kept FAIL "hook removed while the config still loads it"; fi
+# 11. still installed; the unit's backup is empty (a /mnt/system that filled
+#     up), the card's is good: the uninstall uses the card's.
+: > $CFG.gal-dualscreen.original
+cp /out/before/smartphone_integrator.json $PKG/backups/smartphone_integrator.json.original
+: > "$PKG/UNINSTALL.txt"; run_update badbak; rm -f "$PKG/UNINSTALL.txt"
+expect badbak CLUSTERMAP_UNINSTALL_OK
+if [ "`$T/md5sum < $CFG`" = "`$T/md5sum < /out/before/smartphone_integrator.json`" ]; then res badbak.restored PASS -
+else res badbak.restored FAIL "config differs from before the install"; fi
 mkdir -p /out && cp /tmp/*.out /tmp/*.result /tmp/snap* /tmp/stub_calls.txt /out/ 2>/dev/null
 echo "SCENARIOS-DONE"

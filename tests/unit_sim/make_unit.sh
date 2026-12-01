@@ -32,6 +32,14 @@ stub() {
     chmod 755 "$f"
 }
 stub /bin/mount 'exit 0'
+# df -k as the owner's Golf prints it (unit_dump/state/df.txt), including the
+# read-only image mounted inside /mnt/app/eso/lib that is always 100% full.
+# /tmp/sim_free_app and /tmp/sim_free_sys set the free KB for a scenario.
+stub /bin/df 'A=`cat /tmp/sim_free_app 2>/dev/null || echo 492689`; S=`cat /tmp/sim_free_sys 2>/dev/null || echo 572`' \
+     'echo "/dev/fs0p1                  1920      1347       $S      71%  /mnt/system     "' \
+     'echo "/dev/mnand0t177          1404880    912191    $A      65%  /mnt/app/       "' \
+     'echo "/mnt/app/eso/lib/ic        25584     25584         0     100%  /mnt/app/eso/lib"' \
+     'echo "/dev/sda0t11             7709824    211264   7498560       3%  /fs/sda0/       "'
 stub /bin/sync 'exit 0'
 stub /bin/slay 'exit 1'
 stub /bin/on 'while [ $# -gt 0 ]; do case "$1" in -p|-P) shift; shift ;; -*) shift ;; *) break ;; esac; done; exec "$@"'

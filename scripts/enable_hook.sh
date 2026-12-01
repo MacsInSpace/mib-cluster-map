@@ -303,6 +303,120 @@ if ! : > "$WRITE_PROBE" 2>/dev/null; then
 fi
 rm -f "$WRITE_PROBE"
 
+# Before anything on the unit is written (#66): both of the unit's partitions
+# take a real write, there is room on them and on the card, and the untouched
+# supervisor config is saved on the card and on the unit. v1.2.0 saved it only
+# just before changing the config, so an install that stopped earlier (a full
+# /mnt/app) left no backup, and the uninstall then refused to run.
+not_changed()
+{
+    echo "$1" >&2
+    echo "Nothing on the unit was changed." >&2
+    exit 1
+}
+# Bytes the install puts on /mnt/app, less what it replaces there, plus the
+# largest file twice (it is staged beside the old one) and 1 MB to spare.
+APP_SIZES=
+for F in "$CARD_ROOT/libgal_hook.so":"$PRELOAD_WRITE_DIR/libgal_hook.so" \
+         "$CARD_ROOT/stream-player":"$APP_MOUNT/navigation/stream-player" \
+         "$CARD_ROOT/lib/libdmdt_flush.so":"$PRELOAD_WRITE_DIR/libdmdt_flush.so" \
+         "$CARD_ROOT/lib/libdmdt_flush.so":"$APP_MOUNT/eso/lib/libdmdt_flush.so" \
+         "$CARD_ROOT/carplay/libcarplay_cluster.so":"$PRELOAD_WRITE_DIR/libcarplay_cluster.so" \
+         "$CARD_ROOT/carplay/carplay_cluster.sh":"$PRELOAD_WRITE_DIR/carplay_cluster.sh" \
+         "$CARD_ROOT/gal_dualscreen.conf":"$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
+         "$PROFILES":"$PRELOAD_WRITE_DIR/profiles.conf" \
+         "$APP_MOUNT/eso/hmi/lsd/lsd.sh":"" ; do
+    APP_SIZES="$APP_SIZES `file_size "${F%%:*}"`:`file_size "${F#*:}"`"
+done
+for F in "$CARD_ROOT"/carplay/*.jar "$CARD_ROOT"/thirdparty/*/*.jar; do
+    [ -r "$F" ] || continue
+    APP_SIZES="$APP_SIZES `file_size "$F"`:`file_size "$APP_MOUNT/eso/hmi/lsd/jars/${F##*/}"`"
+done
+APP_NEED_KB=`echo "$APP_SIZES" | awk '{ for (i = 1; i <= NF; i++) { split($i, f, ":"); n += f[1]; o += f[2]; if (f[1] + 0 > m) m = f[1] + 0 } }
+    END { d = n - o; if (d < 0) d = 0; print int((d + m) / 1024 + 1024) }'`
+SYS_NEED_KB=`file_size "$TARGET_CONFIG" | awk '{ print int(($1 / 1024 + 1) * 3 + 64) }'`
+CARD_MOUNT=${CARD_ROOT%/*}
+APP_FREE=`free_kb "$APP_MOUNT"`
+SYS_FREE=`free_kb "$SYSTEM_MOUNT"`
+CARD_FREE=`free_kb "$CARD_MOUNT"`
+if [ -n "$APP_FREE$SYS_FREE$CARD_FREE" ]; then
+    echo "Free space: $APP_MOUNT ${APP_FREE:-?} KB (needs $APP_NEED_KB), $SYSTEM_MOUNT ${SYS_FREE:-?} KB (needs $SYS_NEED_KB), card ${CARD_FREE:-?} KB"
+else
+    echo "Free space: not known (no df on this unit); every copy is checked instead."
+fi
+if [ -n "$APP_FREE" ] && [ "$APP_FREE" -lt "$APP_NEED_KB" ]; then
+    not_changed "Not enough room on $APP_MOUNT: $APP_FREE KB free, about $APP_NEED_KB KB needed."
+fi
+if [ -n "$SYS_FREE" ] && [ "$SYS_FREE" -lt "$SYS_NEED_KB" ]; then
+    not_changed "Not enough room on $SYSTEM_MOUNT: $SYS_FREE KB free, about $SYS_NEED_KB KB needed."
+fi
+if [ -n "$CARD_FREE" ] && [ "$CARD_FREE" -lt 4096 ]; then
+    not_changed "Not enough room on the SD card: $CARD_FREE KB free, 4096 KB needed for logs and backups."
+fi
+# A real write on both partitions; a remount can succeed on one that still
+# refuses writes.
+mount -uw "$APP_MOUNT" 2>/dev/null || not_changed "Cannot remount $APP_MOUNT read-write."
+APP_WRITABLE=1
+can_write "$APP_MOUNT/eso/lib" || not_changed "$APP_MOUNT does not take a write (read-only or full)."
+mount -ur "$APP_MOUNT" 2>/dev/null || true
+APP_WRITABLE=0
+mount -uw "$SYSTEM_MOUNT" 2>/dev/null || not_changed "Cannot remount $SYSTEM_MOUNT read-write."
+SYSTEM_WRITABLE=1
+can_write "${TARGET_CONFIG%/*}" || not_changed "$SYSTEM_MOUNT does not take a write (read-only or full)."
+
+TARGET_IS_HOOKED=0
+if grep -q 'libgal_hook.so' "$TARGET_CONFIG" 2>/dev/null; then
+    TARGET_IS_HOOKED=1
+fi
+
+# The untouched supervisor config. The unit's own copy (beside the target) is
+# the truth; the card's copy is refreshed from the unit at every install,
+# because a card can have been in another car, or the unit's firmware can
+# have been updated since the card's copy was made. Rebuilding a repeat
+# install from a stale card copy would write another unit's config here.
+# Never label an already-injected file as the original.
+PERSISTENT_OK=0
+if [ -r "$PERSISTENT_BACKUP" ] && ! grep -q 'libgal_hook.so' "$PERSISTENT_BACKUP" 2>/dev/null &&
+   ! grep -q 'libcarplay_cluster.so' "$PERSISTENT_BACKUP" 2>/dev/null; then
+    PERSISTENT_OK=1
+fi
+if [ "$TARGET_IS_HOOKED" -eq 0 ] && ! grep -q 'libcarplay_cluster.so' "$TARGET_CONFIG" 2>/dev/null; then
+    cp "$TARGET_CONFIG" "$ORIGINAL" || not_changed "Could not save $ORIGINAL on the card."
+    echo "Saved untouched supervisor config: $ORIGINAL"
+elif [ "$PERSISTENT_OK" -eq 1 ]; then
+    cp "$PERSISTENT_BACKUP" "$ORIGINAL" || not_changed "Could not save $ORIGINAL on the card."
+    echo "Saved untouched supervisor config (from the unit's own copy): $ORIGINAL"
+elif [ -r "$ORIGINAL" ]; then
+    echo "NOTE: the unit has no untouched copy of its supervisor config; using the card's: $ORIGINAL"
+else
+    echo "Active config is already injected and no untouched backup is available" >&2
+    not_changed "Refusing to overwrite or mislabel the original firmware config."
+fi
+
+if grep -q 'libgal_hook.so' "$ORIGINAL" 2>/dev/null; then
+    not_changed "SD recovery copy is not untouched: $ORIGINAL"
+fi
+LD_LIBRARY_PATH="$VALIDATOR_LD_LIBRARY_PATH" "$JSONLINT" --file "$ORIGINAL" || {
+    not_changed "SD recovery copy failed jsonlint: $ORIGINAL"
+}
+
+
+# The unit's own copy, beside the config: written now, before anything else,
+# and again each time the config is untouched, so a firmware update or another
+# unit's stale copy never survives here. Uninstall restores from this file.
+if [ "$PERSISTENT_OK" -eq 0 ] || [ "$TARGET_IS_HOOKED" -eq 0 ]; then
+    if ! cp "$ORIGINAL" "$PERSISTENT_BACKUP.new" 2>/dev/null ||
+       [ "`file_size "$PERSISTENT_BACKUP.new"`" != "`file_size "$ORIGINAL"`" ] ||
+       ! mv "$PERSISTENT_BACKUP.new" "$PERSISTENT_BACKUP" 2>/dev/null; then
+        rm -f "$PERSISTENT_BACKUP.new" 2>/dev/null
+        not_changed "Could not save the unit's recovery copy: $PERSISTENT_BACKUP"
+    fi
+fi
+sync
+mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
+SYSTEM_WRITABLE=0
+echo "Saved before any change: $ORIGINAL and $PERSISTENT_BACKUP"
+
 # Stage the preload target on the internal partition before touching the
 # persistent supervisor config at all: if this fails, nothing has been
 # modified yet, matching the fail-closed pattern used throughout this
@@ -383,11 +497,21 @@ mv "$PRELOAD_SO_TEMP" "$PRELOAD_SO_REAL" || {
 }
 # Install libdmdt_flush.so interposer to PRELOAD_WRITE_DIR and /mnt/app/eso/lib
 if [ -r "$CARD_ROOT/lib/libdmdt_flush.so" ]; then
-    cp "$CARD_ROOT/lib/libdmdt_flush.so" "$PRELOAD_WRITE_DIR/libdmdt_flush.so" 2>/dev/null || true
-    chmod 755 "$PRELOAD_WRITE_DIR/libdmdt_flush.so" 2>/dev/null || true
-    cp "$CARD_ROOT/lib/libdmdt_flush.so" "$APP_MOUNT/eso/lib/libdmdt_flush.so" 2>/dev/null || true
-    chmod 755 "$APP_MOUNT/eso/lib/libdmdt_flush.so" 2>/dev/null || true
-    echo "Installed dmdt flush interposer to: $PRELOAD_WRITE_DIR/libdmdt_flush.so"
+    # Not needed for the map, so a failure is not fatal, but it is reported:
+    # v1.2.0 hid these, and the next copy then failed on a full /mnt/app (#66).
+    DMDT_OK=1
+    for DMDT_DST in "$PRELOAD_WRITE_DIR/libdmdt_flush.so" "$APP_MOUNT/eso/lib/libdmdt_flush.so"; do
+        if cp "$CARD_ROOT/lib/libdmdt_flush.so" "$DMDT_DST" 2>/dev/null &&
+           [ "`file_size "$DMDT_DST"`" = "`file_size "$CARD_ROOT/lib/libdmdt_flush.so"`" ]; then
+            chmod 755 "$DMDT_DST" 2>/dev/null || true
+        else
+            echo "WARNING: could not copy libdmdt_flush.so to $DMDT_DST" >&2
+            DMDT_OK=0
+        fi
+    done
+    if [ "$DMDT_OK" -eq 1 ]; then
+        echo "Installed dmdt flush interposer to: $PRELOAD_WRITE_DIR/libdmdt_flush.so"
+    fi
 fi
 
 # The profiles the hook matches gal against, and the script the player runs
@@ -1051,44 +1175,7 @@ mount -ur "$APP_MOUNT" 2>/dev/null || true
 APP_WRITABLE=0
 echo "Installed preload target: $PRELOAD_SO_ALIAS"
 
-TARGET_IS_HOOKED=0
-if grep -q 'libgal_hook.so' "$TARGET_CONFIG" 2>/dev/null; then
-    TARGET_IS_HOOKED=1
-fi
-
-# The untouched supervisor config. The unit's own copy (beside the target) is
-# the truth; the card's copy is refreshed from the unit at every install,
-# because a card can have been in another car, or the unit's firmware can
-# have been updated since the card's copy was made. Rebuilding a repeat
-# install from a stale card copy would write another unit's config here.
-# Never label an already-injected file as the original.
-PERSISTENT_OK=0
-if [ -r "$PERSISTENT_BACKUP" ] && ! grep -q 'libgal_hook.so' "$PERSISTENT_BACKUP" 2>/dev/null &&
-   ! grep -q 'libcarplay_cluster.so' "$PERSISTENT_BACKUP" 2>/dev/null; then
-    PERSISTENT_OK=1
-fi
-if [ "$TARGET_IS_HOOKED" -eq 0 ] && ! grep -q 'libcarplay_cluster.so' "$TARGET_CONFIG" 2>/dev/null; then
-    cp "$TARGET_CONFIG" "$ORIGINAL" || exit 1
-    echo "Saved untouched supervisor config: $ORIGINAL"
-elif [ "$PERSISTENT_OK" -eq 1 ]; then
-    cp "$PERSISTENT_BACKUP" "$ORIGINAL" || exit 1
-    echo "Saved untouched supervisor config (from the unit's own copy): $ORIGINAL"
-elif [ -r "$ORIGINAL" ]; then
-    echo "NOTE: the unit has no untouched copy of its supervisor config; using the card's: $ORIGINAL"
-else
-    echo "Active config is already injected and no untouched backup is available" >&2
-    echo "Refusing to overwrite or mislabel the original firmware config" >&2
-    exit 1
-fi
-
-if grep -q 'libgal_hook.so' "$ORIGINAL" 2>/dev/null; then
-    echo "SD recovery copy is not untouched: $ORIGINAL" >&2
-    exit 1
-fi
-LD_LIBRARY_PATH="$VALIDATOR_LD_LIBRARY_PATH" "$JSONLINT" --file "$ORIGINAL" || {
-    echo "SD recovery copy failed jsonlint: $ORIGINAL" >&2
-    exit 1
-}
+# The untouched config was saved before anything was written (above).
 
 # A repeated install is rebuilt from the first untouched backup. This avoids
 # accumulating duplicate LD_PRELOAD/environment entries.
@@ -1303,15 +1390,8 @@ mount -uw "$SYSTEM_MOUNT" 2>/dev/null || {
 }
 SYSTEM_WRITABLE=1
 cp "$TARGET_CONFIG" "$BACKUP_DIR/smartphone_integrator.json.before_enable.$$"
-# ORIGINAL is the unit's untouched config as of this install (see above):
-# written again each time, so a firmware update or another unit's stale copy
-# never survives here. Uninstall restores from this file.
-if [ "$PERSISTENT_OK" -eq 0 ] || [ "$TARGET_IS_HOOKED" -eq 0 ]; then
-    cp "$ORIGINAL" "$PERSISTENT_BACKUP" || {
-        echo "Could not create persistent recovery copy: $PERSISTENT_BACKUP" >&2
-        exit 1
-    }
-fi
+# The unit's recovery copy was written before anything else (above); check it
+# again right before the config is replaced.
 if grep -q 'libgal_hook.so' "$PERSISTENT_BACKUP" 2>/dev/null; then
     echo "Persistent recovery copy unexpectedly contains the hook: $PERSISTENT_BACKUP" >&2
     exit 1

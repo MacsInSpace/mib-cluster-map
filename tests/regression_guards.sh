@@ -162,5 +162,30 @@ grep -q 'rm -f "$PRELOAD_WRITE_DIR/hd_step"' scripts/full_frame.sh ||
 grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
     bad "metainfo2.txt lost the Korea region (#164)"
 
+# 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
+#     must start over past a cap; a new one is listed here with how it is
+#     capped, or this fails.
+LOGS_CAPPED="clustermap-carkey.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log carplay_cluster.log stream-player-carplay.log"
+for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
+    case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
+        *" $L "*) ;;
+        *) bad "/tmp/$L has no size cap listed in regression_guards.sh (#66 review)" ;;
+    esac
+done
+grep -q 'GAL_HOOK_LOG_MAX_MB_DEFAULT' src/gal_hook.c || bad "the hook log lost its cap"
+grep -q 'PLAYER_LOG_MAX_BYTES' src/vc_player_mgr.c || bad "the player log lost its cap"
+grep -q 'O_TRUNC : O_APPEND' carplay/carplay_launcher.c || bad "carplay_cluster.log lost its cap"
+grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carplay.log lost its cap"
+[ `grep -rl 'capped.length() > 65536L' java/androidadio/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
+grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
+for J in WheelZoom CarKey TelKey MediaText WheelKeys; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
+#grep -q 'LOG_MAX = ' java/wheelzoom/src/local/clustermap/WheelZoom.java || bad "clustermap-wheelzoom.log lost its cap"
+
+# 13. 2026-12-01: the untouched config is saved before the first write to the
+#     unit, and the install checks writes and room first (#66).
+awk '/Saved before any change/ { s = NR } /^mount -uw "\$APP_MOUNT" 2>\/dev\/null \|\| \{/ { if (!a) a = NR } END { exit (s && a && s < a) ? 0 : 1 }' scripts/enable_hook.sh ||
+    bad "enable_hook.sh writes to /mnt/app before saving the untouched config (#66)"
+grep -q 'CONFIG_HOOKED' scripts/disable_hook.sh || bad "disable_hook.sh needs a backup even when the config was never changed (#66)"
+
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL
