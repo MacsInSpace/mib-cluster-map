@@ -43,6 +43,7 @@ public final class GfxKeep implements Runnable {
         "/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf"
     };
     private static final int LOG_MAX = 65536;
+    private static final long CONF_MAX = 1048576L;
     private static final long GRACE_MS = 20000L;
     private static final long RESTORE_AFTER_MS = 4000L;
     private static final long REFORCE_EVERY_MS = 3000L;
@@ -265,7 +266,9 @@ public final class GfxKeep implements Runnable {
         for (int i = CONF_PATHS.length - 1; i >= 0; i--) {
             File cf = new File(CONF_PATHS[i]);
             if (!cf.exists()) continue;
-            String txt = readFileText(cf, 32768);
+            /* The whole file: the shipped config is about 40 KB of comments,
+             * and installed settings sit near its end. */
+            String txt = readFileText(cf, (int) Math.min(Math.max(cf.length(), 1L), CONF_MAX));
             if (txt == null || txt.length() == 0) continue;
             String p = parseConfProp(txt, "CLUSTERMAP_RGD_PATH");
             if ("direct".equalsIgnoreCase(p)) {

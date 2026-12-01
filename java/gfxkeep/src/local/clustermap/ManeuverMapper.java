@@ -266,7 +266,8 @@ public final class ManeuverMapper {
         if (!distPresent || distM < 0 || distM > BAR_FULL_M) {
             return -1;
         }
-        if (maneuverType == MT_NO_TURN || maneuverType == MT_FOLLOW_ROAD || maneuverType == MT_NOT_SET) {
+        if (maneuverType == MT_NO_TURN || maneuverType == MT_FOLLOW_ROAD || maneuverType == MT_NOT_SET
+                || maneuverType == MT_START_ROUTE) {
             return -1;
         }
         return distM;

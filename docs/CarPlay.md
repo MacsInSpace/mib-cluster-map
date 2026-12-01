@@ -314,8 +314,9 @@ writes that frame itself for the rest of the drive
 
 - **The distance bar** is the metres still to go, from 200 m (full) down to
   0, and hidden further out: the HUD draws the value / 200, and the car's
-  own navigation shows it the same way (A6 C7.5, #215). Not yet compared on
-  a motorway exit.
+  own navigation shows it the same way (A6 C7.5, #215). An off-ramp that
+  Google Maps sends as one gets the exit arrow and the same bar. No bar for
+  "follow road" or "start route" (sent at 0 m after each reroute).
 - **A read is used only when** the file ends in a newline and its last line
   is `end=<seq>`: the hook rewrites the file in place, so a read can catch
   half of it, or a shorter new file over an older one.
@@ -333,7 +334,7 @@ the CarPlay map. The CarPlay map view still needs its own setting. Car-tested
 on one A6 C7.5 (K3663, wireless Android Auto, Google Maps and Waze):
 
 ```text
-RGD update [stock]: src= state=1 mt=28 angle=0 -> rgi=[21,0] dist=144m bar=52
+RGD update [stock]: src= state=1 mt=23 angle=1000 -> rgi=[15,224,-1,0] dist=192m bar=192
 RGD inactive [stock] (route ended (route_state=0, prev=0, support=-1)): clearing HUD/cluster route guidance
 ```
 

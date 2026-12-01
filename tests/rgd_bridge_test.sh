@@ -111,6 +111,11 @@ public class TestMapper {
             {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 800, -1},
             {ManeuverMapper.MT_FOLLOW_ROAD, 100, -1},
             {ManeuverMapper.MT_NOT_SET, 100, -1},
+            /* Google Maps sends "start route" at 0 m when a route starts and
+             * after each reroute, sometimes for minutes: not a turn, no bar. */
+            {ManeuverMapper.MT_START_ROUTE, 0, -1},
+            {ManeuverMapper.MT_START_ROUTE, 150, -1},
+            {ManeuverMapper.MT_START_ROUTE_WITH_U_TURN, 150, 150},
         };
         for (int i = 0; i < bars.length; i++) {
             int got = ManeuverMapper.computeBargraph(bars[i][0], bars[i][1], true);
@@ -444,7 +449,22 @@ public class RunRgdTest {
         if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
             throw new IllegalStateException("Reader acted with GAL_NAV_RGD_STATE=0");
         }
-        writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\n");
+        /* The shipped config is about 40 KB of comments, and an installed one
+         * has its settings near the end: the whole file must be read. */
+        StringBuffer bigConf = new StringBuffer(48000);
+        while (bigConf.length() < 40000) {
+            bigConf.append("# a comment line of the kind gal_dualscreen.conf is mostly made of\n");
+        }
+        bigConf.append("GAL_NAV_RGD_STATE=1\n");
+        writeFile("/tmp/gal_dualscreen.conf", bigConf.toString());
+        Method refreshCfg = gkCls.getDeclaredMethod("refreshRgdConfig", new Class[] {Long.TYPE, Boolean.TYPE});
+        refreshCfg.setAccessible(true);
+        refreshCfg.invoke(gk, new Object[] {new Long(12000L), Boolean.TRUE});
+        Field cfgOn = gkCls.getDeclaredField("cfgRgdEnabled");
+        cfgOn.setAccessible(true);
+        if (!cfgOn.getBoolean(gk)) {
+            throw new IllegalStateException("GAL_NAV_RGD_STATE=1 after 40 KB of comments was not read");
+        }
         Field cfgRead = gkCls.getDeclaredField("lastConfigReadMs");
         cfgRead.setAccessible(true);
         cfgRead.setLong(gk, 0L);
