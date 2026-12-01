@@ -166,11 +166,13 @@ done
 #     config still loads the hook) and says so.
 run_update lost; expect lost CLUSTERMAP_INSTALL_OK
 rm -f $CFG.gal-dualscreen.original $PKG/backups/*.original
+cp $PKG/GEM/cluster-map.esd /mnt/app/eso/hmi/engdefs/cluster-map.esd
 : > "$PKG/UNINSTALL.txt"; run_update lostun; rm -f "$PKG/UNINSTALL.txt"
 expect lostun CLUSTERMAP_UNINSTALL_FAILED
 expect lostun "Nothing was removed"
 if [ -f /mnt/app/eso/lib/gal_dualscreen/libgal_hook.so ] && grep -q libgal_hook.so $CFG; then res lostun.kept PASS -
 else res lostun.kept FAIL "hook removed while the config still loads it"; fi
+if [ -f /mnt/app/eso/hmi/engdefs/cluster-map.esd ]; then res lostun.menu_removed FAIL "menu screen kept"; else res lostun.menu_removed PASS -; fi
 # 11. still installed; the unit's backup is empty (a /mnt/system that filled
 #     up), the card's is good: the uninstall uses the card's.
 : > $CFG.gal-dualscreen.original

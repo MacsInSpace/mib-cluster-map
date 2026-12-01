@@ -93,7 +93,8 @@ scripts run (it is the update's only module), so nothing can be checked
 first. It stays that way on purpose: it is our own small file, nothing of
 the car's, and it is how an owner reaches Save logs and Uninstall. Without
 it a unit could be left with no way to uninstall from the menu. A failed
-install keeps it for that reason; the uninstall removes it in every state.
+install keeps it for that reason. The uninstall removes it in every state,
+a failed restore included (logs then come from the card, `COLLECT.txt`).
 No other write may come before the checks and the backup. This holds for every change and
 every pull request: regression guard 14 refuses a build or pull request
 that writes earlier, and the unit simulator checks each state an install can

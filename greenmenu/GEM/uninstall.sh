@@ -24,8 +24,10 @@ fi
 # The menu screen the update copied. Its files stay on the card, and a
 # COLLECT.txt update brings it back for Save logs.
 ENGDEFS=/mnt/app/eso/hmi/engdefs
-# Kept after a failure: it is the way to save logs and try again.
-if [ $RC -eq 0 ] && [ -f $ENGDEFS/cluster-map.esd ]; then
+# Removed in every state (owner 2026-12-01), a failed restore included; logs
+# can still be collected from the card (COLLECT.txt), which also brings the
+# screen back.
+if [ -f $ENGDEFS/cluster-map.esd ]; then
     if mount -uw /mnt/app 2>/dev/null; then
         rm -f $ENGDEFS/cluster-map.esd && echo "Removed the menu screen."
         mount -ur /mnt/app 2>/dev/null
@@ -39,5 +41,7 @@ if [ $RC -eq 0 ]; then
     echo "Hold the power button for 10 seconds to reboot the unit."
 else
     echo "CLUSTERMAP_UNINSTALL_FAILED (code $RC). Read the messages above."
+    echo "To send logs: put an empty file named COLLECT.txt in the ClusterMap folder"
+    echo "of the card and run the SD update again; then attach ClusterMap/update_result.txt."
 fi
 exit 0
