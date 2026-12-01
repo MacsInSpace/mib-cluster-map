@@ -52,8 +52,7 @@ else
     while IFS= read -r f; do SRCS+=("$f"); done < <(find "$HERE/src" "$HERE/stubs" -name '*.java' | sort)
     javac --release 8 -nowarn -encoding UTF-8 -d "$T/classes" "${SRCS[@]}"
     for c in "${OURS[@]}"; do
-        java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
-            "$ROOT/tools/StripFrames.java" "$T/classes/$c"
+        java -cp /usr/local/sdkman/candidates/gradle/9.8.2/lib/asm-9.10.1.jar:"$ROOT/tools" StripFrames "$T/classes/$c"
     done
     HOW="host javac, frames stripped"
 fi

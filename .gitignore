@@ -13,6 +13,9 @@ bin/
 lib/
 backups/
 logs/
+TRANSFER/
+Transfer/
+transfer/
 *.log
 *.tmp
 *.h264

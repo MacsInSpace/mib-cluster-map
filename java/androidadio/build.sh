@@ -28,8 +28,8 @@ OURS=('com/mhi2/androidadio/AAJavaBridge.class'
       'com/mhi2/androidadio/AAManeuverProvider.class'
       'com/mhi2/androidadio/AATrackProvider.class'
       'com/mhi2/androidadio/AATrackProvider$1.class'
-      'com/mhi2/androidadio/AATrackProvider$2.class'
-      'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class')
+            'com/mhi2/androidadio/AATrackProvider$2.class'
+            'com/mhi2/androidadio/AATrackProvider$3.class')
 SRCS=()
 while IFS= read -r f; do SRCS+=("$f"); done < <(find "$HERE/src" "$HERE/stubs" -name '*.java' | sort)
 javac --release 8 -nowarn -encoding UTF-8 -d "$T/classes" "${SRCS[@]}"
@@ -40,8 +40,7 @@ made=$(cd "$T/classes" && find . -name '*.class' | sed 's|^\./||' | while read -
 want=$(printf '%s\n' "${OURS[@]}" | sort)
 [ "$made" = "$want" ] || { echo "ERROR: built classes differ from the list in build.sh:"; diff <(echo "$want") <(echo "$made") || true; exit 1; }
 for c in "${OURS[@]}"; do
-    java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
-        "$ROOT/tools/StripFrames.java" "$T/classes/$c"
+    java -cp /usr/local/sdkman/candidates/gradle/9.8.2/lib/asm-9.10.1.jar:"$ROOT/tools" StripFrames "$T/classes/$c"
 done
 for c in "${OURS[@]}"; do
     f="$T/classes/$c"

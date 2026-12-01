@@ -166,8 +166,10 @@ becomes the Classic view), and `GAL_SECONDARY_DEFAULT_VIEW` for the view at
 start. Then green menu > `ClusterMapSupport` > **7**, **8** or **9** tells
 the cluster map which view is showing, and the phone redraws with that
 view's insets straight away. By kashavsehra (#183), car-tested on his A3.
-The cockpit's own view button isn't followed yet: that part is being worked
-on per car.
+On the A3 8V, `CLUSTERMAP_VC_VIEW_SYNC=1` follows the cockpit's own View
+button and writes the detected view to `/tmp/gal_view`; install again after
+changing it. This Java feature is independently enabled from Android Auto
+cover art, and either or both can be selected in the settings.
 
 </details>
 
@@ -391,6 +393,20 @@ Audi A3 8V `P5089` only: `1` shows Android Auto's cover art, title, artist,
 album and playback time on the cockpit's media tab. By kashavsehra (#195),
 car-tested on his A3. Added only on the exact interface build it was made
 for.
+
+</details>
+
+<details>
+<summary><code>CLUSTERMAP_VC_VIEW_SYNC</code>: follow the Virtual Cockpit View button (shipped: off)</summary>
+
+Audi A3 8V `P5089` only: `1` enables the optional Java detector for Classic,
+Large and Sport view changes. It writes the active view to `/tmp/gal_view`,
+which the hook uses to select per-view insets. It can be enabled without
+`CLUSTERMAP_AU37X_COVER`, or alongside it; install again after changing.
+Requires per-view insets to be configured for different inset values to take
+effect. The cover-art and view-sync modules are separate jars with separate
+settings; they share one listener bootstrap so enabling both cannot shadow
+one module with the other.
 
 </details>
 

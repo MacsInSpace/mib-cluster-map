@@ -5,7 +5,7 @@
 #   ./build_local.sh            build everything and assemble dist/sdcard
 #   ./build_local.sh hook       only libgal_hook.so + libdmdt_flush.so
 #   ./build_local.sh player     only stream-player (builds ffmpeg-mini on first use)
-#   ./build_local.sh java       only the steering-wheel zoom jars (host JDK 8 or newer)
+#   ./build_local.sh java       all host-built Java patch jars (host JDK 8 or newer)
 #
 # Output: dist/sdcard/ (copy its CONTENTS to the SD card root) and a release zip in dist/.
 set -euo pipefail
@@ -132,6 +132,7 @@ build_java() {
   # the host (no QNX tools involved). tests/wheelzoom_check.sh checks it
   # against a converted stock lsd.jar, which is not in the repository;
   # tests/navasiazoom_check.sh the Chinese K1006_2's.
+  javac -cp /usr/local/sdkman/candidates/gradle/9.8.2/lib/asm-9.10.1.jar -d "$ROOT/tools" "$ROOT/tools/StripFrames.java"
   "$ROOT/java/wheelzoom/build.sh" "$ROOT/build"
   "$ROOT/java/navasiazoom/build.sh" "$ROOT/build"
   # The AU57x cockpit map view for the CarPlay map (java/gfxkeep):
@@ -140,6 +141,21 @@ build_java() {
   # The A3 8V Android Auto cover art (java/androidadio, #195), built against
   # stand-ins of the stock classes, so no firmware file is needed.
   "$ROOT/java/androidadio/build.sh" "$ROOT/build"
+  # One shared replacement listener dispatches to either optional A3 module.
+  "$ROOT/java/a3bootstrap/build.sh" "$ROOT/build"
+  "$ROOT/java/vcviewswitch/build.sh" "$ROOT/build"
+  rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"
+  if jar tf "$ROOT/build/AAcoverart_hook.jar" | grep -Fx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' >/dev/null ||
+     jar tf "$ROOT/build/VCViewSwitch.jar" | grep -Fx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' >/dev/null; then
+    echo "REJECTED: optional A3 modules must not package duplicate listener replacements" >&2
+    exit 1
+  fi
+  jar tf "$ROOT/build/A3JavaBootstrap.jar" |
+    grep -qx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' ||
+    { echo "REJECTED: shared A3 listener replacement is missing"; exit 1; }
+  jar tf "$ROOT/build/A3JavaBootstrap.jar" |
+    grep -qx 'de/audi/tghu/navi/app/cluster/CombiBAPListener.class' ||
+    { echo "REJECTED: patched P5089 CombiBAPListener is missing"; exit 1; }
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
 }
@@ -157,7 +173,7 @@ package() {
   cp "$ROOT/build/nvprobe" "$ROOT/tools/nvprobe/clip_800x480.h264" "$ROOT/tools/nvprobe/clip_800x480.expect" "$D/hwcheck/"
   mkdir -p "$D/carplay"
   cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
-  cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$D/carplay/"
+  cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
   cp "$ROOT/thirdparty/mhi2_altscreen_carplay/LICENSE" "$D/carplay/mhi2_altscreen_carplay.LICENSE"
   # The install scripts treat their own folder as the package root.
   cp "$ROOT"/scripts/enable_hook.sh "$ROOT"/scripts/disable_hook.sh "$ROOT"/scripts/collect_logs.sh \
@@ -216,13 +232,13 @@ package() {
      "$ROOT/build/nav_rgd_test" >/dev/null || { echo "REJECTED: tests/nav_rgd_test.c failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
-  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar > SHA256SUMS.txt)
+  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
-  Z="$ROOT/dist/mib-cluster-map_$VER.zip"
-  rm -f "$ROOT"/dist/*.zip "$ROOT"/dist/*.sha256
+  Z="$ROOT/dist/sdcard/mib-cluster-map_$VER.zip"
+  rm -f "$Z" "$ROOT/dist/$(basename "$Z").sha256"
   (cd "$S" && zip -qr -X "$Z" ClusterMap Custom metainfo2.txt Swdlautorun.txt -x '*.DS_Store' -x '._*')
-  (cd "$ROOT/dist" && shasum -a 256 "$(basename "$Z")" > "$(basename "$Z").sha256")
+  (cd "$ROOT/dist" && shasum -a 256 "sdcard/$(basename "$Z")" > "$(basename "$Z").sha256")
   echo "Packaged: $S"; echo "Archive:  $Z"
   (cd "$S" && find . -type f | sort)
 }

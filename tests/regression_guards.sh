@@ -69,15 +69,20 @@ for t in `cat tests/hwdecode.allow`; do
     grep "^train $t " config/profiles.conf | grep -q ' hwdecode' || bad "tests/hwdecode.allow lists $t, which has no hwdecode word"
 done
 grep -q 'strcmp(val, "hw") == 0' player/opengl_gpu.cc || bad "the player must read anything but hw (auto too) as software"
-# #195: the A3 cover art ships off, only on the train it was made for, and
-# only its own jar may edit lsd.sh on AU37x (never NavActiveIgnore).
+# #195: A3 cover art ships off and only on its tested train. Cover art and
+# view sync use separate modules and share one lsd.sh bootstrap replacement.
 grep -q '^#CLUSTERMAP_AU37X_COVER=1$' config/gal_dualscreen.conf && ! grep -q '^CLUSTERMAP_AU37X_COVER=' config/gal_dualscreen.conf ||
     bad "config/gal_dualscreen.conf must ship CLUSTERMAP_AU37X_COVER commented out"
+grep -q '^#CLUSTERMAP_VC_VIEW_SYNC=1$' config/gal_dualscreen.conf && ! grep -q '^CLUSTERMAP_VC_VIEW_SYNC=' config/gal_dualscreen.conf ||
+    bad "config/gal_dualscreen.conf must ship CLUSTERMAP_VC_VIEW_SYNC commented out"
 [ "`grep '^train ' config/profiles.conf | grep ' aacover' | awk '{print $2}'`" = MHI2_ER_AU37x_P5089 ] ||
     bad "aacover is only for MHI2_ER_AU37x_P5089 until another car tests it"
-grep -q '^PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-AAcoverart_hook.jar}$' scripts/lsd_jar.sh ||
-    bad "lsd_jar.sh may edit an AU37x lsd.sh for the cover-art jar only"
+[ "`grep '^train ' config/profiles.conf | grep ' vcviewsync' | awk '{print $2}'`" = MHI2_ER_AU37x_P5089 ] ||
+    bad "vcviewsync is only for MHI2_ER_AU37x_P5089 until another car tests it"
+grep -q '^PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-A3JavaBootstrap.jar}$' scripts/lsd_jar.sh ||
+    bad "only the shared A3 bootstrap may edit an AU37x lsd.sh"
 grep -q 'AAcoverart_hook.jar' build_local.sh || bad "build_local.sh does not pack AAcoverart_hook.jar"
+grep -q 'A3JavaBootstrap.jar' build_local.sh || bad "build_local.sh does not pack A3JavaBootstrap.jar"
 
 # 5. Every script the menu names has to exist, and so does whatever those
 #    scripts call from the package's scripts folder (a menu entry whose
