@@ -29,7 +29,9 @@ case "$FLASH" in
     0) echo "CAR light: as stock" ;;
     *) echo "CAR light: flashes while the car changes height" ;;
 esac
-[ "$MODE" = lift ] || { [ "$BANNER" = 0 ] && [ "$FLASH" = 0 ]; } || echo "  (the banner and the light follow the CAR key: they only work while the CAR key is ON)"
+if [ "$MODE" != lift ] && [ "$BANNER$FLASH" != 00 ]; then
+    echo "  (the banner and the light follow the CAR key: they only work while the CAR key is ON)"
+fi
 [ -f /tmp/clustermap-carkey-off ] && echo "  /tmp/clustermap-carkey-off is there: CAR stock until a reboot"
 if [ -r /tmp/clustermap-carkey.log ]; then
     echo "Last lines of /tmp/clustermap-carkey.log:"
