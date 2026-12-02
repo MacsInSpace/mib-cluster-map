@@ -8,12 +8,13 @@ import org.dsi.ifc.carplay.DSICarplayListener;
 public final class Driver {
     static volatile int attr = -1, sets, clears;
     static volatile DSICarplayListener listener;
-    static final StringBuffer buttons = new StringBuffer();
+    static final StringBuffer buttons = new StringBuffer(), subs = new StringBuffer();
 
     public static void main(String[] a) throws Exception {
         final org.dsi.ifc.carplay.DSICarplay dsi = new org.dsi.ifc.carplay.DSICarplay() {
             public void postButtonEvent(int b, int st) { buttons.append(b).append('/').append(st).append(' '); }
             public void setNotification(int at, org.dsi.ifc.base.DSIListener l) {
+                if (sets < 4) subs.append(at).append(' ');
                 attr = at;
                 sets++;
                 listener = (DSICarplayListener) l;
@@ -32,7 +33,7 @@ public final class Driver {
         };
         local.clustermap.CallLog.start();
         for (int i = 0; i < 40 && listener == null; i++) Thread.sleep(100);
-        System.out.println("subscribed to: " + attr);
+        System.out.println("subscribed to: " + (attr < 0 ? "-1" : subs.toString().trim()));
         if (listener == null) return;
         CallState c = new CallState();
         c.callerName = "Jane Doe";
@@ -43,10 +44,13 @@ public final class Driver {
         listener.updateCallState(new CallState[] {c}, 1);
         listener.updateCallState(new CallState[0], 1);
         listener.updateCallState(new CallState[0], 1); // as each new subscription repeats it
+        listener.updateMainAudioType(3, 1);
+        listener.updateMainAudioType(3, 1);
+        listener.updateMode(null, null, 1);
         local.clustermap.CallLog.end(true);
         local.clustermap.CallLog.end(false);
         System.out.println("buttons: " + buttons.toString().trim());
         Thread.sleep(700); // refresh every 200 ms here
-        System.out.println("again: " + (sets > 2 && clears == sets - 1 ? "yes, cleared first" : sets + "/" + clears));
+        System.out.println("again: " + (sets > 8 && clears == sets - 4 ? "yes, cleared first" : sets + "/" + clears));
     }
 }

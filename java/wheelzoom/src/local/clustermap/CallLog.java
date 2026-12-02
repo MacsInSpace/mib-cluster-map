@@ -31,6 +31,10 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     private static final String LOG = System.getProperty("clustermap.calllog.log",
             "/tmp/clustermap-calllog.log");
     private static final int ATTR_CALLSTATE = 8, LOG_MAX = 65536;
+    /* Call state, and (log only) who has CarPlay's audio: playback 4, mode 9,
+     * main audio type 12. For the sound lost after a call refused from the
+     * wheel or the phone, not from the MMI (run 33). */
+    private static final int[] ATTRS = {ATTR_CALLSTATE, 4, 9, 12};
     private static final Object LOCK = new Object();
     private static Thread worker;
     /* The DSICarplay service once subscribed, for end(). */
@@ -130,11 +134,13 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
         }
         Class base = Class.forName("org.dsi.ifc.base.DSIBase");
         Class[] sig = new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")};
-        Object[] args = new Object[] {new Integer(ATTR_CALLSTATE), this};
-        if (dsi == CallLog.dsi) {
-            base.getMethod("clearNotification", sig).invoke(dsi, args); // no second copy of us
+        for (int i = 0; i < ATTRS.length; i++) {
+            Object[] args = new Object[] {new Integer(ATTRS[i]), this};
+            if (dsi == CallLog.dsi) {
+                base.getMethod("clearNotification", sig).invoke(dsi, args); // no second copy of us
+            }
+            base.getMethod("setNotification", sig).invoke(dsi, args);
         }
-        base.getMethod("setNotification", sig).invoke(dsi, args);
         if (dsi != CallLog.dsi) {
             log(cat("call log (mib-cluster-map): subscribed to CarPlay call state on ", dsi.getClass().getName()));
         }
@@ -225,20 +231,49 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     }
 
     /* Not subscribed to: never called, nothing to do. */
-    public void updateMode(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) { }
-    public void responseModeChange(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) { }
+    public void updateMode(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) {
+        audio(cat(cat(cat("mode: resources ", list(r)), " apps "), list(a)));
+    }
+    public void responseModeChange(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) {
+        audio(cat(cat(cat("mode change answer: resources ", list(r)), " apps "), list(a)));
+    }
     public void requestBTDeactivation(String s, int v) { }
     public void updateDeviceInfo(org.dsi.ifc.carplay.DeviceInfo d, int v) { }
     public void updateTelephonyState(org.dsi.ifc.carplay.TelephonyState t, int v) { }
     public void updateNowPlayingData(org.dsi.ifc.carplay.TrackData t, int v) { }
-    public void updatePlaybackState(org.dsi.ifc.carplay.PlaybackInfo p, int v) { }
+    public void updatePlaybackState(org.dsi.ifc.carplay.PlaybackInfo p, int v) {
+        audio(cat("playback: ", p));
+    }
     public void updatePlayposition(int p, int v) { }
     public void updateCoverArtUrl(org.dsi.ifc.global.ResourceLocator r, int v) { }
     public void updateTextInputState(int s, int v) { }
-    public void duckAudio(int a, double d) { }
-    public void unduckAudio(int a) { }
+    public void duckAudio(int a, double d) {
+        audio(cat("duck ", new Integer(a)));
+    }
+    public void unduckAudio(int a) {
+        audio(cat("unduck ", new Integer(a)));
+    }
     public void oemAppSelected() { }
-    public void updateMainAudioType(int t, int v) { }
+    public void updateMainAudioType(int t, int v) {
+        audio(cat("main audio type ", new Integer(t)));
+    }
+
+    /* Audio lines: logged when they differ from the last (each subscription repeats them). */
+    private static String lastAudio;
+    private static void audio(String line) {
+        if (!line.equals(lastAudio)) {
+            lastAudio = line;
+            log(line);
+        }
+    }
+
+    private static String list(Object[] o) {
+        StringBuffer b = new StringBuffer("[");
+        for (int i = 0; o != null && i < o.length; i++) {
+            b.append(i == 0 ? "" : ", ").append(o[i]);
+        }
+        return b.append(']').toString();
+    }
 
     private static String cat(String a, Object b) {
         return new StringBuffer(a).append(b).toString();

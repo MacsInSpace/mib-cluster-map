@@ -171,7 +171,7 @@ public class Run {
         fld(cl, "callStatus").setInt(null, 3);
         Thread.sleep(1200);
         expect("incoming call", "[Jane Doe] { } Jane Doe | +391234567890 | Incoming call");
-        fld(cl, "callSince").setLong(null, System.currentTimeMillis() - 65000L);
+        fld(cl, "callSince").setLong(null, System.currentTimeMillis() - 64300L); // 1:05 after the 1.2-s wait
         fld(cl, "callStatus").setInt(null, 1);
         Thread.sleep(1200);
         // 65 s ago, read 1.2 s later: 1:05 or, on a slow run, 1:06.
