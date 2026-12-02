@@ -116,20 +116,24 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
         }
     }
 
-    /* Finds the stock DSICarplay service and asks it for attribute 8. */
-    private boolean subscribe(boolean report) throws Exception {
+    /* A stock OSGi service by interface name, through the framework's own BundleContext. */
+    private static Object service(String name) throws Exception {
         Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
                 .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
         Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                 .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
         Class bcc = Class.forName("org.osgi.framework.BundleContext");
         Object ref = bc == null ? null : bcc.getMethod("getServiceReference",
-                new Class[] {Class.forName("java.lang.String")})
-                .invoke(bc, new Object[] {"org.dsi.ifc.carplay.DSICarplay"});
-        Object dsi = ref == null ? null : bcc.getMethod("getService",
+                new Class[] {Class.forName("java.lang.String")}).invoke(bc, new Object[] {name});
+        return ref == null ? null : bcc.getMethod("getService",
                 new Class[] {Class.forName("org.osgi.framework.ServiceReference")}).invoke(bc, new Object[] {ref});
+    }
+
+    /* Finds the stock DSICarplay service and asks it for attribute 8. */
+    private boolean subscribe(boolean report) throws Exception {
+        Object dsi = service("org.dsi.ifc.carplay.DSICarplay");
         if (dsi == null) {
-            if (report) log(bc == null ? "no bundle context yet" : "no DSICarplay service yet");
+            if (report) log("no DSICarplay service yet");
             return false;
         }
         Class base = Class.forName("org.dsi.ifc.base.DSIBase");
@@ -230,41 +234,79 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                 .append(" (request ").append(requestType).append(')').toString());
     }
 
-    /* Not subscribed to: never called, nothing to do. */
+    /* Audio ownership callbacks (log only); the rest are not subscribed to. */
     public void updateMode(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) {
-        audio(cat(cat(cat("mode: resources ", list(r)), " apps "), list(a)));
+        audio(0, cat(cat(cat("mode: resources ", list(r)), " apps "), list(a)));
     }
     public void responseModeChange(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) {
-        audio(cat(cat(cat("mode change answer: resources ", list(r)), " apps "), list(a)));
+        audio(1, cat(cat(cat("mode change answer: resources ", list(r)), " apps "), list(a)));
     }
     public void requestBTDeactivation(String s, int v) { }
     public void updateDeviceInfo(org.dsi.ifc.carplay.DeviceInfo d, int v) { }
     public void updateTelephonyState(org.dsi.ifc.carplay.TelephonyState t, int v) { }
     public void updateNowPlayingData(org.dsi.ifc.carplay.TrackData t, int v) { }
     public void updatePlaybackState(org.dsi.ifc.carplay.PlaybackInfo p, int v) {
-        audio(cat("playback: ", p));
+        audio(2, cat("playback: ", p));
     }
     public void updatePlayposition(int p, int v) { }
     public void updateCoverArtUrl(org.dsi.ifc.global.ResourceLocator r, int v) { }
     public void updateTextInputState(int s, int v) { }
     public void duckAudio(int a, double d) {
-        audio(cat("duck ", new Integer(a)));
+        audio(4, cat("duck ", new Integer(a)));
     }
     public void unduckAudio(int a) {
-        audio(cat("unduck ", new Integer(a)));
+        audio(4, cat("unduck ", new Integer(a)));
     }
     public void oemAppSelected() { }
+    private static volatile int mainType = -1;
     public void updateMainAudioType(int t, int v) {
-        audio(cat("main audio type ", new Integer(t)));
+        audio(3, cat("main audio type ", new Integer(t)));
+        int was = mainType;
+        mainType = t;
+        if (t == 2 && was != 2 && was != -1) { // media back after an alert / call / speech
+            new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        Thread.sleep(Long.parseLong(System.getProperty("clustermap.calllog.audiocheck", "1000")));
+                        log(speakers());
+                    } catch (Throwable x) {
+                        log(cat("audio check failed: ", x));
+                    }
+                }
+            }, "ClusterMapAudioCheck").start();
+        }
     }
 
-    /* Audio lines: logged when they differ from the last (each subscription repeats them). */
-    private static String lastAudio;
-    private static void audio(String line) {
-        if (!line.equals(lastAudio)) {
-            lastAudio = line;
-            log(line);
+    /* What the car's audio manager thinks is on the speakers (front unit, terminal 0).
+     * 162 is CarPlay media (DIOAudioConnection); stock restores it with
+     * HMIAudioService.requestConnection(162, 0, 0) when CarPlay gets the speakers back.
+     * Log only: tells whether that call would re-route the sound after an alert. */
+    static String speakers() throws Exception {
+        Object a = service("de.audi.atip.audio.HMIAudioService");
+        if (a == null) {
+            return "audio check: no HMIAudioService";
         }
+        Class c = Class.forName("de.audi.atip.audio.HMIAudioService");
+        Class[] one = new Class[] {Integer.TYPE};
+        Object[] zero = new Object[] {new Integer(0)}, cp = new Object[] {new Integer(162)};
+        return new StringBuffer(96).append("audio check: active ")
+                .append(c.getMethod("getActiveConnection", one).invoke(a, zero))
+                .append(", entertainment ").append(c.getMethod("getActiveEntertainmentConnection", one).invoke(a, zero))
+                .append(", CarPlay media 162 status ").append(c.getMethod("getStatus", one).invoke(a, cp))
+                .append(" active ").append(c.getMethod("isActive", one).invoke(a, cp)).toString();
+    }
+
+    /* Audio lines: logged when they differ from the last of their kind (each
+     * subscription repeats them, interleaved). Kinds: 0 mode, 1 answer, 2 playback, 3 type, 4 duck. */
+    private static final String[] lastAudio = new String[5];
+    private static void audio(int kind, String line) {
+        synchronized (lastAudio) {
+            if (line.equals(lastAudio[kind])) {
+                return;
+            }
+            lastAudio[kind] = line;
+        }
+        log(line);
     }
 
     private static String list(Object[] o) {

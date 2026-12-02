@@ -21,12 +21,22 @@ public final class Driver {
             }
             public void clearNotification(int at, org.dsi.ifc.base.DSIListener l) { clears++; }
         };
-        final org.osgi.framework.ServiceReference ref = new org.osgi.framework.ServiceReference() { };
+        final org.osgi.framework.ServiceReference ref = new org.osgi.framework.ServiceReference() { },
+                aref = new org.osgi.framework.ServiceReference() { };
+        final de.audi.atip.audio.HMIAudioService audio = new de.audi.atip.audio.HMIAudioService() {
+            public int getActiveConnection(int t) { return t == 0 ? 162 : -1; }
+            public int getActiveEntertainmentConnection(int t) { return t == 0 ? 162 : -1; }
+            public int getStatus(int c) { return c == 162 ? 4 : -1; }
+            public boolean isActive(int c) { return c == 162; }
+        };
         final org.osgi.framework.BundleContext bc = new org.osgi.framework.BundleContext() {
             public org.osgi.framework.ServiceReference getServiceReference(String n) {
-                return "org.dsi.ifc.carplay.DSICarplay".equals(n) ? ref : null;
+                return "org.dsi.ifc.carplay.DSICarplay".equals(n) ? ref
+                        : "de.audi.atip.audio.HMIAudioService".equals(n) ? aref : null;
             }
-            public Object getService(org.osgi.framework.ServiceReference r) { return r == ref ? dsi : null; }
+            public Object getService(org.osgi.framework.ServiceReference r) {
+                return r == ref ? (Object) dsi : r == aref ? audio : null;
+            }
         };
         de.audi.tghu.navi.app.Navigation.fw = new de.audi.atip.base.IFrameworkAccess() {
             public org.osgi.framework.BundleContext getBundleCxt() { return bc; }
@@ -44,9 +54,13 @@ public final class Driver {
         listener.updateCallState(new CallState[] {c}, 1);
         listener.updateCallState(new CallState[0], 1);
         listener.updateCallState(new CallState[0], 1); // as each new subscription repeats it
-        listener.updateMainAudioType(3, 1);
+        // As each new subscription repeats them, interleaved; then media back after the call.
         listener.updateMainAudioType(3, 1);
         listener.updateMode(null, null, 1);
+        listener.updateMainAudioType(3, 1);
+        listener.updateMode(null, null, 1);
+        listener.updateMainAudioType(2, 1);
+        listener.updateMainAudioType(2, 1);
         local.clustermap.CallLog.end(true);
         local.clustermap.CallLog.end(false);
         System.out.println("buttons: " + buttons.toString().trim());
