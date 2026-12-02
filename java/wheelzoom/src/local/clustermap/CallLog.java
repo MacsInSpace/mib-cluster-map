@@ -33,6 +33,8 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     private static final int ATTR_CALLSTATE = 8, LOG_MAX = 65536;
     private static final Object LOCK = new Object();
     private static Thread worker;
+    /* The DSICarplay service once subscribed, for end(). */
+    private static volatile Object dsi;
 
     private CallLog() {
     }
@@ -121,7 +123,27 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                 new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")})
                 .invoke(dsi, new Object[] {new Integer(ATTR_CALLSTATE), this});
         log(cat("call log (mib-cluster-map): subscribed to CarPlay call state on ", dsi.getClass().getName()));
+        CallLog.dsi = dsi;
         return true;
+    }
+
+    /** CarPlay's END_CALL key (DSICarplay.BUTTON_END_CALL 14): refuses a
+     *  ringing call, which the one FLASH_CALL key can't. Stock sends it only
+     *  on cars coded with both phone keys. */
+    public static void end(boolean down) {
+        Object d = dsi;
+        if (d == null) {
+            log("end call: no DSICarplay service yet");
+            return;
+        }
+        try {
+            Class.forName("org.dsi.ifc.carplay.DSICarplay").getMethod("postButtonEvent",
+                    new Class[] {Integer.TYPE, Integer.TYPE})
+                    .invoke(d, new Object[] {new Integer(14), new Integer(down ? 0 : 1)});
+            log(down ? "end call key pressed" : "end call key released");
+        } catch (Throwable t) {
+            log(cat("end call failed: ", t));
+        }
     }
 
     /* ---- the one callback that matters ------------------------------------ */
@@ -148,7 +170,7 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                         .append(" id ").append(c.uniqueCallID);
             }
         }
-        log(b.append(st == 0 ? "" : st == 3 ? " -> wheel: voice answers" : " -> wheel: voice / nav-info hang up")
+        log(b.append(st == 0 ? "" : st == 3 ? " -> wheel: voice answers, nav-info refuses" : " -> wheel: voice / nav-info hang up")
                 .toString());
     }
 

@@ -8,9 +8,11 @@ import org.dsi.ifc.carplay.DSICarplayListener;
 public final class Driver {
     static volatile int attr = -1;
     static volatile DSICarplayListener listener;
+    static final StringBuffer buttons = new StringBuffer();
 
     public static void main(String[] a) throws Exception {
-        final org.dsi.ifc.base.DSIBase dsi = new org.dsi.ifc.base.DSIBase() {
+        final org.dsi.ifc.carplay.DSICarplay dsi = new org.dsi.ifc.carplay.DSICarplay() {
+            public void postButtonEvent(int b, int st) { buttons.append(b).append('/').append(st).append(' '); }
             public void setNotification(int at, org.dsi.ifc.base.DSIListener l) {
                 attr = at;
                 listener = (DSICarplayListener) l;
@@ -38,5 +40,8 @@ public final class Driver {
         c.uniqueCallID = "A1";
         listener.updateCallState(new CallState[] {c}, 1);
         listener.updateCallState(new CallState[0], 1);
+        local.clustermap.CallLog.end(true);
+        local.clustermap.CallLog.end(false);
+        System.out.println("buttons: " + buttons.toString().trim());
     }
 }

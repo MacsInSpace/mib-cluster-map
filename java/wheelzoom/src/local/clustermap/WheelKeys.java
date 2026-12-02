@@ -66,6 +66,8 @@ public final class WheelKeys implements Runnable, HmiJob {
     /* CarPlay's call state as CallLog last heard it: 0 none, 1 active,
      * 2 held, 3 ringing / dialing (org.dsi.ifc.carplay.CallState.status). */
     static volatile int callStatus;
+    /* Not a model: send() hands it to CallLog.end (refuse a ringing call). */
+    static final int END_CALL = -14;
     private static final int PTT = 140001;
     private static final int[] PTT_OTHERS = {140002, 140003, 140004};
     private static final int DEFAULT_NEXT = PTT;
@@ -203,10 +205,10 @@ public final class WheelKeys implements Runnable, HmiJob {
             return 0;
         }
         if (callStatus != 0) {
-            // In a call: next = answer / hang up; previous = hang up only, as
-            // the one call key would answer a ringing call, not refuse it.
+            // In a call: next = answer / hang up; previous = refuse while
+            // ringing, else hang up.
             if (id == nextSrc) return PHONE;
-            if (id == prevSrc) return callStatus == 3 ? 0 : PHONE;
+            if (id == prevSrc) return callStatus == 3 ? END_CALL : PHONE;
             return 0;
         }
         if (id == nextSrc) return NEXT;
@@ -242,6 +244,10 @@ public final class WheelKeys implements Runnable, HmiJob {
     /** A press (down) or release of the stock next/previous key. */
     static void send(int model, boolean down) {
         try {
+            if (model == END_CALL) {
+                CallLog.end(down);
+                return;
+            }
             Object m = buttonModel(model);
             if (m == null) {
                 log(new StringBuffer("  no button model ").append(model).toString());

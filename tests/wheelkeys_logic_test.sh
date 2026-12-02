@@ -71,7 +71,8 @@ public class Run {
         }
         if (mode.equals("remap")) {
             // In a CarPlay call (CallLog sets the state): ringing, voice
-            // answers and nav-info keeps its own job; active, both hang up.
+            // answers and nav-info refuses (CallLog, absent here: nothing
+            // reaches a model); active, both hang up.
             Field cs = c(l, "local.clustermap.WheelKeys").getDeclaredField("callStatus");
             cs.setAccessible(true);
             log.setLength(0);
@@ -79,7 +80,7 @@ public class Run {
             cs.setInt(null, 1); press(get, hmi, 40961);
             cs.setInt(null, 0); Thread.sleep(400); press(get, hmi, 140001);
             String got3 = log.toString();
-            String want3 = "phone:down(240020) phone:up(240020) navi:down(40961) navi:up(40961) "
+            String want3 = "phone:down(240020) phone:up(240020) "
                     + "phone:down(240020) phone:up(240020) tm:down(240002) tm:up(240002) ";
             System.out.println("in a call: " + got3);
             if (!got3.equals(want3)) { System.out.println("FAIL  in a call, expected: " + want3); System.exit(1); }

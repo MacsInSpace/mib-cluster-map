@@ -22,7 +22,8 @@ run() {
 }
 run 'CLUSTERMAP_CALL_LOG=1
 '
-check "on: subscribed to call state (8)" "subscribed to: 8" "$(cat "$T/out")"
+check "on: subscribed to call state (8)" "subscribed to: 8" "$(head -1 "$T/out")"
+check "end call: END_CALL (14) pressed, released" "buttons: 14/0 14/1" "$(sed -n 2p "$T/out")"
 check "a call logged" "1" "$(grep -c 'status 3 direction 1 name given number ...890 id A1' "$T/log")"
 check "no name or full number in the log" "0" "$(grep -c -e 'Jane' -e '1234567' "$T/log")"
 check "an empty list logged" "1" "$(grep -c 'no calls' "$T/log")"
