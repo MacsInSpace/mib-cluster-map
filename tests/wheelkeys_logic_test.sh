@@ -36,8 +36,8 @@ public class Run {
         Method get = hmi.getClass().getMethod("getButtonModel", int.class);
         Constructor<?> rec = c(l, "de.audi.atip.hmi.model.Recorder").getConstructor(String.class);
         Class<?> bl = c(l, "de.audi.atip.hmi.model.ButtonListener");
-        int[] ids = {140001, 140002, 40961, 240002, 240003};
-        String[] names = {"sds", "sdslong", "navi", "tm", "tm"};
+        int[] ids = {140001, 140002, 40961, 240002, 240003, 240020};
+        String[] names = {"sds", "sdslong", "navi", "tm", "tm", "phone"};
         for (int i = 0; i < ids.length; i++) {
             Object m = get.invoke(hmi, ids[i]);
             m.getClass().getMethod("setButtonListener", bl).invoke(m, rec.newInstance(names[i]));
@@ -68,6 +68,21 @@ public class Run {
             // press/release pair is not a second skip.
             want1 = "tm:down(240002) tm:up(240002) tm:down(240003) tm:up(240003) ";
             want2 = "tm:down(240002) tm:up(240002) tm:down(240003) tm:up(240003) ";
+        }
+        if (mode.equals("remap")) {
+            // In a CarPlay call (CallLog sets the state): ringing, voice
+            // answers and nav-info keeps its own job; active, both hang up.
+            Field cs = c(l, "local.clustermap.WheelKeys").getDeclaredField("callStatus");
+            cs.setAccessible(true);
+            log.setLength(0);
+            cs.setInt(null, 3); press(get, hmi, 140001); Thread.sleep(400); press(get, hmi, 40961);
+            cs.setInt(null, 1); press(get, hmi, 40961);
+            cs.setInt(null, 0); Thread.sleep(400); press(get, hmi, 140001);
+            String got3 = log.toString();
+            String want3 = "phone:down(240020) phone:up(240020) navi:down(40961) navi:up(40961) "
+                    + "phone:down(240020) phone:up(240020) tm:down(240002) tm:up(240002) ";
+            System.out.println("in a call: " + got3);
+            if (!got3.equals(want3)) { System.out.println("FAIL  in a call, expected: " + want3); System.exit(1); }
         }
         System.out.println(mode + " calls: " + got1 + "| " + got2);
         if (!got1.equals(want1)) { System.out.println("FAIL  expected: " + want1); System.exit(1); }

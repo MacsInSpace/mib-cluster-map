@@ -127,6 +127,13 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     /* ---- the one callback that matters ------------------------------------ */
 
     public void updateCallState(CallState[] calls, int valid) {
+        // For the wheel keys: ringing / dialing first, then active or held.
+        int st = 0;
+        for (int i = 0; calls != null && i < calls.length; i++) {
+            int s = calls[i] == null ? 0 : calls[i].status;
+            if (s == 3 || s != 0 && st == 0) st = s;
+        }
+        WheelKeys.callStatus = st;
         StringBuffer b = new StringBuffer(96).append("call state (valid ").append(valid).append("): ");
         if (calls == null || calls.length == 0) {
             b.append("no calls");
@@ -141,7 +148,8 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                         .append(" id ").append(c.uniqueCallID);
             }
         }
-        log(b.toString());
+        log(b.append(st == 0 ? "" : st == 3 ? " -> wheel: voice answers" : " -> wheel: voice / nav-info hang up")
+                .toString());
     }
 
     private static String given(String s) {

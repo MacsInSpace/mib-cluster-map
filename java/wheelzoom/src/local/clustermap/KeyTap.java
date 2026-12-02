@@ -168,6 +168,7 @@ final class KeyTap implements ButtonListener {
                 .append(" (").append(a).append(',').append(b).append(')');
         if (to == WheelKeys.NEXT) s.append(" -> next track");
         else if (to == WheelKeys.PREV) s.append(" -> previous track");
+        else if (to == WheelKeys.PHONE) s.append(" -> phone button (answer / hang up)");
         else if (held) s.append(" -> held back");
         WheelKeys.log(s.toString());
     }
