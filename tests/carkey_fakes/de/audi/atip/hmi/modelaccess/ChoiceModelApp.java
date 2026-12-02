@@ -5,4 +5,6 @@ public interface ChoiceModelApp {
     void setValue(int v);
 
     int getValue();
+
+    int getHints();
 }
