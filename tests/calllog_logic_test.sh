@@ -1,0 +1,33 @@
+#!/bin/bash
+# CallLog (log-only CarPlay call state) against a fake OSGi registry and
+# DSICarplay (tests/calllog_fakes): it subscribes to attribute 8 only when
+# CLUSTERMAP_CALL_LOG=1, and logs calls without the caller's name or number.
+#
+#   tests/calllog_logic_test.sh [ClusterMapWheelZoom.jar]
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+JAR=${1:-"$ROOT/build/ClusterMapWheelZoom.jar"}
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/fakes"
+SRCS=()
+while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/calllog_fakes" "$ROOT/java/wheelzoom/stubs/org/dsi" -name '*.java' -print0)
+javac --release 8 -nowarn -cp "$JAR" -d "$T/fakes" "${SRCS[@]}"
+fail=0
+check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected [$2], got [$3]"; fail=1; fi; }
+run() {
+    printf '%s' "$1" > "$T/conf"; rm -f "$T/log"
+    java -cp "$T/fakes:$JAR" -Dclustermap.calllog.conf="$T/conf" -Dclustermap.calllog.log="$T/log" \
+        -Dclustermap.calllog.delay=100 calllogtest.Driver > "$T/out"
+}
+run 'CLUSTERMAP_CALL_LOG=1
+'
+check "on: subscribed to call state (8)" "subscribed to: 8" "$(cat "$T/out")"
+check "a call logged" "1" "$(grep -c 'status 3 direction 1 name given number ...890 id A1' "$T/log")"
+check "no name or full number in the log" "0" "$(grep -c -e 'Jane' -e '1234567' "$T/log")"
+check "an empty list logged" "1" "$(grep -c 'no calls' "$T/log")"
+run 'X=1
+'
+check "no line: nothing subscribed" "subscribed to: -1" "$(cat "$T/out")"
+[ "$fail" = 0 ] || { echo "--- log"; cat "$T/log" 2>/dev/null; }
+[ "$fail" = 0 ] && echo CALLLOG_LOGIC_OK || { echo CALLLOG_LOGIC_FAILED; exit 1; }
