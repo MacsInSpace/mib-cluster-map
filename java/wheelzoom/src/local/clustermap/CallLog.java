@@ -35,6 +35,7 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     private static Thread worker;
     /* The DSICarplay service once subscribed, for end(). */
     private static volatile Object dsi;
+    private static String lastLine;
     /* The call to show on the cockpit (MediaText, CLUSTERMAP_MEDIA_TEXT_CALL):
      * status 0 none / 1 active / 2 held / 3 ringing or dialing, its caller and
      * the time the active call began (0 until then). callStatus is written last. */
@@ -69,12 +70,13 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
         } catch (Throwable ignored) {
         }
         int tries = 0;
+        long refresh = Long.parseLong(System.getProperty("clustermap.calllog.refresh", "30000"));
         while (true) {
             try {
-                if (on() && subscribe(++tries <= 3)) {
-                    return; // subscribed: the DSI calls us from now on
-                }
-                Thread.sleep(10000L);
+                // Subscribed again every 30 s: a CarPlay restart (cable <-> wireless
+                // adapter, run 32) drops the subscription and sends no more calls.
+                boolean ok = on() && subscribe(++tries <= 3);
+                Thread.sleep(ok ? refresh : 10000L);
             } catch (Throwable t) {
                 log(cat("round failed: ", t));
                 try {
@@ -126,10 +128,16 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
             if (report) log(bc == null ? "no bundle context yet" : "no DSICarplay service yet");
             return false;
         }
-        Class.forName("org.dsi.ifc.base.DSIBase").getMethod("setNotification",
-                new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")})
-                .invoke(dsi, new Object[] {new Integer(ATTR_CALLSTATE), this});
-        log(cat("call log (mib-cluster-map): subscribed to CarPlay call state on ", dsi.getClass().getName()));
+        Class base = Class.forName("org.dsi.ifc.base.DSIBase");
+        Class[] sig = new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")};
+        Object[] args = new Object[] {new Integer(ATTR_CALLSTATE), this};
+        if (dsi == CallLog.dsi) {
+            base.getMethod("clearNotification", sig).invoke(dsi, args); // no second copy of us
+        }
+        base.getMethod("setNotification", sig).invoke(dsi, args);
+        if (dsi != CallLog.dsi) {
+            log(cat("call log (mib-cluster-map): subscribed to CarPlay call state on ", dsi.getClass().getName()));
+        }
         CallLog.dsi = dsi;
         return true;
     }
@@ -195,8 +203,12 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                         .append(" id ").append(c.uniqueCallID);
             }
         }
-        log(b.append(st == 0 ? "" : st == 3 ? " -> wheel: voice answers, nav-info refuses" : " -> wheel: voice / nav-info hang up")
-                .toString());
+        String line = b.append(st == 0 ? "" : st == 3 ? " -> wheel: voice answers, nav-info refuses" : " -> wheel: voice / nav-info hang up")
+                .toString();
+        if (!line.equals(lastLine)) { // each 30-s subscription repeats the state
+            lastLine = line;
+            log(line);
+        }
     }
 
     private static String given(String s) {

@@ -18,7 +18,7 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expecte
 run() {
     printf '%s' "$1" > "$T/conf"; rm -f "$T/log"
     java -cp "$T/fakes:$JAR" -Dclustermap.calllog.conf="$T/conf" -Dclustermap.calllog.log="$T/log" \
-        -Dclustermap.calllog.delay=100 calllogtest.Driver > "$T/out"
+        -Dclustermap.calllog.delay=100 -Dclustermap.calllog.refresh=200 calllogtest.Driver > "$T/out"
 }
 run 'CLUSTERMAP_CALL_LOG=1
 '
@@ -26,7 +26,9 @@ check "on: subscribed to call state (8)" "subscribed to: 8" "$(head -1 "$T/out")
 check "end call: END_CALL (14) pressed, released" "buttons: 14/0 14/1" "$(sed -n 2p "$T/out")"
 check "a call logged" "1" "$(grep -c 'status 3 direction 1 name given number ...890 id A1' "$T/log")"
 check "no name or full number in the log" "0" "$(grep -c -e 'Jane' -e '1234567' "$T/log")"
-check "an empty list logged" "1" "$(grep -c 'no calls' "$T/log")"
+check "an empty list logged once (repeats not logged)" "1" "$(grep -c 'no calls' "$T/log")"
+check "subscribed again every round, the old one cleared" "again: yes, cleared first" "$(sed -n 3p "$T/out")"
+check "the subscription logged once" "1" "$(grep -c 'subscribed to CarPlay' "$T/log")"
 run 'X=1
 '
 check "no line: nothing subscribed" "subscribed to: -1" "$(cat "$T/out")"

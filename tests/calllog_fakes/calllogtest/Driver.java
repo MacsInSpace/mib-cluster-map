@@ -6,7 +6,7 @@ import org.dsi.ifc.carplay.DSICarplayListener;
 /* The stock DSICarplay service in the registry; it records the subscription,
  * then sends a ringing call and an empty list. Prints what was asked. */
 public final class Driver {
-    static volatile int attr = -1;
+    static volatile int attr = -1, sets, clears;
     static volatile DSICarplayListener listener;
     static final StringBuffer buttons = new StringBuffer();
 
@@ -15,8 +15,10 @@ public final class Driver {
             public void postButtonEvent(int b, int st) { buttons.append(b).append('/').append(st).append(' '); }
             public void setNotification(int at, org.dsi.ifc.base.DSIListener l) {
                 attr = at;
+                sets++;
                 listener = (DSICarplayListener) l;
             }
+            public void clearNotification(int at, org.dsi.ifc.base.DSIListener l) { clears++; }
         };
         final org.osgi.framework.ServiceReference ref = new org.osgi.framework.ServiceReference() { };
         final org.osgi.framework.BundleContext bc = new org.osgi.framework.BundleContext() {
@@ -40,8 +42,11 @@ public final class Driver {
         c.uniqueCallID = "A1";
         listener.updateCallState(new CallState[] {c}, 1);
         listener.updateCallState(new CallState[0], 1);
+        listener.updateCallState(new CallState[0], 1); // as each new subscription repeats it
         local.clustermap.CallLog.end(true);
         local.clustermap.CallLog.end(false);
         System.out.println("buttons: " + buttons.toString().trim());
+        Thread.sleep(700); // refresh every 200 ms here
+        System.out.println("again: " + (sets > 2 && clears == sets - 1 ? "yes, cleared first" : sets + "/" + clears));
     }
 }
