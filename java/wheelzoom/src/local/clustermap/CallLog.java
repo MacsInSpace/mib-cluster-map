@@ -35,6 +35,13 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     private static Thread worker;
     /* The DSICarplay service once subscribed, for end(). */
     private static volatile Object dsi;
+    /* The call to show on the cockpit (MediaText, CLUSTERMAP_MEDIA_TEXT_CALL):
+     * status 0 none / 1 active / 2 held / 3 ringing or dialing, its caller and
+     * the time the active call began (0 until then). callStatus is written last. */
+    static volatile int callStatus, callDirection;
+    static volatile String callName, callNumber;
+    static volatile long callSince;
+    private static String sinceId;
 
     private CallLog() {
     }
@@ -151,11 +158,29 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     public void updateCallState(CallState[] calls, int valid) {
         // For the wheel keys: ringing / dialing first, then active or held.
         int st = 0;
+        CallState pick = null;
         for (int i = 0; calls != null && i < calls.length; i++) {
             int s = calls[i] == null ? 0 : calls[i].status;
-            if (s == 3 || s != 0 && st == 0) st = s;
+            if (s == 3 || s != 0 && st == 0) {
+                st = s;
+                pick = calls[i];
+            }
         }
         WheelKeys.callStatus = st;
+        // The timer runs from the first "active" of a call id; hold keeps it.
+        String id = String.valueOf(pick == null ? null : pick.uniqueCallID);
+        if (st == 0 || st == 3 || !id.equals(sinceId)) {
+            callSince = 0;
+            sinceId = null;
+        }
+        if (st == 1 && callSince == 0) {
+            callSince = System.currentTimeMillis();
+            sinceId = id;
+        }
+        callName = pick == null ? null : pick.callerName;
+        callNumber = pick == null ? null : pick.phoneNumber;
+        callDirection = pick == null ? 2 : pick.direction; // 0 incoming, 1 outgoing
+        callStatus = st;
         StringBuffer b = new StringBuffer(96).append("call state (valid ").append(valid).append("): ");
         if (calls == null || calls.length == 0) {
             b.append("no calls");
