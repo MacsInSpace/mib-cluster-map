@@ -60,4 +60,22 @@ check "no failure lines" "0" "$(grep -c 'failed\|Exception' "$T/log" || true)"
 check "stock changes made on the HMI thread only" "off HMI thread: none" "$(grep '^off HMI thread' "$T/out")"
 check "  and the toggles were posted" "posted: true" "$(grep '^posted' "$T/out")"
 
+# The menu: every ClusterMapHeaterKey entry names a heaterkey_*.sh that
+# exists, and every setting those scripts switch is one menu_switch.sh accepts.
+ESD="$ROOT/greenmenu/cluster-map.esd"
+GEM="$ROOT/greenmenu/GEM"
+entries=$(awk '/^screen /{s=$2} s=="ClusterMapHeaterKey" && /GEM\//{sub(/.*GEM\//,""); sub(/".*/,""); print}' "$ESD")
+check "menu: ClusterMapHeaterKey has 5 entries" "5" "$(echo "$entries" | grep -c .)"
+for f in $entries; do
+    [ -f "$GEM/$f" ] || { echo "FAIL  menu names $f, which does not exist"; fail=1; }
+done
+for f in "$GEM"/heaterkey_*.sh; do
+    sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$f" | while read -r kv; do
+        grep -q "[ |]$kv[|)]" "$ROOT/scripts/menu_switch.sh" ||
+            { echo "FAIL  $(basename "$f") switches $kv, which menu_switch.sh refuses"; exit 1; }
+    done || fail=1
+done
+check "menu: switches used" "CLUSTERMAP_HEATER_KEY=0 CLUSTERMAP_HEATER_KEY=toggle CLUSTERMAP_HEATER_KEY_POPUP=0 CLUSTERMAP_HEATER_KEY_POPUP=1" \
+    "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/heaterkey_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+
 exit $fail

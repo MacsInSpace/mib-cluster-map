@@ -11,6 +11,7 @@
 #   ClusterMapMediaText  the cockpit's media screen: title in the tab and more (AU57x)
 #   ClusterMapTelKey     console TEL key opens CarPlay / Android Auto (AU57x)
 #   ClusterMapCarKey     hold the console CAR key to raise / lower the car (AU57x)
+#   ClusterMapHeaterKey  hold the console RADIO key for the auxiliary heater (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
 # every menu file on the unit.
@@ -343,6 +344,49 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/telkey_all_off.sh"
     label   "7. All OFF (stock)"
+
+###########################################################################################
+screen ClusterMapHeaterKey ClusterMap
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "mib-cluster-map add-on for the console RADIO button (A6/A7)."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Auxiliary heater: hold RADIO 1.5 s = heater on / off,"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "as the joker key would, with a banner on screen. A short"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "RADIO press is stock. No reboot; OFF = stock."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/heaterkey_status.sh"
+    label   "1. Status and last log lines"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/heaterkey_on.sh"
+    label   "2. Hold RADIO for the heater ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/heaterkey_off.sh"
+    label   "3. Hold RADIO for the heater OFF (RADIO as stock)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/heaterkey_banner_on.sh"
+    label   "4. Heater banner ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/heaterkey_banner_off.sh"
+    label   "5. Heater banner OFF"
 
 ###########################################################################################
 screen ClusterMapCarKey ClusterMap
