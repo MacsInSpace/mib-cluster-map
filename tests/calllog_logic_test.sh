@@ -32,5 +32,23 @@ check "the subscription logged once" "1" "$(grep -c 'subscribed to CarPlay' "$T/
 run 'X=1
 '
 check "no line: nothing subscribed" "subscribed to: -1" "$(cat "$T/out")"
+
+# The menu: every ClusterMapCalls entry names a calls_*.sh that exists, and
+# every setting those scripts switch is one scripts/menu_switch.sh accepts.
+ESD="$ROOT/greenmenu/cluster-map.esd"
+GEM="$ROOT/greenmenu/GEM"
+entries=$(awk '/^screen /{s=$2} s=="ClusterMapCalls" && /GEM\//{sub(/.*GEM\//,""); sub(/".*/,""); print}' "$ESD")
+check "menu: ClusterMapCalls has 5 entries" "5" "$(echo "$entries" | grep -c .)"
+for f in $entries; do
+    [ -f "$GEM/$f" ] || { echo "FAIL  menu names $f, which does not exist"; fail=1; }
+done
+for f in "$GEM"/calls_*.sh; do
+    sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) [a-z]* .*|\1 \2|p' "$f" | while read -r k v; do
+        grep -q "$k=$v[|)]" "$ROOT/scripts/menu_switch.sh" ||
+            { echo "FAIL  $(basename "$f") switches $k=$v, which menu_switch.sh refuses"; exit 1; }
+    done || fail=1
+done
+check "menu: switches used" "CLUSTERMAP_CALL_LOG=0 CLUSTERMAP_CALL_LOG=1 CLUSTERMAP_MEDIA_TEXT_CALL=0 CLUSTERMAP_MEDIA_TEXT_CALL=1" \
+    "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) [a-z]* .*|\1=\2|p' "$GEM"/calls_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
 [ "$fail" = 0 ] || { echo "--- log"; cat "$T/log" 2>/dev/null; }
 [ "$fail" = 0 ] && echo CALLLOG_LOGIC_OK || { echo CALLLOG_LOGIC_FAILED; exit 1; }

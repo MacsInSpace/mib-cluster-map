@@ -10,6 +10,7 @@
 #   ClusterMapWheelKeys  steering-wheel keys as next/previous track (AU57x)
 #   ClusterMapMediaText  the cockpit's media screen: title in the tab and more (AU57x)
 #   ClusterMapTelKey     console TEL key opens CarPlay / Android Auto (AU57x)
+#   ClusterMapCalls      CarPlay calls: wheel keys answer / refuse, caller on the cockpit (AU57x)
 #   ClusterMapCarKey     hold the console CAR key to raise / lower the car (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
@@ -343,6 +344,49 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/telkey_all_off.sh"
     label   "7. All OFF (stock)"
+
+###########################################################################################
+screen ClusterMapCalls ClusterMap
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "mib-cluster-map add-on for CarPlay calls (A6/A7)."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "With the wheel keys ON: in a call, voice answers /"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "hangs up, nav-info refuses / hangs up. Caller, number"
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "and call time can show on the cockpit. OFF = stock."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_status.sh"
+    label   "1. Status and last log lines"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_on.sh"
+    label   "2. CarPlay calls ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_off.sh"
+    label   "3. CarPlay calls OFF (after a reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_cockpit_on.sh"
+    label   "4. Caller on the cockpit ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_cockpit_off.sh"
+    label   "5. Caller on the cockpit OFF"
 
 ###########################################################################################
 screen ClusterMapCarKey ClusterMap
