@@ -345,6 +345,14 @@ script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/telkey_all_off.sh"
     label   "7. All OFF (stock)"
 
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/telkey_play_on.sh"
+    label   "8. TEL starts CarPlay's music ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/telkey_play_off.sh"
+    label   "9. TEL starts CarPlay's music OFF"
+
 ###########################################################################################
 screen ClusterMapCalls ClusterMap
 
@@ -387,6 +395,14 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_cockpit_off.sh"
     label   "5. Caller on the cockpit OFF"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_audiofix_on.sh"
+    label   "6. Music back on the speakers after a call ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/calls_audiofix_off.sh"
+    label   "7. Music back on the speakers after a call OFF"
 
 ###########################################################################################
 screen ClusterMapCarKey ClusterMap

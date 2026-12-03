@@ -48,7 +48,7 @@ check "no line: nothing subscribed" "subscribed to: -1" "$(cat "$T/out")"
 ESD="$ROOT/greenmenu/cluster-map.esd"
 GEM="$ROOT/greenmenu/GEM"
 entries=$(awk '/^screen /{s=$2} s=="ClusterMapCalls" && /GEM\//{sub(/.*GEM\//,""); sub(/".*/,""); print}' "$ESD")
-check "menu: ClusterMapCalls has 5 entries" "5" "$(echo "$entries" | grep -c .)"
+check "menu: ClusterMapCalls has 7 entries" "7" "$(echo "$entries" | grep -c .)"
 for f in $entries; do
     [ -f "$GEM/$f" ] || { echo "FAIL  menu names $f, which does not exist"; fail=1; }
 done
@@ -58,7 +58,7 @@ for f in "$GEM"/calls_*.sh; do
             { echo "FAIL  $(basename "$f") switches $k=$v, which menu_switch.sh refuses"; exit 1; }
     done || fail=1
 done
-check "menu: switches used" "CLUSTERMAP_CALL_LOG=0 CLUSTERMAP_CALL_LOG=1 CLUSTERMAP_MEDIA_TEXT_CALL=0 CLUSTERMAP_MEDIA_TEXT_CALL=1" \
+check "menu: switches used" "CLUSTERMAP_AUDIO_FIX=0 CLUSTERMAP_AUDIO_FIX=1 CLUSTERMAP_CALL_LOG=0 CLUSTERMAP_CALL_LOG=1 CLUSTERMAP_MEDIA_TEXT_CALL=0 CLUSTERMAP_MEDIA_TEXT_CALL=1" \
     "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) [a-z]* .*|\1=\2|p' "$GEM"/calls_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
 [ "$fail" = 0 ] || { echo "--- log"; cat "$T/log" 2>/dev/null; }
 [ "$fail" = 0 ] && echo CALLLOG_LOGIC_OK || { echo CALLLOG_LOGIC_FAILED; exit 1; }

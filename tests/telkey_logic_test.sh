@@ -109,7 +109,7 @@ check "live: menu OFF, light stock too" "(none)" "$(line 'live-off-again led')"
 ESD="$ROOT/greenmenu/cluster-map.esd"
 GEM="$ROOT/greenmenu/GEM"
 entries=$(awk '/^screen /{s=$2} s=="ClusterMapTelKey" && /GEM\//{sub(/.*GEM\//,""); sub(/".*/,""); print}' "$ESD")
-check "menu: ClusterMapTelKey has 7 entries" "7" "$(echo "$entries" | grep -c .)"
+check "menu: ClusterMapTelKey has 9 entries" "9" "$(echo "$entries" | grep -c .)"
 for f in $entries; do
     [ -f "$GEM/$f" ] || { echo "FAIL  menu names $f, which does not exist"; fail=1; }
 done
@@ -119,7 +119,7 @@ for f in "$GEM"/telkey_*.sh; do
             { echo "FAIL  $(basename "$f") switches $kv, which menu_switch.sh refuses"; exit 1; }
     done || fail=1
 done
-check "menu: switches used" "CLUSTERMAP_TEL_KEY=0 CLUSTERMAP_TEL_KEY=smartphone CLUSTERMAP_TEL_KEY_LED=0 CLUSTERMAP_TEL_KEY_LED=any" \
+check "menu: switches used" "CLUSTERMAP_TEL_KEY=0 CLUSTERMAP_TEL_KEY=smartphone CLUSTERMAP_TEL_KEY_LED=0 CLUSTERMAP_TEL_KEY_LED=any CLUSTERMAP_TEL_KEY_PLAY=0 CLUSTERMAP_TEL_KEY_PLAY=1" \
     "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/telkey_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
 [ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
 
