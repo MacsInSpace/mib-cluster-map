@@ -257,13 +257,12 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                 .append(" (request ").append(requestType).append(')').toString());
     }
 
-    /* Audio ownership callbacks (log only); the rest are not subscribed to. */
+    /* Audio ownership callbacks: mode (log only), playback (for play()) and
+     * main audio type (for the after-call check); the rest do nothing. */
     public void updateMode(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) {
         audio(0, cat(cat(cat("mode: resources ", list(r)), " apps "), list(a)));
     }
-    public void responseModeChange(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) {
-        audio(1, cat(cat(cat("mode change answer: resources ", list(r)), " apps "), list(a)));
-    }
+    public void responseModeChange(org.dsi.ifc.carplay.Resource[] r, org.dsi.ifc.carplay.AppState[] a, int v) { }
     public void requestBTDeactivation(String s, int v) { }
     public void updateDeviceInfo(org.dsi.ifc.carplay.DeviceInfo d, int v) { }
     public void updateTelephonyState(org.dsi.ifc.carplay.TelephonyState t, int v) { }
@@ -277,12 +276,8 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     public void updatePlayposition(int p, int v) { }
     public void updateCoverArtUrl(org.dsi.ifc.global.ResourceLocator r, int v) { }
     public void updateTextInputState(int s, int v) { }
-    public void duckAudio(int a, double d) {
-        audio(4, cat("duck ", new Integer(a)));
-    }
-    public void unduckAudio(int a) {
-        audio(4, cat("unduck ", new Integer(a)));
-    }
+    public void duckAudio(int a, double d) { }
+    public void unduckAudio(int a) { }
     public void oemAppSelected() { }
     private static volatile int mainType = -1;
     public void updateMainAudioType(int t, int v) {
@@ -384,8 +379,8 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     }
 
     /* Audio lines: logged when they differ from the last of their kind (each
-     * subscription repeats them, interleaved). Kinds: 0 mode, 1 answer, 2 playback, 3 type, 4 duck. */
-    private static final String[] lastAudio = new String[5];
+     * subscription repeats them, interleaved). Kinds: 0 mode, 2 playback, 3 type. */
+    private static final String[] lastAudio = new String[4];
     private static void audio(int kind, String line) {
         synchronized (lastAudio) {
             if (line.equals(lastAudio[kind])) {
