@@ -174,7 +174,10 @@ public class Run {
         fld(cl, "callSince").setLong(null, System.currentTimeMillis() - 65000L);
         fld(cl, "callStatus").setInt(null, 1);
         Thread.sleep(1200);
-        expect("active call, its time", "[Jane Doe] { } Jane Doe | +391234567890 | 1:05");
+        // 65 s ago, read 1.2 s later: 1:05 or, on a slow run, 1:06.
+        String timed = texts();
+        if (timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:05") || timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:06")) System.out.println("ok    active call, its time: " + timed);
+        else { System.out.println("FAIL  active call, its time: " + timed + "\n      expected: ... | 1:05 (or 1:06)"); failures++; }
         title("Track During Call");   // stock writes a new track mid-call
         Thread.sleep(1200);
         if (texts().startsWith("[Jane Doe] { } Jane Doe | +391234567890 | 1:0")) System.out.println("ok    call text kept over a stock write");
