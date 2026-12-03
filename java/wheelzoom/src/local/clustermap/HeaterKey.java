@@ -31,6 +31,18 @@ import java.lang.reflect.Method;
  *       be reached and the heater's models are noted
  *   0, no line (the default) or no settings file: nothing is installed.
  *   CLUSTERMAP_HEATER_KEY_HOLD_MS=<800..5000>   default 1500
+ *   CLUSTERMAP_HEATER_KEY_POPUP=0|1   default 1: in toggle mode, a small
+ *       two-line banner at the bottom of the MMI says what the heater did,
+ *       read from its own state (model 60052: 1 running, 0 off, which flips
+ *       about 0.2 s after the toggle) and not counted: "Heater on / for
+ *       20 min", "Heater off", or "Heater did not switch" when the state
+ *       has not changed after 5 s (with a heater fault, 60041 not 0, the
+ *       stock function shows its own message and no banner is added). It is
+ *       the system app's partial pop-up 67 as CarKey uses it (labels 371 and
+ *       372, 3 s). A heater that stopped on its own timer reads off, so the
+ *       next hold says "Heater on".
+ * Whenever the running state changes without a hold in the last 10 s (the
+ * timer ran out, or the Car menu was used) the log says so.
  * touch /tmp/clustermap-heater-off: RADIO as stock until the next boot.
  * Log: /tmp/clustermap-heater.log, at most 128 KiB.
  *
@@ -50,7 +62,12 @@ public final class HeaterKey implements Runnable, HmiJob {
     private static final int[] MODELS = {60041, 60047, 60048, 60049, 60052, 60014, 60015, 60016, 60050};
     static final long DEFAULT_HOLD_MS = 1500L, MIN_HOLD_MS = 800L, MAX_HOLD_MS = 5000L;
     private static final long AFTER_MS = 3000L;
-    private static final int JOB_TOGGLE = 1;
+    private static final int JOB_TOGGLE = 1, JOB_BANNER = 2, JOB_BANNER_DOWN = 3;
+    /* The heater's running state: 1 on, 0 off; its run time (minutes). */
+    private static final int RUNNING = 60052, RUN_TIME = 60048, FAULT = 60041;
+    private static final long CHECK_MS = 5000L, QUIET_MS = 10000L, POPUP_MS = 3000L;
+    /* The system app's two-line partial pop-up, its labels, the terminal. */
+    private static final int TOAST = 67, TOAST_LINE1 = 371, TOAST_LINE2 = 372, TERMINAL = 0;
 
     /* The properties are for tests only. */
     private static final String CONF = System.getProperty("clustermap.heaterkey.conf",
@@ -61,6 +78,7 @@ public final class HeaterKey implements Runnable, HmiJob {
     private static final int LOG_MAX = 131072;
     private static final String KEY = "CLUSTERMAP_HEATER_KEY=";
     private static final String HOLD_KEY = "CLUSTERMAP_HEATER_KEY_HOLD_MS=";
+    private static final String POPUP_KEY = "CLUSTERMAP_HEATER_KEY_POPUP=";
 
     private static final Object LOCK = new Object();
     private static Thread worker;
@@ -69,6 +87,7 @@ public final class HeaterKey implements Runnable, HmiJob {
     static volatile boolean recording;
     static volatile int mode = OFF_MODE;
     static volatile long holdMs = DEFAULT_HOLD_MS;
+    static volatile boolean popupOn = true;
 
     /* The key, guarded by WAKE: down since downAt (0: up); handled once the
      * hold has fired; releasedMs is a finished press waiting to be logged. */
@@ -83,6 +102,18 @@ public final class HeaterKey implements Runnable, HmiJob {
     private static Object hmiApp, hmiService;
     private static long afterAt;
     private static boolean fallbackNoted;
+    /* Worker thread: the running state last seen (-9: none yet), the time of
+     * the last hold, and a toggle waiting for its answer (state before,
+     * since when; 0: none). */
+    private static int lastRunning = -9;
+    private static long lastHoldAt;
+    private static long checkSince;
+    private static int checkBefore;
+    /* The banner we put up: removed at popupUntil (0: none up). */
+    private static volatile long popupUntil;
+    private static String oldLine1, oldLine2;      // HMI thread only
+    private static boolean up;                      // HMI thread only: a banner of ours is shown
+    private static volatile String nextLine1, nextLine2;
     private static final long IDLE_MS = 2000L;
 
     private HeaterKey() {
@@ -149,9 +180,16 @@ public final class HeaterKey implements Runnable, HmiJob {
                     afterAt = 0;
                     log(new StringBuffer("3 s later: ").append(state()).toString());
                 }
+                if (recording) {
+                    watchHeater();
+                }
+                if (popupUntil != 0 && System.currentTimeMillis() >= popupUntil) {
+                    popupUntil = 0;
+                    onHmi(JOB_BANNER_DOWN);
+                }
                 synchronized (WAKE) {
                     if (!changed) {
-                        long wait = recording ? 250L : IDLE_MS;
+                        long wait = recording || popupUntil != 0 ? 250L : IDLE_MS;
                         if (downAt != 0 && !handled) {
                             wait = Math.max(10L, Math.min(wait, downAt + holdMs - System.currentTimeMillis()));
                         }
@@ -209,10 +247,10 @@ public final class HeaterKey implements Runnable, HmiJob {
             if (mode != TOGGLE_MODE) {
                 log("log only: nothing sent");
             } else if (!new File(OFF).exists()) {
-                if (!Hmi.post(new HeaterKey(), JOB_TOGGLE) && !fallbackNoted) {
-                    fallbackNoted = true;
-                    log("HMI thread not reached: changes made on this thread instead");
-                }
+                lastHoldAt = System.currentTimeMillis();
+                checkBefore = choice(RUNNING);
+                checkSince = lastHoldAt;
+                onHmi(JOB_TOGGLE);
             }
             afterAt = System.currentTimeMillis() + AFTER_MS;
         } catch (Throwable t) {
@@ -220,10 +258,70 @@ public final class HeaterKey implements Runnable, HmiJob {
         }
     }
 
-    /** On the HMI thread (Hmi): the toggle. Never throws. */
+    /* Hands a job to the HMI thread; says once if that was not possible. */
+    private static void onHmi(int job) {
+        if (!Hmi.post(new HeaterKey(), job) && !fallbackNoted) {
+            fallbackNoted = true;
+            log("HMI thread not reached: changes made on this thread instead");
+        }
+    }
+
+    /* Worker thread: notes a change of the heater's running state (which a
+     * hold did not cause: the timer, the Car menu) and answers a toggle with
+     * the banner once the state has changed, or after CHECK_MS if it has not. */
+    private static void watchHeater() {
+        try {
+            long now = System.currentTimeMillis();
+            int run = choice(RUNNING);
+            if (run != lastRunning) {
+                if (lastRunning != -9 && now - lastHoldAt > QUIET_MS) {
+                    log(new StringBuffer(96).append("heater ").append(run == 1 ? "started" : run == 0 ? "stopped" : "state changed")
+                            .append(" with no hold in the last 10 s (60052 ").append(lastRunning).append(" -> ").append(run)
+                            .append("): timer, Car menu or car").toString());
+                }
+                lastRunning = run;
+            }
+            if (checkSince != 0 && mode == TOGGLE_MODE) {
+                boolean changedNow = run != checkBefore && run >= 0 && checkBefore >= 0;
+                if (changedNow || now - checkSince >= CHECK_MS) {
+                    checkSince = 0;
+                    int fault = choice(FAULT);
+                    if (fault != 0) {
+                        log(new StringBuffer(96).append("heater fault hint 60041 = ").append(fault)
+                                .append(": stock message only, no banner").toString());
+                    } else if (changedNow && run == 1) {
+                        nextLine1 = "Heater on";
+                        nextLine2 = new StringBuffer(16).append("for ").append(choice(RUN_TIME)).append(" min").toString();
+                        onHmi(JOB_BANNER);
+                    } else if (changedNow) {
+                        nextLine1 = "Heater off";
+                        nextLine2 = "";
+                        onHmi(JOB_BANNER);
+                    } else {
+                        log(new StringBuffer(64).append("heater state did not change in 5 s (60052 = ").append(run).append(')')
+                                .toString());
+                        nextLine1 = "Heater did not switch";
+                        nextLine2 = "";
+                        onHmi(JOB_BANNER);
+                    }
+                }
+            } else if (checkSince != 0) {
+                checkSince = 0;
+            }
+        } catch (Throwable t) {
+            checkSince = 0;
+            note("heater check failed: ", t);
+        }
+    }
+
+    /** On the HMI thread (Hmi): the toggle and the banner. Never throws. */
     public void hmiRun(int job) {
         try {
-            if (job == JOB_TOGGLE) {
+            if (job == JOB_BANNER) {
+                popup(nextLine1, nextLine2);
+            } else if (job == JOB_BANNER_DOWN) {
+                popupDown();
+            } else if (job == JOB_TOGGLE) {
                 Object p = processor();
                 if (p == null) {
                     log("aux heater processor not reached: nothing sent");
@@ -235,6 +333,86 @@ public final class HeaterKey implements Runnable, HmiJob {
         } catch (Throwable t) {
             note("toggle failed: ", t);
         }
+    }
+
+    /* ---- the pop-up (as CarKey's) ----------------------------------------- */
+
+    /* Shows the two lines in the banner for POPUP_MS. Never throws. */
+    private static void popup(String line1, String line2) {
+        if (!popupOn) {
+            return;
+        }
+        try {
+            Object s = service();
+            Object a = sysModel(TOAST_LINE1), b = sysModel(TOAST_LINE2);
+            Class lc = Class.forName("de.audi.atip.hmi.modelaccess.LabelModelApp");
+            if (s == null || a == null || b == null || !lc.isInstance(a) || !lc.isInstance(b)) {
+                log("pop-up: no label models 371 / 372, none shown");
+                return;
+            }
+            if (!up) {
+                oldLine1 = text(lc, a);
+                oldLine2 = text(lc, b);
+            }
+            up = true;
+            setText(lc, a, line1);
+            setText(lc, b, line2);
+            Class.forName("de.audi.atip.hmi.HMIService")
+                    .getMethod("showPartialPopup", new Class[] {Integer.TYPE, Integer.TYPE})
+                    .invoke(s, new Object[] {new Integer(TERMINAL), new Integer(TOAST)});
+            popupUntil = System.currentTimeMillis() + POPUP_MS;
+            log(new StringBuffer(64).append("pop-up shown: \"").append(line1).append("\" / \"").append(line2)
+                    .append('"').toString());
+        } catch (Throwable t) {
+            note("pop-up failed: ", t);
+        }
+    }
+
+    /* Removes the banner and puts the labels' texts back. */
+    private static void popupDown() {
+        if (popupUntil != 0 || !up) {
+            return; // a newer banner went up after this removal was asked: it has its own
+        }
+        up = false;
+        try {
+            Object s = service();
+            if (s != null) {
+                Class.forName("de.audi.atip.hmi.HMIService")
+                        .getMethod("removePartialPopup", new Class[] {Integer.TYPE, Integer.TYPE})
+                        .invoke(s, new Object[] {new Integer(TERMINAL), new Integer(TOAST)});
+            }
+            Class lc = Class.forName("de.audi.atip.hmi.modelaccess.LabelModelApp");
+            Object a = sysModel(TOAST_LINE1), b = sysModel(TOAST_LINE2);
+            if (a != null && lc.isInstance(a)) {
+                setText(lc, a, oldLine1 == null ? "" : oldLine1);
+            }
+            if (b != null && lc.isInstance(b)) {
+                setText(lc, b, oldLine2 == null ? "" : oldLine2);
+            }
+            log("pop-up removed");
+        } catch (Throwable t) {
+            note("pop-up removal failed: ", t);
+        } finally {
+            oldLine1 = oldLine2 = null;
+        }
+    }
+
+    /* A system model, as the tuner reaches the banner's labels. */
+    private static Object sysModel(int id) throws Exception {
+        Object fw = framework();
+        Object sys = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
+                .getMethod("getSysApp", new Class[0]).invoke(fw, new Object[0]);
+        return sys == null ? null : Class.forName("de.audi.atip.sysapp.ISysApp")
+                .getMethod("getSystemModel", new Class[] {Integer.TYPE})
+                .invoke(sys, new Object[] {new Integer(id)});
+    }
+
+    private static String text(Class lc, Object label) throws Exception {
+        return (String) lc.getMethod("getText", new Class[0]).invoke(label, new Object[0]);
+    }
+
+    private static void setText(Class lc, Object label, String t) throws Exception {
+        lc.getMethod("setText", new Class[] {Class.forName("java.lang.String")}).invoke(label, new Object[] {t});
     }
 
     /* The stock AuxHeaterCoolerProcessor: first as the listener of its own
@@ -428,7 +606,7 @@ public final class HeaterKey implements Runnable, HmiJob {
         // Off unless a line asks for it: this one switches a heater.
         int newMode = OFF_MODE;
         long newHold = DEFAULT_HOLD_MS;
-        boolean haveMode = false, haveHold = false;
+        boolean haveMode = false, haveHold = false, havePopup = false, newPopup = true;
         FileInputStream in = null;
         try {
             if (f.exists()) {
@@ -452,6 +630,9 @@ public final class HeaterKey implements Runnable, HmiJob {
                         haveMode = true;
                         String v = line.substring(KEY.length()).trim();
                         newMode = v.equals("toggle") ? TOGGLE_MODE : v.equals("log") ? LOG_MODE : OFF_MODE;
+                    } else if (!havePopup && line.startsWith(POPUP_KEY)) {
+                        havePopup = true;
+                        newPopup = !line.substring(POPUP_KEY.length()).trim().equals("0");
                     } else if (!haveHold && line.startsWith(HOLD_KEY)) {
                         haveHold = true;
                         try {
@@ -475,6 +656,10 @@ public final class HeaterKey implements Runnable, HmiJob {
             }
         }
         holdMs = newHold;
+        if (newPopup != popupOn) {
+            popupOn = newPopup;
+            log(newPopup ? "RADIO key pop-up: on" : "RADIO key pop-up: off");
+        }
         if (newMode != mode) {
             mode = newMode;
             log(newMode == OFF_MODE ? "RADIO key: off" : new StringBuffer(64)
