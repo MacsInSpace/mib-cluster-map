@@ -159,18 +159,38 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
      *  ringing call, which the one FLASH_CALL key can't. Stock sends it only
      *  on cars coded with both phone keys. */
     public static void end(boolean down) {
+        if (button(14, down)) {
+            log(down ? "end call key pressed" : "end call key released");
+        }
+    }
+
+    /** CarPlay's PLAY key (BUTTON_PLAY 19, as stock CarPlayDSIManager.resume
+     *  sends it), pressed and released, unless music is already playing or a
+     *  call is on. For the TEL key's switch to CarPlay. */
+    public static void play(String why) {
+        if (callStatus != 0 || playback == 1) {
+            log(cat(cat("play (", why), callStatus != 0 ? "): not sent, call on" : "): not sent, already playing"));
+            return;
+        }
+        if (button(19, true) && button(19, false)) {
+            log(cat(cat("play (", why), "): sent"));
+        }
+    }
+
+    private static boolean button(int id, boolean down) {
         Object d = dsi;
         if (d == null) {
-            log("end call: no DSICarplay service yet");
-            return;
+            log("CarPlay key: no DSICarplay service yet");
+            return false;
         }
         try {
             Class.forName("org.dsi.ifc.carplay.DSICarplay").getMethod("postButtonEvent",
                     new Class[] {Integer.TYPE, Integer.TYPE})
-                    .invoke(d, new Object[] {new Integer(14), new Integer(down ? 0 : 1)});
-            log(down ? "end call key pressed" : "end call key released");
+                    .invoke(d, new Object[] {new Integer(id), new Integer(down ? 0 : 1)});
+            return true;
         } catch (Throwable t) {
-            log(cat("end call failed: ", t));
+            log(cat(cat(cat("CarPlay key ", new Integer(id)), " failed: "), t));
+            return false;
         }
     }
 
@@ -248,7 +268,10 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
     public void updateDeviceInfo(org.dsi.ifc.carplay.DeviceInfo d, int v) { }
     public void updateTelephonyState(org.dsi.ifc.carplay.TelephonyState t, int v) { }
     public void updateNowPlayingData(org.dsi.ifc.carplay.TrackData t, int v) { }
+    /* CarPlay playback: 0 stopped, 1 playing, 2 paused, -1 not known yet. */
+    static volatile int playback = -1;
     public void updatePlaybackState(org.dsi.ifc.carplay.PlaybackInfo p, int v) {
+        playback = p == null ? -1 : p.status;
         audio(2, cat("playback: ", p));
     }
     public void updatePlayposition(int p, int v) { }

@@ -25,7 +25,7 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/fakes"
 SRCS=()
-while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/telkey_fakes" -name '*.java' -print0)
+while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/telkey_fakes" "$ROOT/java/wheelzoom/stubs/org/dsi" -name '*.java' -print0)
 javac --release 8 -nowarn -cp "$JAR" -d "$T/fakes" "${SRCS[@]}"
 fail=0
 check() { # what, expected, got
@@ -33,15 +33,16 @@ check() { # what, expected, got
 }
 run() { # conf text [switch]
     printf '%s' "$1" > "$T/conf"
-    rm -f "$T/log"
+    rm -f "$T/log" "$T/clog"
     java -cp "$T/fakes:$JAR" -Dclustermap.telkey.conf="$T/conf" -Dclustermap.telkey.log="$T/log" \
-        -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/conf" ${2:-} > "$T/out"
+        -Dclustermap.calllog.log="$T/clog" -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/conf" ${2:-} > "$T/out"
 }
 line() { sed -n "s/^$1: //p" "$T/out"; }
 
 run 'X=1
 CLUSTERMAP_TEL_KEY=smartphone
 CLUSTERMAP_TEL_KEY_LED=1
+CLUSTERMAP_TEL_KEY_PLAY=1
 ' switch
 check "TEL with CarPlay on a nav screen: held back" "(nothing)" "$(line tel-nav)"
 check "flip and light on the HMI thread only" "none|true" "$(line 'off HMI thread')|$(line posted)"
@@ -57,6 +58,7 @@ check "LED: not lit when the phone does not answer" "(none)" "$(line 'led after 
 check "LED 1: other route left stock" "(none)" "$(line 'led other route')"
 grep -q 'TEL: smartphone screen up after' "$T/log" && echo "ok    log: screen up" || { echo "FAIL  no 'screen up' line"; fail=1; }
 grep -q 'TEL: no smartphone screen .* after the flip' "$T/log" && echo "ok    log: 2 s safety line" || { echo "FAIL  no 2 s safety line"; fail=1; }
+check "TEL play: asked once, after the answered redirect only" "1 1" "$(grep -c 'TEL play: CarPlay' "$T/log") $(grep -c 'CarPlay key: no DSICarplay service yet' "$T/clog" 2>/dev/null)"
 grep -q 'held back (smartphone)' "$T/log" && echo "ok    log: held-back keys noted" || { echo "FAIL  no held-back note"; fail=1; }
 [ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
 

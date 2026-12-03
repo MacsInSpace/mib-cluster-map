@@ -79,6 +79,14 @@ public final class Driver {
         listener.updateMode(null, null, 1);
         listener.updateMainAudioType(2, 1);
         listener.updateMainAudioType(2, 1);
+        org.dsi.ifc.carplay.PlaybackInfo pb = new org.dsi.ifc.carplay.PlaybackInfo();
+        pb.status = 1;
+        listener.updatePlaybackState(pb, 1);
+        local.clustermap.CallLog.play("test");      // playing: nothing sent
+        pb = new org.dsi.ifc.carplay.PlaybackInfo();
+        pb.status = 2;
+        listener.updatePlaybackState(pb, 1);
+        local.clustermap.CallLog.play("test");      // paused: PLAY (19) pressed, released
         local.clustermap.CallLog.end(true);
         local.clustermap.CallLog.end(false);
         System.out.println("buttons: " + buttons.toString().trim());
