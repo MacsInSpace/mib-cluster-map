@@ -22,6 +22,9 @@ import org.dsi.ifc.carplay.CallState;
  * Caller name and number are logged only as "given" plus the number's last
  * three digits: Save-logs folders end up attached to public issues.
  *
+ * CLUSTERMAP_AUDIO_FIX=1 (with the call log on) also puts CarPlay music back
+ * on the speakers when a call leaves it routed away (see fixRoute).
+ *
  * Settings: CLUSTERMAP_CALL_LOG=1 in gal_dualscreen.conf (off without it),
  * checked every 10 s until subscribed. Log at most 64 KiB.
  */
@@ -79,7 +82,7 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
             try {
                 // Subscribed again every 30 s: a CarPlay restart (cable <-> wireless
                 // adapter, run 32) drops the subscription and sends no more calls.
-                boolean ok = on() && subscribe(++tries <= 3);
+                boolean ok = on("CLUSTERMAP_CALL_LOG=1") && subscribe(++tries <= 3);
                 Thread.sleep(ok ? refresh : 10000L);
             } catch (Throwable t) {
                 log(cat("round failed: ", t));
@@ -91,7 +94,7 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
         }
     }
 
-    private static boolean on() {
+    private static boolean on(String line) {
         File f = new File(CONF);
         if (!f.exists()) {
             return false;
@@ -105,7 +108,7 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                 n += r;
             }
             String text = new String(b, 0, n);
-            return text.startsWith("CLUSTERMAP_CALL_LOG=1") || text.indexOf("\nCLUSTERMAP_CALL_LOG=1") >= 0;
+            return text.startsWith(line) || text.indexOf(cat("\n", line)) >= 0;
         } catch (Throwable t) {
             return false;
         } finally {
@@ -267,8 +270,15 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
             new Thread(new Runnable() {
                 public void run() {
                     try {
-                        Thread.sleep(Long.parseLong(System.getProperty("clustermap.calllog.audiocheck", "1000")));
-                        log(speakers());
+                        long wait = Long.parseLong(System.getProperty("clustermap.calllog.audiocheck", "1000"));
+                        // Twice: the ringtone's late "stopped" can land after the first look.
+                        for (int i = 0; i < 2; i++) {
+                            Thread.sleep(i == 0 ? wait : 3 * wait);
+                            log(speakers());
+                            if (on("CLUSTERMAP_AUDIO_FIX=1") && fixRoute()) {
+                                return;
+                            }
+                        }
                     } catch (Throwable x) {
                         log(cat("audio check failed: ", x));
                     }
@@ -293,7 +303,61 @@ public final class CallLog implements Runnable, org.dsi.ifc.carplay.DSICarplayLi
                 .append(c.getMethod("getActiveConnection", one).invoke(a, zero))
                 .append(", entertainment ").append(c.getMethod("getActiveEntertainmentConnection", one).invoke(a, zero))
                 .append(", CarPlay media 162 status ").append(c.getMethod("getStatus", one).invoke(a, cp))
-                .append(" active ").append(c.getMethod("isActive", one).invoke(a, cp)).toString();
+                .append(" active ").append(c.getMethod("isActive", one).invoke(a, cp))
+                .append(", speaker route ").append(input(routes(router()), 1)).toString();
+    }
+
+    /* Stock DIOAudioConnection routes CarPlay media and the ringtone to speaker
+     * output 1: from input 4 (the iPhone's MPL5) while audible, from input 1
+     * (MPL1) once stopped. A refused call's ringtone "stopped" can land after the
+     * music's "started" and leave output 1 on input 1: silence until a source
+     * switch (runs 34-37). When CarPlay media is active and output 1 is on input 1,
+     * this asks the media router for the music's own route 4 -> 1, as stock does
+     * when the music starts. True when it did. */
+    static boolean fixRoute() throws Exception {
+        Object r = router();
+        Object a = service("de.audi.atip.audio.HMIAudioService");
+        if (r == null || a == null || input(routes(r), 1) != 1 || !((Boolean) Class.forName(
+                "de.audi.atip.audio.HMIAudioService").getMethod("isActive", new Class[] {Integer.TYPE})
+                .invoke(a, new Object[] {new Integer(162)})).booleanValue()) {
+            return false;
+        }
+        Class ri = Class.forName("de.audi.atip.interapp.audio.ATIPAudioRoute");
+        Object[] set = (Object[]) java.lang.reflect.Array.newInstance(ri, 1);
+        set[0] = Class.forName("de.audi.atip.interapp.def.ATIPAudioRouteImpl")
+                .getConstructor(new Class[] {Integer.TYPE, Integer.TYPE, Integer.TYPE})
+                .newInstance(new Object[] {new Integer(4), new Integer(1), new Integer(0)});
+        Class.forName("de.audi.atip.interapp.audio.ATIPMediaRouterService")
+                .getMethod("setAudioRoutes", new Class[] {set.getClass()}).invoke(r, new Object[] {set});
+        log("audio fix: CarPlay music was routed away after the call, speaker route set back to input 4");
+        return true;
+    }
+
+    private static Object router() throws Exception {
+        return service("de.audi.atip.interapp.audio.ATIPMediaRouterService");
+    }
+
+    /* The router's live routes (ATIPMediaRouterServiceImpl keeps them in a private field). */
+    private static Object[] routes(Object router) throws Exception {
+        if (router == null) {
+            return null;
+        }
+        java.lang.reflect.Field f = router.getClass().getDeclaredField("activeAtipAudioRoutes");
+        f.setAccessible(true);
+        return (Object[]) f.get(router);
+    }
+
+    /* The input routed to an output, -1 if none. */
+    private static int input(Object[] routes, int output) throws Exception {
+        Class ri = Class.forName("de.audi.atip.interapp.audio.ATIPAudioRoute");
+        for (int i = 0; routes != null && i < routes.length; i++) {
+            if (routes[i] != null && ((Integer) ri.getMethod("getRoutingOutput", new Class[0])
+                    .invoke(routes[i], new Object[0])).intValue() == output) {
+                return ((Integer) ri.getMethod("getRoutingInput", new Class[0])
+                        .invoke(routes[i], new Object[0])).intValue();
+            }
+        }
+        return -1;
     }
 
     /* Audio lines: logged when they differ from the last of their kind (each

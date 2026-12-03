@@ -21,17 +21,23 @@ run() {
         -Dclustermap.calllog.delay=100 -Dclustermap.calllog.refresh=200 -Dclustermap.calllog.audiocheck=50 calllogtest.Driver > "$T/out"
 }
 run 'CLUSTERMAP_CALL_LOG=1
+CLUSTERMAP_AUDIO_FIX=1
 '
 check "on: subscribed to call state 8, playback 4, mode 9, audio type 12" "subscribed to: 8 4 9 12" "$(head -1 "$T/out")"
 check "end call: END_CALL (14) pressed, released" "buttons: 14/0 14/1" "$(sed -n 2p "$T/out")"
 check "a call logged" "1" "$(grep -c 'status 3 direction 1 name given number ...890 id A1' "$T/log")"
 check "no name or full number in the log" "0" "$(grep -c -e 'Jane' -e '1234567' "$T/log")"
 check "an empty list logged once (repeats not logged)" "1" "$(grep -c 'no calls' "$T/log")"
-check "subscribed again every round, the old one cleared" "again: yes, cleared first" "$(sed -n 3p "$T/out")"
+check "fix on, music routed away: route 4->1 set once" "routes set: 4->1" "$(sed -n 3p "$T/out")"
+check "subscribed again every round, the old one cleared" "again: yes, cleared first" "$(sed -n 4p "$T/out")"
 check "audio type logged once, though interleaved with mode" "1" "$(grep -c 'main audio type 3' "$T/log")"
 check "mode logged once, though interleaved with audio type" "1" "$(grep -c 'mode: resources \[\] apps \[\]' "$T/log")"
-check "media back after a call: speakers checked once" "1" "$(grep -c 'audio check: active 162, entertainment 162, CarPlay media 162 status 4 active true' "$T/log")"
+check "media back after a call: speakers checked, route on input 1" "1" "$(grep -c 'audio check: active 162, entertainment 162, CarPlay media 162 status 4 active true, speaker route 1$' "$T/log")"
+check "the fix logged once, no second look after it" "1 1" "$(grep -c 'audio fix:' "$T/log") $(grep -c 'audio check:' "$T/log")"
 check "the subscription logged once" "1" "$(grep -c 'subscribed to CarPlay' "$T/log")"
+run 'CLUSTERMAP_CALL_LOG=1
+'
+check "fix off: checked twice, no route set" "routes set: none 2" "$(sed -n 3p "$T/out") $(grep -c 'audio check:.*speaker route 1$' "$T/log")"
 run 'X=1
 '
 check "no line: nothing subscribed" "subscribed to: -1" "$(cat "$T/out")"
