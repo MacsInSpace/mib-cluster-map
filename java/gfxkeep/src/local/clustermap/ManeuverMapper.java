@@ -182,14 +182,21 @@ public final class ManeuverMapper {
                 direction = DIR_RIGHT;
                 break;
             case MT_SLIGHT_LEFT_TURN:
-            case MT_KEEP_LEFT:
                 mainElement = TURN;
                 direction = DIR_SLIGHT_LEFT;
                 break;
             case MT_SLIGHT_RIGHT_TURN:
-            case MT_KEEP_RIGHT:
                 mainElement = TURN;
                 direction = DIR_SLIGHT_RIGHT;
+                break;
+            /* The car's own navigation draws keep left / right as the fork icon. */
+            case MT_KEEP_LEFT:
+                mainElement = FORK_2;
+                direction = DIR_LEFT;
+                break;
+            case MT_KEEP_RIGHT:
+                mainElement = FORK_2;
+                direction = DIR_RIGHT;
                 break;
             case MT_SHARP_LEFT_TURN:
                 mainElement = TURN;
@@ -255,22 +262,35 @@ public final class ManeuverMapper {
     /** The HUD's distance bar is full at this value: it draws bargraph / 200. */
     public static final int BAR_FULL_M = 200;
 
+    /** Where the bar starts on motorway turn-offs: off-ramps and keep left / right. */
+    public static final int BAR_FULL_MOTORWAY_M = 300;
+
     /**
-     * The HUD distance bar for the next turn: the metres still to go, shown from
-     * 200 m (full) down to 0, or -1 to hide it. The HUD draws the value / 200 as
-     * the distance remaining, and the car's own navigation shows the bar the
-     * same way, from 200 m, emptying toward the turn (A6 C7.5, #215). A rising
-     * percentage made the bar fill up instead, and stop at half.
+     * The HUD distance bar for the next turn, or -1 to hide it. The HUD draws
+     * the value / 200 as the distance remaining. The car's own navigation shows
+     * the bar from 200 m (full) down to 0 on ordinary turns (A6 C7.5, #215), and
+     * from 300 m on motorway turn-offs, so off-ramps and keep left / right send
+     * the metres scaled by 200 / 300. A rising percentage made the bar fill up
+     * instead, and stop at half.
      */
     public static int computeBargraph(int maneuverType, int distM, boolean distPresent) {
-        if (!distPresent || distM < 0 || distM > BAR_FULL_M) {
+        if (!distPresent || distM < 0) {
             return -1;
         }
         if (maneuverType == MT_NO_TURN || maneuverType == MT_FOLLOW_ROAD || maneuverType == MT_NOT_SET
                 || maneuverType == MT_START_ROUTE) {
             return -1;
         }
-        return distM;
+        if (isMotorwayTurnOff(maneuverType)) {
+            return distM > BAR_FULL_MOTORWAY_M ? -1 : distM * BAR_FULL_M / BAR_FULL_MOTORWAY_M;
+        }
+        return distM > BAR_FULL_M ? -1 : distM;
+    }
+
+    private static boolean isMotorwayTurnOff(int maneuverType) {
+        return maneuverType == MT_OFF_RAMP
+                || maneuverType == MT_HIGHWAY_OFF_RAMP_LEFT || maneuverType == MT_HIGHWAY_OFF_RAMP_RIGHT
+                || maneuverType == MT_KEEP_LEFT || maneuverType == MT_KEEP_RIGHT;
     }
 
     /**

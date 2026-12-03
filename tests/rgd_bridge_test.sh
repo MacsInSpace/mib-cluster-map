@@ -2,8 +2,9 @@
 # Host verification of the AU57x HUD/cluster route guidance reader
 # (ClusterMapGfxKeep.jar) against stand-ins of the stock classes:
 #  1. SideStreets and ManeuverMapper: intersection and roundabout side-street
-#     rays, motorway EXIT_LEFT/EXIT_RIGHT icons, and the distance bar, which
-#     counts the metres down from 200 like the car's own navigation.
+#     rays, motorway EXIT_LEFT/EXIT_RIGHT icons, the keep left/right fork
+#     icon, and the distance bar, which counts the metres down from 200 (300
+#     on motorway turn-offs) like the car's own navigation.
 #  2. GfxKeep: the stock path (ClusterService.updateRgActive, updateRGIString,
 #     refreshDistanceToNextManeuver, travelParameters), torn reads (end=<seq>
 #     must be the last line), rgActive re-assertion, reroute hold, the 800 ms
@@ -78,6 +79,21 @@ public class TestMapper {
             throw new IllegalStateException("MT_HIGHWAY_OFF_RAMP_RIGHT failed: " + Arrays.toString(hwyR));
         }
 
+        /* Keep left / right: the car's own navigation draws the fork icon,
+         * [19,64] / [19,192], with no side-street rays (A6 C7.5 drive log). */
+        int[] keepR = ManeuverMapper.map(ManeuverMapper.MT_KEEP_RIGHT, 1000, 0, 0, false);
+        int[] keepL = ManeuverMapper.map(ManeuverMapper.MT_KEEP_LEFT, 1000, 0, 0, false);
+        if (keepR[0] != ManeuverMapper.FORK_2 || keepR[1] != ManeuverMapper.DIR_RIGHT
+                || keepL[0] != ManeuverMapper.FORK_2 || keepL[1] != ManeuverMapper.DIR_LEFT) {
+            throw new IllegalStateException("MT_KEEP_LEFT/RIGHT fork failed: "
+                    + Arrays.toString(keepL) + " " + Arrays.toString(keepR));
+        }
+        short[] rgiKeepR = ManeuverMapper.buildDdp2RgiStream(
+                keepR[0], keepR[1], ManeuverMapper.MT_KEEP_RIGHT, 0, 0, null, 1000, false, true);
+        if (!Arrays.equals(rgiKeepR, new short[] {19, 192})) {
+            throw new IllegalStateException("MT_KEEP_RIGHT RGI failed: " + Arrays.toString(rgiKeepR));
+        }
+
         /* Roundabout LHT with side streets at -90 and +90, exiting straight (0 deg) */
         int[] rbtLht = ManeuverMapper.map(ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1, 0, -1, 1, true);
         if (rbtLht[0] != ManeuverMapper.ROUNDABOUT_TRS_LEFT || rbtLht[1] != ManeuverMapper.DIR_STRAIGHT) {
@@ -99,16 +115,28 @@ public class TestMapper {
 
         /* Distance bar: the HUD draws bargraph / 200 as the distance still to
          * go. The car's own navigation shows it from 200 m, full, and empties it
-         * toward the turn (A6 C7.5, #215): remaining metres, hidden above 200. */
+         * toward the turn (A6 C7.5, #215): remaining metres, hidden above 200.
+         * On motorway turn-offs it starts at 300 m, so off-ramps and keep
+         * left/right scale 300 m to the full bar: metres * 2 / 3. */
         int[][] bars = {
             {ManeuverMapper.MT_LEFT_TURN, 150, 150},
             {ManeuverMapper.MT_LEFT_TURN, 200, 200},
             {ManeuverMapper.MT_LEFT_TURN, 201, -1},
+            {ManeuverMapper.MT_LEFT_TURN, 250, -1},
             {ManeuverMapper.MT_LEFT_TURN, 450, -1},
             {ManeuverMapper.MT_LEFT_TURN, 1, 1},
             {ManeuverMapper.MT_LEFT_TURN, 0, 0},
-            {ManeuverMapper.MT_OFF_RAMP, 120, 120},
+            {ManeuverMapper.MT_SLIGHT_RIGHT_TURN, 250, -1},
+            {ManeuverMapper.MT_OFF_RAMP, 120, 80},
             {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 800, -1},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 301, -1},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 300, 200},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 150, 100},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 0, 0},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_LEFT, 250, 166},
+            {ManeuverMapper.MT_KEEP_RIGHT, 300, 200},
+            {ManeuverMapper.MT_KEEP_LEFT, 240, 160},
+            {ManeuverMapper.MT_KEEP_LEFT, 301, -1},
             {ManeuverMapper.MT_FOLLOW_ROAD, 100, -1},
             {ManeuverMapper.MT_NOT_SET, 100, -1},
             /* Google Maps sends "start route" at 0 m when a route starts and
