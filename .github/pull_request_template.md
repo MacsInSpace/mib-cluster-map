@@ -1,0 +1,16 @@
+<!-- Thanks for the pull request. The rules it is checked against are in
+CONTRIBUTING.md, "Rules for every pull request". -->
+
+**What it does, and for which cars:**
+
+**Tested on:** make, firmware train (`MHI2_...`), what you did on the car (map up, route, phone unplugged and back), and the log lines that show it.
+
+**Checklist** ([rules](https://github.com/MacsInSpace/mib-cluster-map/blob/main/CONTRIBUTING.md#rules-for-every-pull-request)):
+- [ ] Nothing is written to the unit before the checks and the backup (rule 1)
+- [ ] The uninstall removes everything this adds (rule 2)
+- [ ] No `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`, `expr`; no `/fs/sda0` as the only path (rules 3, 4)
+- [ ] Every new `/tmp` log has a size cap and is listed in `LOGS_CAPPED` (rule 5)
+- [ ] No addresses, caller names, phone numbers or VINs in logs or commits (rule 6)
+- [ ] Off by default (rule 7)
+- [ ] No firmware files or classes taken from them; no build output (rule 9)
+- [ ] `sh tests/regression_guards.sh`, both linters and `./build_local.sh simtest` pass
