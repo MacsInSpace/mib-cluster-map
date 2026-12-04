@@ -327,8 +327,9 @@ cc -I src tests/nav_translate_test.c src/nav_translate.c -o /tmp/navtest && /tmp
 
 For the Audi HUD and cluster (#215), `src/nav_rgd.c` turns the same messages
 (the turn and distance after translation, the status before it, so that
-rerouting survives) into `/tmp/clustermap-rgd.state`, the key=value file the
-cockpit-side bridge reads (#179): iAP2 `ManeuverType`, exit angle, driving side,
+rerouting survives) into `/tmp/clustermap-rgd.state`, the key=value file
+`ClusterMapGfxKeep.jar` reads on the A6/A7 (`java/gfxkeep`, see
+[CarPlay.md](CarPlay.md#turn-arrows-on-the-a6a7-head-up-display)): iAP2 `ManeuverType`, exit angle, driving side,
 distance and road, with `writer=android_auto`. It is off unless
 `GAL_NAV_RGD_STATE=1`. The units' `/tmp` is QNX shared memory with no `rename()`,
 so, like the CarPlay proxy, the hook rewrites the file in place with one
