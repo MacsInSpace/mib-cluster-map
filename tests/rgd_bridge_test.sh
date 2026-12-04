@@ -86,6 +86,12 @@ public class TestMapper {
         if (!Arrays.equals(rgiKeepR, new short[] {19, 192})) {
             throw new IllegalStateException("MT_KEEP_RIGHT RGI failed: " + Arrays.toString(rgiKeepR));
         }
+        /* No rays even when the phone sends the junction (CarPlay can). */
+        short[] rgiKeepRays = ManeuverMapper.buildDdp2RgiStream(
+                keepR[0], keepR[1], ManeuverMapper.MT_KEEP_RIGHT, 0, 0, new int[] {-90}, 30, true, true);
+        if (!Arrays.equals(rgiKeepRays, new short[] {19, 192})) {
+            throw new IllegalStateException("MT_KEEP_RIGHT with junction RGI failed: " + Arrays.toString(rgiKeepRays));
+        }
 
         /* Roundabout LHT with side streets at -90 and +90, exiting straight (0 deg) */
         int[] rbtLht = ManeuverMapper.map(ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1, 0, -1, 1, true);
