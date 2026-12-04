@@ -8,7 +8,7 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 **Checklist** ([rules](https://github.com/MacsInSpace/mib-cluster-map/blob/main/CONTRIBUTING.md#rules-for-every-pull-request)):
 - [ ] Nothing is written to the unit before the checks and the backup (rule 1)
 - [ ] The uninstall removes everything this adds (rule 2)
-- [ ] No `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`, `expr`; no `/fs/sda0` as the only path (rules 3, 4)
+- [ ] No `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`; no `/fs/sda0` as the only path (rules 3, 4)
 - [ ] Every new `/tmp` log has a size cap and is listed in `LOGS_CAPPED` (rule 5)
 - [ ] No addresses, caller names, phone numbers or VINs in logs or commits (rule 6)
 - [ ] Off by default (rule 7)

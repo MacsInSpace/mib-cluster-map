@@ -98,9 +98,11 @@ The unit's shell is **pdksh 5.2.14** and its toolbox is small. Read
 [Unit-shell.md](docs/Unit-shell.md); the short version:
 
 - **Not on every unit:** `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`.
-  Use `awk` and `sed` instead, for arithmetic too (`expr` isn't on every
-  unit either). Use one of these only inside `if command -v TOOL`
-  (`check_scripts.py`).
+  Use `awk` and `sed` instead, and use one of these only inside
+  `if command -v TOOL` (`check_scripts.py`). The commands every unit has
+  are listed in [Unit-shell.md](docs/Unit-shell.md#commands).
+- `expr` is there, but it exits 1 when the result is 0, which stops a
+  `set -e` script: write ``N=`expr $N + 1` || :`` or use `awk`.
 - `grep` takes `\|` as plain text: use `grep -e A -e B`.
 - The installer runs under `set -eu`. Never end a block (if, case arm, loop,
   `{ }`) with `A && B`; no `! cmd` as a statement; `${1+"$@"}` instead of
