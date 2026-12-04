@@ -76,6 +76,11 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
             log) echo "  TEL key: log only (ClusterMapTelKey > 1 for details)" ;;
             *) echo "  TEL key: stock" ;;
         esac
+        CL=`sed -n 's/^CLUSTERMAP_CALL_LOG=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$CL" in
+            1) echo "  CarPlay calls: ON (ClusterMapCalls > 1 for details)" ;;
+            *) echo "  CarPlay calls: stock" ;;
+        esac
         CK=`sed -n 's/^CLUSTERMAP_CAR_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
         case "$CK" in
             lift) echo "  CAR key: hold to raise / lower the car (ClusterMapCarKey > 1 for details)" ;;

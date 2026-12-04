@@ -14,6 +14,7 @@ else
 fi
 MODE=`setting CLUSTERMAP_TEL_KEY 0`   # off by default
 LED=`setting CLUSTERMAP_TEL_KEY_LED any`
+PLAY=`setting CLUSTERMAP_TEL_KEY_PLAY 0`
 case "$MODE" in
     smartphone) echo "TEL key: ON (TEL opens CarPlay / Android Auto while a phone is connected)" ;;
     log) echo "TEL key: log only (TEL as stock)" ;;
@@ -25,6 +26,10 @@ case "$LED" in
     *) echo "TEL light: lit after a TEL press only" ;;
 esac
 [ "$MODE" = smartphone ] || [ "$LED" = 0 ] || echo "  (the light follows the TEL key: it only works while the TEL key is ON)"
+case "$PLAY" in
+    1) echo "TEL starts CarPlay's music: ON (needs CarPlay calls ON, ClusterMapCalls)" ;;
+    *) echo "TEL starts CarPlay's music: OFF" ;;
+esac
 [ -f /tmp/clustermap-telkey-off ] && echo "  /tmp/clustermap-telkey-off is there: TEL stock until a reboot"
 if [ -r /tmp/clustermap-telkey.log ]; then
     echo "Last lines of /tmp/clustermap-telkey.log:"

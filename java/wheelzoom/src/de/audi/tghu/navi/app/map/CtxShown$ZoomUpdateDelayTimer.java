@@ -5,6 +5,7 @@ import java.lang.reflect.Method;
 import de.audi.atip.timer.Timer;
 import de.audi.atip.timer.TimerListener;
 import local.clustermap.MediaText;
+import local.clustermap.CallLog;
 import local.clustermap.CarKey;
 import local.clustermap.TelKey;
 import local.clustermap.WheelKeys;
@@ -116,6 +117,13 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
         // nothing unless CLUSTERMAP_CAR_KEY is set in the settings file.
         try {
             CarKey.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // Log-only test of CarPlay's call state (CallLog): nothing unless
+        // CLUSTERMAP_CALL_LOG=1.
+        try {
+            CallLog.start();
         } catch (Throwable t) {
             // never stop the navigation loading
         }

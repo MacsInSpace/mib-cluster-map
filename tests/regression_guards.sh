@@ -166,7 +166,7 @@ grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
 # 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
 #     must start over past a cap; a new one is listed here with how it is
 #     capped, or this fails.
-LOGS_CAPPED="clustermap-carkey.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log carplay_cluster.log stream-player-carplay.log"
+LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log carplay_cluster.log stream-player-carplay.log"
 for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
     case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
         *" $L "*) ;;
@@ -179,7 +179,7 @@ grep -q 'O_TRUNC : O_APPEND' carplay/carplay_launcher.c || bad "carplay_cluster.
 grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carplay.log lost its cap"
 [ `grep -rl 'capped.length() > 65536L' java/androidadio/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
 grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
-for J in WheelZoom CarKey TelKey MediaText WheelKeys; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
+for J in WheelZoom CarKey TelKey MediaText WheelKeys CallLog; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
 #grep -q 'LOG_MAX = ' java/wheelzoom/src/local/clustermap/WheelZoom.java || bad "clustermap-wheelzoom.log lost its cap"
 
 # 13. 2026-12-01: the untouched config is saved before the first write to the

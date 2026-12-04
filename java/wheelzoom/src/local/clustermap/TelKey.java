@@ -50,6 +50,9 @@ import java.lang.reflect.Method;
  *   CLUSTERMAP_TEL_KEY_LED=0|1|any   with smartphone: any (also with no
  *       line) lights TEL whenever the smartphone screen comes up, 1 only
  *       after a TEL redirect, 0 leaves the LEDs stock.
+ *   CLUSTERMAP_TEL_KEY_PLAY=1   with smartphone and CLUSTERMAP_CALL_LOG=1:
+ *       when TEL brings up CarPlay and its music is not playing, CarPlay's
+ *       PLAY key is sent (CallLog.play), so the music starts. Off by default.
  * touch /tmp/clustermap-telkey-off: TEL as stock and no log until the next
  * boot.
  * Log: /tmp/clustermap-telkey.log, at most 128 KiB.
@@ -84,6 +87,8 @@ public final class TelKey implements Runnable, HmiJob {
     private static final String LED_KEY = "CLUSTERMAP_TEL_KEY_LED=";
     static final int LED_OFF = 0, LED_REDIRECT = 1, LED_ANY = 2;
     static volatile int ledMode = LED_ANY;
+    private static final String PLAY_KEY = "CLUSTERMAP_TEL_KEY_PLAY=";
+    static volatile boolean playOnTel;
 
     private static final Object LOCK = new Object();
     private static Thread worker;
@@ -332,6 +337,13 @@ public final class TelKey implements Runnable, HmiJob {
                         log(new StringBuffer(48).append("TEL: smartphone screen up after ")
                                 .append(waited).append(" ms").toString());
                         flippedAt = 0;
+                        if (playOnTel && choice(ACTIVE_SMARTPHONE) == 1) {
+                            try {
+                                CallLog.play("TEL");
+                            } catch (Throwable t) { // the light below still comes
+                                note("TEL play failed: ", t);
+                            }
+                        }
                         if (ledMode != LED_OFF) {
                             nextWhy = "after the TEL redirect";
                             onHmi(JOB_LIGHT);
@@ -449,7 +461,7 @@ public final class TelKey implements Runnable, HmiJob {
         // With no line: off (opt-in until a second car of the train confirms
         // it); once on, TEL is lit whenever the phone's screen shows.
         int newMode = OFF_MODE, newLed = LED_ANY;
-        boolean haveMode = false, haveLed = false;
+        boolean haveMode = false, haveLed = false, havePlay = false, newPlay = false;
         FileInputStream in = null;
         try {
             if (f.exists()) {
@@ -477,6 +489,9 @@ public final class TelKey implements Runnable, HmiJob {
                         haveLed = true;
                         String v = line.substring(LED_KEY.length()).trim();
                         newLed = v.equals("any") ? LED_ANY : v.equals("0") ? LED_OFF : LED_REDIRECT;
+                    } else if (!havePlay && line.startsWith(PLAY_KEY)) {
+                        havePlay = true;
+                        newPlay = line.substring(PLAY_KEY.length()).trim().equals("1");
                     }
                 }
             }
@@ -495,6 +510,10 @@ public final class TelKey implements Runnable, HmiJob {
             ledMode = newLed;
             log(newLed == LED_ANY ? "TEL LED: lit whenever the smartphone screen comes up"
                     : newLed == LED_OFF ? "TEL LED: stock" : "TEL LED: lit after a TEL redirect");
+        }
+        if (newPlay != playOnTel) {
+            playOnTel = newPlay;
+            log(newPlay ? "TEL play: CarPlay's music started after a TEL switch" : "TEL play: off");
         }
         if (newMode != mode) {
             mode = newMode;

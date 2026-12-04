@@ -59,6 +59,15 @@ import java.lang.reflect.Method;
 public final class WheelKeys implements Runnable, HmiJob {
     static final int NEXT = 240002;
     static final int PREV = 240003;
+    /* The stock CarPlay phone button (MFLPhoneButtonsListener): on this car
+     * it sends CarPlay's one call key, FLASH_CALL, which answers a ringing
+     * call and hangs up a running one. */
+    static final int PHONE = 240020;
+    /* CarPlay's call state as CallLog last heard it: 0 none, 1 active,
+     * 2 held, 3 ringing / dialing (org.dsi.ifc.carplay.CallState.status). */
+    static volatile int callStatus;
+    /* Not a model: send() hands it to CallLog.end (refuse a ringing call). */
+    static final int END_CALL = -14;
     private static final int PTT = 140001;
     private static final int[] PTT_OTHERS = {140002, 140003, 140004};
     private static final int DEFAULT_NEXT = PTT;
@@ -195,6 +204,13 @@ public final class WheelKeys implements Runnable, HmiJob {
         if (id == 0 || !remapping()) {
             return 0;
         }
+        if (callStatus != 0) {
+            // In a call: next = answer / hang up; previous = refuse while
+            // ringing, else hang up.
+            if (id == nextSrc) return PHONE;
+            if (id == prevSrc) return callStatus == 3 ? END_CALL : PHONE;
+            return 0;
+        }
         if (id == nextSrc) return NEXT;
         if (id == prevSrc) return PREV;
         return 0;
@@ -202,7 +218,7 @@ public final class WheelKeys implements Runnable, HmiJob {
 
     /** True when a double tap of this remapped key gives its stock job. */
     static boolean doubleTap(int id) {
-        if (id == 0) return false;
+        if (id == 0 || callStatus != 0) return false;
         if (id == nextSrc) return doubleNext;
         if (id == prevSrc) return doublePrev;
         return false;
@@ -228,6 +244,10 @@ public final class WheelKeys implements Runnable, HmiJob {
     /** A press (down) or release of the stock next/previous key. */
     static void send(int model, boolean down) {
         try {
+            if (model == END_CALL) {
+                CallLog.end(down);
+                return;
+            }
             Object m = buttonModel(model);
             if (m == null) {
                 log(new StringBuffer("  no button model ").append(model).toString());

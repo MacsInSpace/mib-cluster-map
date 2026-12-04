@@ -25,7 +25,7 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/fakes"
 SRCS=()
-while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/telkey_fakes" -name '*.java' -print0)
+while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/telkey_fakes" "$ROOT/java/wheelzoom/stubs/org/dsi" -name '*.java' -print0)
 javac --release 8 -nowarn -cp "$JAR" -d "$T/fakes" "${SRCS[@]}"
 fail=0
 check() { # what, expected, got
@@ -33,15 +33,16 @@ check() { # what, expected, got
 }
 run() { # conf text [switch]
     printf '%s' "$1" > "$T/conf"
-    rm -f "$T/log"
+    rm -f "$T/log" "$T/clog"
     java -cp "$T/fakes:$JAR" -Dclustermap.telkey.conf="$T/conf" -Dclustermap.telkey.log="$T/log" \
-        -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/conf" ${2:-} > "$T/out"
+        -Dclustermap.calllog.log="$T/clog" -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/conf" ${2:-} > "$T/out"
 }
 line() { sed -n "s/^$1: //p" "$T/out"; }
 
 run 'X=1
 CLUSTERMAP_TEL_KEY=smartphone
 CLUSTERMAP_TEL_KEY_LED=1
+CLUSTERMAP_TEL_KEY_PLAY=1
 ' switch
 check "TEL with CarPlay on a nav screen: held back" "(nothing)" "$(line tel-nav)"
 check "flip and light on the HMI thread only" "none|true" "$(line 'off HMI thread')|$(line posted)"
@@ -57,6 +58,7 @@ check "LED: not lit when the phone does not answer" "(none)" "$(line 'led after 
 check "LED 1: other route left stock" "(none)" "$(line 'led other route')"
 grep -q 'TEL: smartphone screen up after' "$T/log" && echo "ok    log: screen up" || { echo "FAIL  no 'screen up' line"; fail=1; }
 grep -q 'TEL: no smartphone screen .* after the flip' "$T/log" && echo "ok    log: 2 s safety line" || { echo "FAIL  no 2 s safety line"; fail=1; }
+check "TEL play: asked once, after the answered redirect only" "1 1" "$(grep -c 'TEL play: CarPlay' "$T/log") $(grep -c 'CarPlay key: no DSICarplay service yet' "$T/clog" 2>/dev/null)"
 grep -q 'held back (smartphone)' "$T/log" && echo "ok    log: held-back keys noted" || { echo "FAIL  no held-back note"; fail=1; }
 [ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
 
@@ -107,7 +109,7 @@ check "live: menu OFF, light stock too" "(none)" "$(line 'live-off-again led')"
 ESD="$ROOT/greenmenu/cluster-map.esd"
 GEM="$ROOT/greenmenu/GEM"
 entries=$(awk '/^screen /{s=$2} s=="ClusterMapTelKey" && /GEM\//{sub(/.*GEM\//,""); sub(/".*/,""); print}' "$ESD")
-check "menu: ClusterMapTelKey has 7 entries" "7" "$(echo "$entries" | grep -c .)"
+check "menu: ClusterMapTelKey has 9 entries" "9" "$(echo "$entries" | grep -c .)"
 for f in $entries; do
     [ -f "$GEM/$f" ] || { echo "FAIL  menu names $f, which does not exist"; fail=1; }
 done
@@ -117,7 +119,7 @@ for f in "$GEM"/telkey_*.sh; do
             { echo "FAIL  $(basename "$f") switches $kv, which menu_switch.sh refuses"; exit 1; }
     done || fail=1
 done
-check "menu: switches used" "CLUSTERMAP_TEL_KEY=0 CLUSTERMAP_TEL_KEY=smartphone CLUSTERMAP_TEL_KEY_LED=0 CLUSTERMAP_TEL_KEY_LED=any" \
+check "menu: switches used" "CLUSTERMAP_TEL_KEY=0 CLUSTERMAP_TEL_KEY=smartphone CLUSTERMAP_TEL_KEY_LED=0 CLUSTERMAP_TEL_KEY_LED=any CLUSTERMAP_TEL_KEY_PLAY=0 CLUSTERMAP_TEL_KEY_PLAY=1" \
     "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/telkey_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
 [ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
 
