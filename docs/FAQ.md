@@ -691,7 +691,35 @@ gone blank when a route starts there (#44 is the exception).
   arrow is drawn from the exit number: the exits are spread round the
   roundabout and the arrow takes the one Waze says, so counting the exits on
   the arrow gives Waze's number. The real roundabout's shape may differ.
-  Google Maps sends the angle, so its arrows are exact.
+  Google Maps sends the angle, so its arrows are exact. More in
+  [Why does Waze show less than Google Maps?](#waze)
+
+</details>
+
+<details>
+<summary><a id="waze"></a><b>Why does Waze show less than Google Maps?</b></summary>
+
+The cockpit map is the app's own picture, and the turn arrows in the dials
+and on the head-up display come from what the app tells the car. Waze tells
+the car less than Google Maps does, so some things differ with Waze only:
+
+- **Roundabouts:** Waze sends the exit number but no exit angle. Since
+  v1.2.14 the arrow is drawn from the exit number, so its shape may differ
+  from the real roundabout ([turn arrows](#turn-arrows), #216).
+- **Motorway splits ("keep left", "keep right"):** at a split Waze can send
+  "continue straight" with no side, so the dials and head-up display show
+  straight on while Waze's own map shows the lane to take (#216). Exits
+  come with their side and show as exits. Google Maps sends a fork with its
+  side.
+- **Dark map:** Waze stayed dark on the cockpit until Waze 5.28 (beta);
+  with 5.28 it followed the headlights on the cars tested (#239, [day and night](#map-content)).
+- **Alerts:** police, hazards and speed cameras show only in Waze on the
+  centre screen, not on the cockpit (#128, [speed cameras](#speed-limits)).
+- **Cards:** Waze's second manoeuvre and arrival card are Waze's choice for
+  the cockpit picture (discussion #202, #154).
+
+None of these can be fixed in the car: the information isn't in what Waze
+sends. If one matters on a drive, Google Maps gives the full set.
 
 </details>
 
