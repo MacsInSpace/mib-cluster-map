@@ -162,6 +162,10 @@ car must not change anything for the others (guard 4).
 - Change the car's objects (widgets, models, pop-ups) only on the HMI
   thread (`Hmi` / `HmiJob`, #260).
 - A feature that is off polls at most every 2 s.
+- The unit's Java (J9) has no `StringBuilder`, and a modern `javac` turns
+  `"text" + value` into one, so the build refuses the class. Join strings
+  with a small helper or an explicit `StringBuffer`, so the add-on builds with
+  any JDK, not only JDK 8.
 - No paths from your own machine in build scripts: frames are stripped
   with the JDK's own ASM (`java --add-exports
   java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED tools/StripFrames.java`),
