@@ -162,6 +162,10 @@ car must not change anything for the others (guard 4).
 - Change the car's objects (widgets, models, pop-ups) only on the HMI
   thread (`Hmi` / `HmiJob`, #260).
 - A feature that is off polls at most every 2 s.
+- No paths from your own machine in build scripts: frames are stripped
+  with the JDK's own ASM (`java --add-exports
+  java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED tools/StripFrames.java`),
+  as `build_local.sh` does, so the build runs anywhere with Docker and a JDK.
 
 ### 9. What not to commit
 
