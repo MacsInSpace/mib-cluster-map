@@ -8,7 +8,7 @@ public abstract class AbstractLabelWidget extends AbstractWidget {
     protected int[] replacementIDs;
     protected int fontIndex;
 
-    public void setTextId(int id) { this.textId = id; }
+    public void setTextId(int id) { de.audi.atip.hmi.event.TestHmiThread.check("text id"); this.textId = id; }
     public void setReplacementIDs(int[] ids) { this.replacementIDs = ids; }
     public void processTextReplacementUpdateEvent() {
         if (this.replacementIDs != null) updateText();

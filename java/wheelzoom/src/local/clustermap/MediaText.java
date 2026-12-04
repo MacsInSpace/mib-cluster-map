@@ -49,6 +49,13 @@ import java.lang.reflect.Method;
  * touch /tmp/clustermap-mediatext-off puts the screen back to stock until the
  * next boot. Log: /tmp/clustermap-mediatext.log.
  *
+ * Threads: each round (finding the screen, reading and changing its widgets,
+ * writing the models back) runs on the HMI's thread (Hmi.post), which owns
+ * the screens and models; this class's own thread only reads the settings
+ * and asks for a round every 0.5 s, one at a time. While every feature is off
+ * and nothing of ours is on a screen, it asks for none and looks again every
+ * 2 s (the settings' own pace).
+ *
  * How the live screen is found: FwHMI.getCurrentlyActiveCombiScreens(), the
  * screens the cockpit terminal (1) shows now, the same list the stock
  * AbstractWindow hands model updates to. The screen may be built new when
@@ -56,7 +63,7 @@ import java.lang.reflect.Method;
  * stock "Media" may show for up to that long. Stock classes are reached by
  * reflection only, as in WheelKeys. Java 1.2 class library and language.
  */
-public final class MediaText implements Runnable {
+public final class MediaText implements Runnable, HmiJob {
     /* The stock screen and its texts (lang_data.zip, combi module 19). */
     static final int SCREEN = 190222;
     static final int TXT_MEDIA = 190961;   // "Media"
@@ -85,7 +92,8 @@ public final class MediaText implements Runnable {
     private static final String LOG = System.getProperty("clustermap.mediatext.log",
             "/tmp/clustermap-mediatext.log");
     private static final int LOG_MAX = 65536;
-    private static final long ROUND = 500L;
+    private static final long ROUND = 500L, IDLE = 2000L, RELOAD = 2000L;
+    private static final int JOB_ROUND = 1;
 
     private static final Object LOCK = new Object();
     private static Thread worker;
@@ -102,7 +110,11 @@ public final class MediaText implements Runnable {
     private String lastTexts = "";
     /* The media screen last seen, and what was set on it. */
     private Object screen;
-    private Widgets widgets;
+    private volatile Widgets widgets;
+    /* A round is posted and has not run yet: no second one. */
+    private volatile boolean roundPending;
+    private long pendingSince;
+    private boolean fallbackNoted;
     private boolean badLayoutNoted;
 
     private MediaText() {
@@ -130,15 +142,27 @@ public final class MediaText implements Runnable {
             Thread.sleep(Long.parseLong(System.getProperty("clustermap.mediatext.delay", "20000")));
         } catch (Throwable ignored) {
         }
-        int rounds = 0;
+        long reloadAt = 0;
         while (true) {
             try {
-                if (rounds % 4 == 0) {
+                long now = System.currentTimeMillis();
+                if (now >= reloadAt || now < reloadAt - RELOAD) {
                     reload();
+                    reloadAt = now + RELOAD;
                 }
-                round();
-                rounds++;
-                Thread.sleep(ROUND);
+                boolean busy = effectiveFeatures() != 0 || logOnly || this.widgets != null;
+                if (this.roundPending && now - this.pendingSince > 5000L) {
+                    this.roundPending = false; // never run: ask again
+                }
+                if (busy && !this.roundPending) {
+                    this.roundPending = true;
+                    this.pendingSince = now;
+                    if (!Hmi.post(this, JOB_ROUND) && !this.fallbackNoted) {
+                        this.fallbackNoted = true;
+                        log("HMI thread not reached: rounds run on this thread instead");
+                    }
+                }
+                Thread.sleep(busy ? ROUND : IDLE);
             } catch (Throwable t) {
                 note("round failed: ", t);
                 try {
@@ -155,6 +179,17 @@ public final class MediaText implements Runnable {
             return 0;
         }
         return new File(OFF).exists() ? 0 : features;
+    }
+
+    /** On the HMI thread (Hmi): one round. Never throws. */
+    public void hmiRun(int job) {
+        try {
+            round();
+        } catch (Throwable t) {
+            note("round failed: ", t);
+        } finally {
+            this.roundPending = false;
+        }
     }
 
     /* ---- one round -------------------------------------------------------- */

@@ -6,6 +6,8 @@ public interface HMIService {
 
     int getCurrentScreenID();
 
+    de.audi.atip.hmi.event.EventDispatcher getEventDispatcher();
+
     void showPartialPopup(int terminal, int id);
 
     void removePartialPopup(int terminal, int id);
