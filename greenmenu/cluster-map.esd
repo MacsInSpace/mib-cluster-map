@@ -386,3 +386,11 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carkey_banner_off.sh"
     label   "5. Raising / lowering banner OFF"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carkey_flash_on.sh"
+    label   "6. CAR light flashes while the car moves ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carkey_flash_off.sh"
+    label   "7. CAR light flashes while the car moves OFF"

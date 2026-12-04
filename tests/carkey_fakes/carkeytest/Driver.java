@@ -39,11 +39,44 @@ public final class Driver {
         public void dump(java.io.PrintStream o) { }
     }
 
+    /* The car moves for MOVE_MS after a lift press (the lift animation, 60107),
+     * starting MOVE_DELAY later; 0 = it never shows movement. */
+    static volatile long moveFrom, moveTo;
+    static volatile long MOVE_DELAY = 300, MOVE_MS = 1500;
+    /* What the key panel was asked: "key:mode; ". */
+    static final StringBuffer panel = new StringBuffer();
+    static volatile int lit = 5;
+
+    /* The stock keyboard handler, with its private key panel. */
+    public static final class Kbd implements KbdService {
+        private final org.dsi.ifc.keypanel.DSIKeyPanel dsiKeyPanel = new org.dsi.ifc.keypanel.DSIKeyPanel() {
+            public void setIllumination(int kbd, int key, int mode) {
+                de.audi.atip.hmi.event.TestHmiThread.check("light");
+                synchronized (panel) { panel.append(kbd).append('/').append(key).append(':').append(mode).append("; "); }
+            }
+        };
+        public int getActiveHK() { return lit; }
+        public void setHKIlluminationExclusive(int t, int key, boolean on) { }
+    }
+
+    static String panel() {
+        synchronized (panel) {
+            String r = panel.toString().trim();
+            panel.setLength(0);
+            return r.length() == 0 ? "(nothing)" : r;
+        }
+    }
+
     public static final class Button implements ButtonModelApp {
         public void keyPressed(int a, int b) {
             de.audi.atip.hmi.event.TestHmiThread.check("lift press");
             presses++;
-            if (available == 0) raised = 1 - raised;
+            if (available == 0) {
+                raised = 1 - raised;
+                long now = System.currentTimeMillis();
+                moveFrom = MOVE_MS == 0 ? 0 : now + MOVE_DELAY;
+                moveTo = MOVE_MS == 0 ? 0 : now + MOVE_DELAY + MOVE_MS;
+            }
         }
     }
 
@@ -77,16 +110,22 @@ public final class Driver {
         final IHMIServiceApp app = new IHMIServiceApp() {
             public ChoiceModelApp getChoiceModel(final int id) {
                 return new ChoiceModelApp() {
-                    public int getValue() { return id == 60036 ? available : id == 60121 ? raised : -1; }
+                    public int getValue() {
+                        long now = System.currentTimeMillis();
+                        if (id == 60107) return moveFrom != 0 && now >= moveFrom && now < moveTo ? 1 : 0;
+                        return id == 60036 ? available : id == 60121 ? raised : -1;
+                    }
+                    public int getHints() { return 0; }
                     public void setValue(int v) { throw new IllegalStateException("never written"); }
                 };
             }
             public ButtonModelApp getButtonModel(int id) { return id == 60122 ? new Button() : null; }
         };
+        final Kbd kbd = new Kbd();
         de.audi.tghu.navi.app.Navigation.fw = new IFrameworkAccess() {
             public HMIService getHMIService() { return s; }
             public IHMIServiceApp getHmiServiceApp() { return app; }
-            public KbdService getKbdService() { return null; }
+            public KbdService getKbdService() { return kbd; }
             public de.audi.atip.sysapp.ISysApp getSysApp() {
                 return new de.audi.atip.sysapp.ISysApp() {
                     public Object getSystemModel(final int id) {
@@ -129,7 +168,7 @@ public final class Driver {
         System.out.println("odd jobs: " + take());
         Thread.sleep(3300);
         report("popup-down-3");
-        write(conf, "CLUSTERMAP_CAR_KEY=lift\nCLUSTERMAP_CAR_KEY_HOLD_MS=800\nCLUSTERMAP_CAR_KEY_POPUP=0\n");
+        write(conf, "CLUSTERMAP_CAR_KEY=lift\nCLUSTERMAP_CAR_KEY_HOLD_MS=800\nCLUSTERMAP_CAR_KEY_POPUP=0\nCLUSTERMAP_CAR_KEY_FLASH=0\n");
         step("popup-off", 7, 1300);
         step("short-again", 7, 300);                 // lift mode: a tap still reaches stock
         write(conf, "CLUSTERMAP_CAR_KEY=log\nCLUSTERMAP_CAR_KEY_HOLD_MS=800\n");
@@ -137,6 +176,14 @@ public final class Driver {
         write(conf, "CLUSTERMAP_CAR_KEY=0\n");
         step("off", 7, 1300);
         Thread.sleep(3200);                          // the 3 s line
+        // A car that never shows movement, with CAR lit: flashing for 5 s,
+        // then back on.
+        write(conf, "CLUSTERMAP_CAR_KEY=lift\nCLUSTERMAP_CAR_KEY_HOLD_MS=800\n");
+        MOVE_MS = 0;
+        lit = 7;
+        step("still", 7, 1300);
+        Thread.sleep(5200);
+        report("still-end");
         System.out.println("off HMI thread: " + de.audi.atip.hmi.event.TestHmiThread.offThread());
         System.out.println("posted: " + (de.audi.atip.hmi.event.TestHmiThread.posted() > 0));
     }
@@ -166,6 +213,7 @@ public final class Driver {
             System.out.println("popups " + name + ": " + (popups.length() == 0 ? "(nothing)" : popups.toString().trim()));
             popups.setLength(0);
         }
+        System.out.println("panel " + name + ": " + panel());
         System.out.println("state " + name + ": presses " + presses + ", raised " + raised);
     }
 

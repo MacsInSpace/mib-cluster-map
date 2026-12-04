@@ -15,6 +15,7 @@ fi
 MODE=`setting CLUSTERMAP_CAR_KEY 0`   # off by default
 HOLD=`setting CLUSTERMAP_CAR_KEY_HOLD_MS 1500`
 BANNER=`setting CLUSTERMAP_CAR_KEY_POPUP 1`
+FLASH=`setting CLUSTERMAP_CAR_KEY_FLASH 1`
 case "$MODE" in
     lift) echo "CAR key: ON (hold CAR $HOLD ms to raise / lower the car)" ;;
     log) echo "CAR key: log only (CAR as stock, nothing sent)" ;;
@@ -24,7 +25,13 @@ case "$BANNER" in
     0) echo "Banner: OFF" ;;
     *) echo "Banner: ON (Raising car / Lowering car for 3 s)" ;;
 esac
-[ "$MODE" = lift ] || [ "$BANNER" = 0 ] || echo "  (the banner follows the CAR key: it only shows while the CAR key is ON)"
+case "$FLASH" in
+    0) echo "CAR light: as stock" ;;
+    *) echo "CAR light: flashes while the car changes height" ;;
+esac
+if [ "$MODE" != lift ] && [ "$BANNER$FLASH" != 00 ]; then
+    echo "  (the banner and the light follow the CAR key: they only work while the CAR key is ON)"
+fi
 [ -f /tmp/clustermap-carkey-off ] && echo "  /tmp/clustermap-carkey-off is there: CAR stock until a reboot"
 if [ -r /tmp/clustermap-carkey.log ]; then
     echo "Last lines of /tmp/clustermap-carkey.log:"
