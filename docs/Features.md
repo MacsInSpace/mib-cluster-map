@@ -69,6 +69,8 @@ Asked recently; the answer is in the issue when there is one.
 | <a id="look-roller-presets"></a>Steering-wheel roller to step through map presets | #205 |
 | <a id="look-touchpad"></a>MMI touchpad as a cursor in Google Maps | #107 |
 | <a id="look-hud-next"></a>Next manoeuvre on the VW HUD before the last 200 m | discussion #229 |
+| <a id="look-hud-exits"></a>Motorway exits and forks on the VW HUD with their side (Android Auto sends the side; the arrow add-on drops it) | #216 |
+| <a id="look-hud-graphics"></a>Branching and side-street pictures on the VW HUD, as the car's own navigation draws them | #251 |
 | <a id="look-turn-card"></a><a id="np-turn-card"></a>Hiding the app's own turn card on the cockpit map (a newer Android Auto has a setting for it; testing whether this unit can ask for it) | #219, #224, #235 |
 | <a id="look-guidance-extras"></a><a id="no-guidance-extras"></a>Lanes, arrival time and remaining distance in the car's own guidance (newer Android Auto sends them; other projects show them on MST2) | #119, #227 |
 
