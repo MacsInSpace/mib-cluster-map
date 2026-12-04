@@ -259,10 +259,12 @@ on `auto` follows it without editing anything.
 | Skoda 1010×376 (`P4526`), *auto* | 125 | `40,127,127,127` | raskrivuska, #15 |
 | Skoda Superb 3 (`P4526`), 720p | 120 | `30,40,318,318`; Large view `40,80,40,40` | Spidmax, #224 (big left/right insets put Google's card on top) |
 | Skoda Kodiaq (`P4526`), 720p | auto | `40,40,318,318`; Large `40,50,40,40`; Sport `40,40,245,245` | pepsonEL, #224 |
+| Skoda Superb 3 (`P4526`), Sport view | | Sport `30,40,245,245` | Spidmax, #224 (pepsonEL's Sport values with a smaller top) |
 | Audi A4 B9 1440×455 (`K3346`), *auto* | 140 | `40,40,127,127` | mariuszhejnold-arch, #14 |
 | Audi Q5 FY 1440×455 (`K3346`), *auto* | 140 | `40,40,127,127` | pioottr20, #96 (context 72) |
 | Audi Q5 FY, smaller card, car above the bottom bar | 100 | `40,90,127,127` | pioottr20, #96 |
 | Audi A3/S3/RS3 8V 1440×455 (`P5089`), 1080p, *auto* since v1.2.12 | 160 | `50,100,75,75` | kashavsehra and getmarch1, #192 (1080p, hardware decoder) |
+| Audi A3 8V (`P5089`), car centred with no route, card clear during one | 150 | `50,50,250,250`; Large the same | respringlo, #232 (Google Maps still shifts left during a route; Waze stays centred) |
 | Audi A3/S3 8V 1440×455 (`P5089` without 1080p, `P5153`), *auto* | 100 | `60,150,10,10` | kashavsehra, #51 and #78 (tuned with **Sharper map ON**; smaller cards, car centred; context 70) |
 | Audi A3/S3 8V, the values before v1.2.0 | 140 | `40,40,127,127` | kashavsehra, #51 |
 | Audi A7 C7.5 800×298 (`K3663`), *auto* | 125 | `40,40,127,127` | Seif, by email (context 73) |

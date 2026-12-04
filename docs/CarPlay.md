@@ -318,6 +318,16 @@ Skoda left too little and the whole window was used.
 `GAL_SECONDARY_INSETS` for CarPlay only, for when the arrival line sits under
 the dials but the Android Auto map is right (#19).
 
+<a id="carplay-settings"></a>**CarPlay settings owners use** (starting points; the dials differ):
+
+| Car | Settings | From |
+|---|---|---|
+| Audi A6/A7 C7.5 800×298 (`K3663`), Waze, card on the left clear of the dial | `CLUSTERMAP_CARPLAY_FRAME_SCALE=160`, `CLUSTERMAP_CARPLAY_INSETS=40,110,140,127`, `CLUSTERMAP_CARPLAY_CARD_POSITION=left`, `CLUSTERMAP_CARPLAY_SPEEDLIMIT=yes` | mitkoter #200, kapocius #258 (a second car) |
+| Audi A6 C7.5 800×298 (`K3663`), Google Maps, arrival time showing | `CLUSTERMAP_CARPLAY_FRAME_SCALE=130`, `CLUSTERMAP_CARPLAY_CARD_POSITION=left`, `CLUSTERMAP_CARPLAY_ETA=yes`, `GAL_SECONDARY_INSETS=40,127,127,127` | MarcoDS1211 #258 |
+
+On the A6/A7, `CLUSTERMAP_CARPLAY_SCALE` alone changed nothing with Waze
+(#200, #225, #258); `CLUSTERMAP_CARPLAY_FRAME_SCALE` does, at some decoding cost.
+
 An iPhone that knew the car before the install keeps its old idea of the car
 and never asks for the cluster stream (Golf R). Once after installing: on the
 iPhone, `Settings` > `General` > `CarPlay` > the car > **Forget This Car**,

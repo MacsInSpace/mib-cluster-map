@@ -520,7 +520,8 @@ again. CarPlay then stays stock, so the adapter works, and the Android Auto
 map stays; only the CarPlay map on the cockpit goes. Reported working with
 the CarPlay map: Ottocast (Otto) Mini Pico (#58, #111), Carlinkit 5.0
 (#176), the adapter in #209, and on an A6 C7.5 `K1006_2` an Ottocast
-CA525-M2, a Junyong M2 and a Fenhang C2C (#228). Reported not working:
+CA525-M2, a Junyong M2 and a Fenhang C2C (#228). On A6/A7 C7.5 `K3663` (#258, #269): Carlinkit Mini Ultra 3 (2026),
+Ottocast Mini 3.0 and Ottocast Mini Pico 3 work. Reported not working:
 TrolinkTek 4 (#207), and an unbranded adapter that reaches the iPhone over
 Bluetooth only (#228): the ones that work connect to the iPhone over Wi-Fi.
 
@@ -622,6 +623,11 @@ place (`MapViewerKombiStateMapScale`, found in a SEAT `P4709` and a VW
 CarPlay map shows ([Features](Features.md#todo-vw-wheel-zoom), discussion
 #186). Some apps (Waze, some
 Chinese apps) don't follow the zoom at all.
+
+**Through a wireless CarPlay adapter the roller zoom often does nothing**,
+while it works with a cable on the same car (Ottocast Mini, #267; Carlinkit
+5.0, #269). The zoom steps are sent either way; the adapter doesn't pass
+them on to the iPhone.
 
 </details>
 
