@@ -39,6 +39,38 @@ phone ──USB──► gal (stock Android Auto program)
 Installer, menu and update scripts are in `scripts/`, `greenmenu/` and
 `swdl/`. `tools/` holds the profile finder and the update metadata builder.
 
+<a id="yield-file"></a>
+### Another app borrowing the cockpit (yield file)
+
+Another program on the unit that draws into the same cockpit window (for
+example MIBDash, which shows car data there) can ask for it while Android Auto
+is connected, instead of fighting our player for displayable 3 and
+`/tmp/stream-player.lock`:
+
+1. Create `/tmp/clustermap.yield`. Within about 2.5 s the focus controller
+   sends the secondary back to mode 2 (the phone stops streaming), stops our
+   player, which gives the stock map back, and spawns none while the file is
+   there. It logs `event=focus.yield result=start` once.
+2. Start your own player only once ours has gone: wait for
+   `/tmp/stream-player.lock` to be free (ours holds it while it runs).
+3. Touch the file at least every few minutes while you need the window. A file
+   left untouched for 10 minutes (measured on the monotonic clock, from the
+   last change of its mtime) is removed and the map comes back
+   (`result=return reason=expired`), so an app that dies cannot keep the map
+   away.
+4. When done: stop your player, give the stock map back, then remove the
+   file. The next controller step starts our player as usual
+   (`result=return reason=removed`).
+
+Neither the stop nor the missing player counts towards the five failed spawns
+after which the player is given up for the session, and no backoff is added.
+The file is off unless another app creates it; `/tmp` is RAM, so a reboot
+clears it, and the hook clears it once when `gal` starts. Only the focus
+controller (`GAL_FOCUS_CONTROL`, on by default) reads it. Stale players are
+killed by their path (`/proc/<pid>/exefile`, the paths we start ours from),
+so another app's `stream-player` in its own folder is left alone; by name
+only where process paths cannot be read.
+
 ## What was learned
 
 These shaped the design; changing them has broken things before.

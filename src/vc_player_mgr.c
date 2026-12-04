@@ -3,6 +3,7 @@
 #include "gal_hook.h"
 #include "vc_stream_out.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #ifdef __QNX__
@@ -58,27 +59,28 @@ static int is_runnable(const struct stat *st)
     return S_ISREG(st->st_mode) != 0;
 }
 
+/* Check persistent /navigation SSD first, then SD card mounts and current dir */
+static const char *const k_player_candidates[] = {
+    "/mnt/app/eso/bin/stream-player",
+    "/mnt/app/navigation/stream-player",
+    "/navigation/stream-player",
+    "/fs/sdb0/stream-player",
+    "/fs/sda0/stream-player",
+    "./stream-player",
+    "/tmp/stream-player",
+    NULL
+};
+
 static const char *find_player_binary(void)
 {
     int i;
+    const char *const *candidates = k_player_candidates;
     const char *custom = getenv("GAL_PLAYER_PATH");
     if (custom != NULL && *custom != '\0') {
         struct stat st;
         if (stat(custom, &st) == 0 && is_runnable(&st))
             return custom;
     }
-
-    /* Check persistent /navigation SSD first, then SD card mounts and current dir */
-    static const char *candidates[] = {
-        "/mnt/app/eso/bin/stream-player",
-        "/mnt/app/navigation/stream-player",
-        "/navigation/stream-player",
-        "/fs/sdb0/stream-player",
-        "/fs/sda0/stream-player",
-        "./stream-player",
-        "/tmp/stream-player",
-        NULL
-    };
 
     for (i = 0; candidates[i] != NULL; ++i) {
         struct stat st;
@@ -282,9 +284,63 @@ static void restore_display_async(const char *reason)
     (void)pthread_attr_destroy(&attr);
 }
 
+/* One of the paths we start our own player from. */
+static int is_own_player_path(const char *exe)
+{
+    int i;
+    const char *custom = getenv("GAL_PLAYER_PATH");
+
+    if (custom != NULL && *custom != '\0' && strcmp(exe, custom) == 0) return 1;
+    for (i = 0; k_player_candidates[i] != NULL; ++i)
+        if (strcmp(exe, k_player_candidates[i]) == 0) return 1;
+    return 0;
+}
+
 /*
- * fix=orphan_restore. slay exits with the number of processes it signalled;
- * a player killed with -9 cannot restore the display itself, so do it here.
+ * SIGKILL every process running our own player binary, matched by its path
+ * (/proc/<pid>/exefile) rather than by name: another app may run its own
+ * stream-player from its own folder (MIBDash, /mnt/persist/mibdash/bin), and
+ * a name match killed that one too. Returns how many were killed, or -1 when
+ * no process path could be read at all (then nothing was killed).
+ */
+static int kill_own_players(void)
+{
+    DIR *dir = opendir("/proc");
+    struct dirent *e;
+    pid_t self = getpid();
+    int killed = 0;
+    int readable = 0;
+
+    if (dir == NULL) return -1;
+    while ((e = readdir(dir)) != NULL) {
+        char path[48];
+        char exe[256];
+        char *end;
+        long pid = strtol(e->d_name, &end, 10);
+        int fd;
+        ssize_t n;
+
+        if (e->d_name[0] == '\0' || *end != '\0' || pid <= 0 || (pid_t)pid == self) continue;
+        (void)snprintf(path, sizeof path, "/proc/%ld/exefile", pid);
+        fd = open(path, O_RDONLY);
+        if (fd < 0) continue;
+        n = read(fd, exe, sizeof exe - 1u);
+        (void)close(fd);
+        if (n <= 0) continue;
+        exe[n] = '\0';
+        while (n > 0 && (exe[n - 1] == '\n' || exe[n - 1] == '\0')) exe[--n] = '\0';
+        ++readable;
+        if (is_own_player_path(exe) && kill((pid_t)pid, SIGKILL) == 0) ++killed;
+    }
+    (void)closedir(dir);
+    return readable != 0 ? killed : -1;
+}
+
+/*
+ * fix=orphan_restore. Only our own player (kill_own_players); slay by name
+ * only where process paths cannot be read. slay exits with the number of
+ * processes it signalled. A player killed with -9 cannot restore the display
+ * itself, so do it here.
  */
 static void kill_orphan_players(void)
 {
@@ -297,12 +353,20 @@ static void kill_orphan_players(void)
     int i;
     int killed;
 
+    killed = kill_own_players();
+    if (killed >= 0) {
+        if (killed != 0)
+            gal_hook_logf("event=player.orphan_check killed=%d match=path fix=orphan_restore", killed);
+        if (killed > 0) restore_display_sync("orphan_killed");
+        return;
+    }
     for (i = 0; paths[i] != NULL; ++i)
         if (stat(paths[i], &st) == 0) { path = paths[i]; break; }
     if (path == NULL) {
         gal_hook_log("event=player.orphan_check result=skipped reason=no_slay fix=orphan_restore");
         return;
     }
+    gal_hook_log("event=player.orphan_check match=name reason=no_proc_exefile fix=orphan_restore");
     killed = run_helper(path, argv, envp, 1000);
     if (killed != 0)
         gal_hook_logf("event=player.orphan_check killed=%d fix=orphan_restore", killed);
@@ -357,7 +421,7 @@ void vc_player_start(void)
             g_orphans_checked = 1;
             kill_orphan_players();
         }
-    } else
+    } else if (kill_own_players() < 0)
         (void)system("slay -9 -f -q stream-player 2>/dev/null");
 #endif
     bin = find_player_binary();
