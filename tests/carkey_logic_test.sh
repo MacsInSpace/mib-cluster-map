@@ -51,6 +51,7 @@ check "odd jobs passed on" "not a key; null; null;" "$(line 'odd jobs')"
 check "switched to log: nothing sent, key stock" "press 7; release 7;" "$(line logmode)"
 check "  and nothing sent" "presses 4, raised 0|(nothing)" "$(state logmode)|$(line 'popups logmode')"
 check "switched off: nothing sent, key stock" "presses 4, raised 0|press 7; release 7;" "$(state off)|$(line off)"
+check "stock changes on the HMI thread only" "none|true" "$(line 'off HMI thread')|$(line posted)"
 grep -q 'lift mode not available (60036 = 1)' "$T/log" && echo "ok    log: not available" || { echo "FAIL  no 'not available' line"; fail=1; }
 grep -q 'log only: nothing sent' "$T/log" && echo "ok    log: log only" || { echo "FAIL  no 'log only' line"; fail=1; }
 grep -q '3 s later: .*60121' "$T/log" && echo "ok    log: state after" || { echo "FAIL  no 'later' line"; fail=1; }

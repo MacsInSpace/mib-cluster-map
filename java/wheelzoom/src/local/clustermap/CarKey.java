@@ -39,11 +39,17 @@ import java.lang.reflect.Method;
  * touch /tmp/clustermap-carkey-off: CAR as stock until the next boot.
  * Log: /tmp/clustermap-carkey.log, at most 128 KiB.
  *
+ * Threads: this class's own thread reads the settings, the key times and
+ * model values, and decides. The lift button's press and the banner are done
+ * on the HMI's thread (Hmi.post), which owns the models and pop-ups. While
+ * the CAR key is off, the thread looks again every 2 s (the settings' own
+ * pace), not every 250 ms.
+ *
  * Stock classes are reached by reflection, except the three types the filter
  * has to name (IJobFilter, Job, KeyEvent), which are compiled against stubs
  * and never packaged. Java 1.2 class library and language.
  */
-public final class CarKey implements Runnable {
+public final class CarKey implements Runnable, HmiJob {
     static final int OFF_MODE = 0, LOG_MODE = 1, LIFT_MODE = 2;
 
     /* The firmware has two CAR codes (KeyEvent.KEY_CAR, KEY_CAR_TRAFFIC); no log
@@ -94,8 +100,17 @@ public final class CarKey implements Runnable {
     private static long afterAt;
     /* The banner we put up: removed at popupUntil (0: none up), then the
      * labels get their old texts back. Worker thread only. */
-    private static long popupUntil;
-    private static String oldLine1, oldLine2;
+    private static volatile long popupUntil;
+    private static String oldLine1, oldLine2;      // HMI thread only
+    /* The banner's lines for the next job (set before it is posted). */
+    private static volatile String nextLine1, nextLine2;
+    private static boolean fallbackNoted;
+
+    /* Jobs for the HMI thread (hmiRun). */
+    private static final int JOB_LIFT = 1, JOB_BANNER = 2, JOB_BANNER_DOWN = 3;
+    /* While off: how often the thread looks again (the settings are re-read
+     * every 2 s anyway). */
+    private static final long IDLE_MS = 2000L;
 
     private CarKey() {
     }
@@ -164,11 +179,12 @@ public final class CarKey implements Runnable {
                     log(new StringBuffer("3 s later: ").append(state()).toString());
                 }
                 if (popupUntil != 0 && System.currentTimeMillis() >= popupUntil) {
-                    popupDown();
+                    popupUntil = 0;
+                    onHmi(JOB_BANNER_DOWN);
                 }
                 synchronized (WAKE) {
                     if (!changed) {
-                        long wait = 250L;
+                        long wait = recording || popupUntil != 0 ? 250L : IDLE_MS;
                         if (downAt != 0 && !handled) {
                             wait = Math.max(10L, Math.min(wait, downAt + holdMs - System.currentTimeMillis()));
                         }
@@ -234,14 +250,15 @@ public final class CarKey implements Runnable {
             } else if (available != 0) {
                 log(new StringBuffer(64).append("lift mode not available (60036 = ").append(available)
                         .append("): nothing sent").toString());
-                popup("Car lift not available", "");
+                nextLine1 = "Car lift not available";
+                nextLine2 = "";
+                onHmi(JOB_BANNER);
             } else if (stillWanted()) {
                 int raised = choice(LIFT_STATE);
-                if (press()) {
-                    // Line 2 is a short row that clips descenders (g, p, y): none here.
-                    popup(raised == 1 ? "Lowering car" : "Raising car",
-                            raised == 1 ? "Hold CAR to raise" : "Hold CAR to lower");
-                }
+                // Line 2 is a short row that clips descenders (g, p, y): none here.
+                nextLine1 = raised == 1 ? "Lowering car" : "Raising car";
+                nextLine2 = raised == 1 ? "Hold CAR to raise" : "Hold CAR to lower";
+                onHmi(JOB_LIFT);
             }
             afterAt = System.currentTimeMillis() + AFTER_MS;
         } catch (Throwable t) {
@@ -261,6 +278,31 @@ public final class CarKey implements Runnable {
                     .append(", 60121 (raised: 1) = ").append(choice(LIFT_STATE)).toString();
         } catch (Throwable t) {
             return "state unreadable: ".concat(String.valueOf(t));
+        }
+    }
+
+    /* Hands a job to the HMI thread; says once if that was not possible. */
+    private static void onHmi(int job) {
+        if (!Hmi.post(new CarKey(), job) && !fallbackNoted) {
+            fallbackNoted = true;
+            log("HMI thread not reached: changes made on this thread instead");
+        }
+    }
+
+    /** On the HMI thread (Hmi): the press and the banner. Never throws. */
+    public void hmiRun(int job) {
+        try {
+            if (job == JOB_LIFT) {
+                if (press()) {
+                    popup(nextLine1, nextLine2);
+                }
+            } else if (job == JOB_BANNER) {
+                popup(nextLine1, nextLine2);
+            } else if (job == JOB_BANNER_DOWN) {
+                popupDown();
+            }
+        } catch (Throwable t) {
+            note("HMI job failed: ", t);
         }
     }
 
@@ -315,7 +357,6 @@ public final class CarKey implements Runnable {
 
     /* Removes the banner and puts the labels' texts back. */
     private static void popupDown() {
-        popupUntil = 0;
         try {
             Object s = service();
             if (s != null) {

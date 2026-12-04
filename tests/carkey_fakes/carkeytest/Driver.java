@@ -41,6 +41,7 @@ public final class Driver {
 
     public static final class Button implements ButtonModelApp {
         public void keyPressed(int a, int b) {
+            de.audi.atip.hmi.event.TestHmiThread.check("lift press");
             presses++;
             if (available == 0) raised = 1 - raised;
         }
@@ -58,13 +59,18 @@ public final class Driver {
         final HMIService s = new HMIService() {
             public EventDispatcherAdmin getEventDispatcherAdmin() { return admin; }
             public int getCurrentScreenID() { return 40149; }
+            public de.audi.atip.hmi.event.EventDispatcher getEventDispatcher() {
+                return de.audi.atip.hmi.event.TestHmiThread.INSTANCE;
+            }
             public void showPartialPopup(int t, int id) {
+                de.audi.atip.hmi.event.TestHmiThread.check("banner up");
                 synchronized (popups) {
                     popups.append("show ").append(t).append('/').append(id).append(' ').append(line1).append(" | ")
                             .append(line2).append("; ");
                 }
             }
             public void removePartialPopup(int t, int id) {
+                de.audi.atip.hmi.event.TestHmiThread.check("banner down");
                 synchronized (popups) { popups.append("remove ").append(t).append('/').append(id).append("; "); }
             }
         };
@@ -86,7 +92,10 @@ public final class Driver {
                     public Object getSystemModel(final int id) {
                         if (id != 371 && id != 372) return null;
                         return new LabelModelApp() {
-                            public void setText(String t) { if (id == 371) line1 = t; else line2 = t; }
+                            public void setText(String t) {
+                                de.audi.atip.hmi.event.TestHmiThread.check("banner text");
+                                if (id == 371) line1 = t; else line2 = t;
+                            }
                             public String getText() { return id == 371 ? line1 : line2; }
                         };
                     }
@@ -128,6 +137,8 @@ public final class Driver {
         write(conf, "CLUSTERMAP_CAR_KEY=0\n");
         step("off", 7, 1300);
         Thread.sleep(3200);                          // the 3 s line
+        System.out.println("off HMI thread: " + de.audi.atip.hmi.event.TestHmiThread.offThread());
+        System.out.println("posted: " + (de.audi.atip.hmi.event.TestHmiThread.posted() > 0));
     }
 
     static void write(String conf, String text) throws Exception {

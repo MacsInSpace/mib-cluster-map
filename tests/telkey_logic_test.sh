@@ -44,6 +44,7 @@ CLUSTERMAP_TEL_KEY=smartphone
 CLUSTERMAP_TEL_KEY_LED=1
 ' switch
 check "TEL with CarPlay on a nav screen: held back" "(nothing)" "$(line tel-nav)"
+check "flip and light on the HMI thread only" "none|true" "$(line 'off HMI thread')|$(line posted)"
 check "  and 1126 flipped, smartphone screen up" "240000, 1126 = 0" "$(line 'screen after tel-nav')"
 check "TEL on the smartphone screen: stock" "press 4; release 4;" "$(line tel-smartphone)"
 check "TEL with no phone: stock" "press 4; release 4;" "$(line tel-nophone)"

@@ -19,6 +19,11 @@ import java.lang.reflect.Method;
  * here is passed on as a press and release of 240002 or 240003, through the
  * stock ButtonModel, exactly as the car's own next/previous keys arrive.
  *
+ * Threads: the button listeners are called by the HMI on its own thread, so
+ * the remapped presses are sent from there; putting our listener in front of
+ * the stock one is done there too (Hmi.post). This class's own thread only
+ * reads the settings, every 2 s.
+ *
  * Settings: the unit's own copy of gal_dualscreen.conf, read again whenever
  * it changes (checked every 2 s), so the green menu's switches
  * (ClusterMapWheelKeys, scripts/menu_switch.sh) count at once:
@@ -51,7 +56,7 @@ import java.lang.reflect.Method;
  * Log: /tmp/clustermap-wheelkeys.log. touch /tmp/clustermap-wheelkeys-off
  * passes every key on unchanged until the next boot.
  */
-public final class WheelKeys implements Runnable {
+public final class WheelKeys implements Runnable, HmiJob {
     static final int NEXT = 240002;
     static final int PREV = 240003;
     private static final int PTT = 140001;
@@ -93,7 +98,25 @@ public final class WheelKeys implements Runnable {
     private static volatile KeyTap voiceTap;
     private static long confStamp = -1;
 
+    /* Jobs for the HMI thread (hmiRun): put our listener in front, logging
+     * each model's state or only what changed. */
+    private static final int JOB_WRAP = 1, JOB_WRAP_REPORT = 2;
+    private static boolean fallbackNoted;
+
     private WheelKeys() {
+    }
+
+    /** On the HMI thread (Hmi): our listener in front of each watched model.
+     * The listeners themselves are called on that thread by the HMI. */
+    public void hmiRun(int job) {
+        try {
+            int[] ids = watched();
+            for (int i = 0; i < ids.length; i++) {
+                wrap(ids[i], job == JOB_WRAP_REPORT);
+            }
+        } catch (Throwable t) {
+            note("wrap failed: ", t);
+        }
     }
 
     /** From the wheel-zoom timer's constructor; only the first call counts. */
@@ -123,9 +146,11 @@ public final class WheelKeys implements Runnable {
             try {
                 boolean changed = reload();
                 if (mode != OFF_MODE) {
-                    int[] ids = watched();
-                    for (int i = 0; i < ids.length; i++) {
-                        wrap(ids[i], changed || rounds % 30 == 0);
+                    // On the HMI thread, which owns the button models (Hmi).
+                    if (!Hmi.post(new WheelKeys(), changed || rounds % 30 == 0 ? JOB_WRAP_REPORT : JOB_WRAP)
+                            && !fallbackNoted) {
+                        fallbackNoted = true;
+                        log("HMI thread not reached: listeners set on this thread instead");
                     }
                 }
                 rounds++;
