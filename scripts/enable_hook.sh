@@ -891,6 +891,39 @@ if [ "$CONF_PRIOCAP" = auto ]; then
         echo "WARNING: could not fill in the player priority setting; it stays off." >&2
     fi
 fi
+# Settings shipped as "auto": the tested value where profiles.conf gives
+# this train the word (confirmed on a second car of that train), 0 elsewhere.
+# The owner's own value (on the card or from the green menu) is not "auto"
+# and is left alone. Resolved after the owner's lines were saved above, so
+# the next install still sees "auto" as the shipped default.
+AUTO_ON=
+auto_setting()
+{
+    grep -q "^$1=auto[ 	]*\$" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null || return 0
+    if train_has "$PROFILES" "$TRAIN" "$2"; then AS_VAL=$3; else AS_VAL=0; fi
+    if sed "s/^$1=auto[ 	]*\$/$1=$AS_VAL/" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
+           > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+       mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+        if [ "$AS_VAL" != 0 ]; then AUTO_ON="$AUTO_ON $1=$AS_VAL"; fi
+    else
+        rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
+        echo "WARNING: could not fill in $1; it stays off." >&2
+    fi
+    return 0
+}
+# ackframe: Skoda P4526, two cars in #224 (2026-12).
+auto_setting GAL_ACK_EVERY_FRAME ackframe 1
+# k3663keys: Audi A6/A7 C7.5 K3663, the green menu's "all on" for each,
+# confirmed on more cars (#254, #258). Read by the wheel-zoom jar. The TEL
+# light already defaults to "any".
+auto_setting CLUSTERMAP_WHEEL_KEYS k3663keys remap
+auto_setting CLUSTERMAP_MEDIA_TEXT_TAB k3663keys 1
+auto_setting CLUSTERMAP_MEDIA_TEXT_ROWS k3663keys 1
+auto_setting CLUSTERMAP_MEDIA_TEXT_HEADER k3663keys 1
+auto_setting CLUSTERMAP_TEL_KEY k3663keys smartphone
+if [ -n "$AUTO_ON" ]; then
+    echo "On by default on $TRAIN (tested there; set the line to 0 on the card, or use the green menu, to turn one off):$AUTO_ON"
+fi
 # Audi A4 B9 (AUG22) shows its cockpit map in context 72, not 70 (#14). The
 # shipped 70 is changed in the installed copy; any other number is kept.
 if [ "$CAR_CONTEXT" != 70 ] &&
@@ -1938,15 +1971,15 @@ if [ -z "$WZ_WHY" ]; then
         elif [ "$WZ_NAME" = wheelzoom ] && [ "$WK" = log ]; then
             echo "Wheel keys: log only: presses go to /tmp/clustermap-wheelkeys.log and on to the car unchanged."
         elif [ "$WZ_NAME" = wheelzoom ]; then
-            echo "Wheel keys: off (the default; green menu > ClusterMap > ClusterMapWheelKeys > 2, or CLUSTERMAP_WHEEL_KEYS=remap, turns them on)."
+            echo "Wheel keys: off (green menu > ClusterMap > ClusterMapWheelKeys > 2, or CLUSTERMAP_WHEEL_KEYS=remap, turns them on)."
         elif [ -n "$WK" ]; then
             echo "Wheel keys: not installed, they need the steering-wheel zoom jar (wheelzoom), not $WZ_NAME."
         fi
         if [ "$WZ_NAME" = wheelzoom ]; then
             # Read by the jar itself (MediaText, TelKey, CarKey); these lines only say
             # where they are switched on.
-            echo "Cockpit media tab: off by default; green menu > ClusterMap > ClusterMapMediaText switches on the track title in the tab, rows without Track:/Artist:/Album: and the hidden Apple CarPlay line, together (2) or one by one."
-            echo "TEL key: off by default; green menu > ClusterMap > ClusterMapTelKey (6: all on) makes TEL open the phone's screen while CarPlay or Android Auto is connected, and light up."
+            echo "Cockpit media tab: as set in gal_dualscreen.conf (auto: on for K3663); green menu > ClusterMap > ClusterMapMediaText switches on the track title in the tab, rows without Track:/Artist:/Album: and the hidden Apple CarPlay line, together (2) or one by one."
+            echo "TEL key: as set in gal_dualscreen.conf (auto: on for K3663); green menu > ClusterMap > ClusterMapTelKey (6: all on) makes TEL open the phone's screen while CarPlay or Android Auto is connected, and light up."
             echo "CAR key: off by default; green menu > ClusterMap > ClusterMapCarKey (2: on) makes holding CAR raise or lower a car with air suspension (lift mode)."
         fi
     else

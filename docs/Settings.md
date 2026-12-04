@@ -283,12 +283,13 @@ On Skoda, output 1 reports as 0×0.
 </details>
 
 <details>
-<summary><code>GAL_ACK_EVERY_FRAME</code>: cockpit map lagging the centre screen (shipped: off)</summary>
+<summary><code>GAL_ACK_EVERY_FRAME</code>: cockpit map lagging the centre screen (shipped: <code>auto</code>)</summary>
 
 If the cockpit map runs a second or more behind (most with 720p), `1` makes
 the player acknowledge every picture so the phone never runs ahead of the
-decoder. AMDFX60's Skoda fork went from about 2 s to 34-308 ms. Not yet
-car-tested in this project.
+decoder. AMDFX60's Skoda fork went from about 2 s to 34-308 ms. `auto` uses
+1 on Skoda `P4526`, where two owners run it (#224), and 0 elsewhere; `1` or
+`0` decides on any car.
 
 </details>
 

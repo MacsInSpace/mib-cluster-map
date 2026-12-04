@@ -56,6 +56,18 @@ expect install CLUSTERMAP_INSTALL_OK
 # No warning about something this unit does not have.
 if grep -q "older cluster renderer" /tmp/install.result; then res install.no_false_warning FAIL "`grep -m1 'older cluster renderer' /tmp/install.result | cut -c1-90`"; else res install.no_false_warning PASS -; fi
 if [ -f $CARD/_Swdlautorun.txt ] && [ ! -f $CARD/Swdlautorun.txt ]; then res install.autorun_off PASS -; else res install.autorun_off FAIL "Swdlautorun.txt still armed"; fi
+# "auto" settings: none left in the installed copy, and on only where the
+# train has the word (K3663 wheel keys, P4526 ACK every frame).
+IC=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
+if grep -q '^[A-Z_]*=auto[ 	]*$' $IC 2>/dev/null && ! grep -q '^GAL_PLAYER_PRIORITY_CAP=auto' $IC; then
+    res install.auto_resolved FAIL "`grep -m2 '=auto' $IC | tr '\n' ' '`"
+else res install.auto_resolved PASS -; fi
+case "`cat /net/rcc/dev/shmem/version.txt`" in
+    *K3663*) WANT_WK=remap WANT_ACK=0 ;; *P4526*) WANT_WK=0 WANT_ACK=1 ;; *) WANT_WK=0 WANT_ACK=0 ;;
+esac
+GOT_WK=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS=//p' $IC | head -1`; GOT_ACK=`sed -n 's/^GAL_ACK_EVERY_FRAME=//p' $IC | head -1`
+if [ "$GOT_WK/$GOT_ACK" = "$WANT_WK/$WANT_ACK" ]; then res install.auto_values PASS "$GOT_WK/$GOT_ACK"
+else res install.auto_values FAIL "wheel keys $GOT_WK (want $WANT_WK), ack $GOT_ACK (want $WANT_ACK)"; fi
 snap /tmp/snap1
 
 # 3. every file the install added is replaced by the next install (the stale
