@@ -307,10 +307,10 @@ gal hook writes `/tmp/clustermap-rgd.state` (`GAL_NAV_RGD_STATE=1`,
 into the Audi arrow (`[element, direction]`, as the car's own navigation
 sends it), and `SideStreets` adds the side streets at crossings and
 roundabouts. It goes through the navigation's own `ClusterService`
-(`updateRgActive`, `updateRGIString`, `refreshDistanceToNextManeuver`); if
-the HUD has not asked for its route frame (DDP2 frame 5) within 3 s, it
-writes that frame itself for the rest of the drive
-(`CLUSTERMAP_RGD_PATH=direct` forces that).
+(`updateRgActive`, `updateRGIString`, `refreshDistanceToNextManeuver`). If
+the HUD has not asked for its route frame (DDP2 frame 5) within 3 s, the
+log says so; only `CLUSTERMAP_RGD_PATH=direct` makes the jar write that
+frame itself. On the A6 the HUD took it on every drive.
 
 - **The distance bar** is the metres still to go, from 200 m (full) down to
   0, and hidden further out: the HUD draws the value / 200, and the car's

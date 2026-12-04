@@ -371,10 +371,10 @@ public final class ManeuverMapper {
                 || maneuverType == MT_U_TURN_AT_ROUNDABOUT
                 || (maneuverType >= MT_ROUNDABOUT_EXIT_1 && maneuverType <= MT_ROUNDABOUT_EXIT_19)) {
             if (maneuverType >= MT_ROUNDABOUT_EXIT_1 && maneuverType <= MT_ROUNDABOUT_EXIT_19) {
-                return "RND EX" + (maneuverType - MT_ROUNDABOUT_EXIT_1 + 1);
+                return new StringBuffer("RND EX").append(maneuverType - MT_ROUNDABOUT_EXIT_1 + 1).toString();
             }
             if (exitInfo != null && exitInfo.length() > 0 && exitInfo.length() <= 4) {
-                return "RND " + exitInfo;
+                return new StringBuffer("RND ").append(exitInfo).toString();
             }
             return "RND";
         }

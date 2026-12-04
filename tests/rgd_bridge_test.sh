@@ -8,18 +8,11 @@
 #  2. GfxKeep: the stock path (ClusterService.updateRgActive, updateRGIString,
 #     refreshDistanceToNextManeuver, travelParameters), torn reads (end=<seq>
 #     must be the last line), rgActive re-assertion, reroute hold, the 800 ms
-#     zero-state grace, the 3-second Frame 5 fallback to the direct DDP2 path,
+#     zero-state grace, no direct DDP2 writes unless CLUSTERMAP_RGD_PATH=direct,
 #     and the reader staying off without GAL_NAV_RGD_STATE=1.
 # Uses the unit's /tmp file names on the host, saved and put back.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-for JCAND in "${JDK8_HOME:-}" "$ROOT"/../rs7-sdcard/tools/jxe2jar/jvms/*/zulu-8.jdk/Contents/Home; do
-    if [ -n "$JCAND" ] && [ -x "$JCAND/bin/javac" ]; then
-        export PATH="$JCAND/bin:$PATH"
-        break
-    fi
-done
-
 "$ROOT/java/gfxkeep/build.sh" "$ROOT/build" >/dev/null
 
 T=$(mktemp -d)
@@ -602,26 +595,39 @@ public class RunRgdTest {
             throw new IllegalStateException("Normal route_state=0 did not clear after 800ms grace");
         }
 
-        /* 6. Auto-fallback: when Frame 5 stays unconfirmed (req5=0) for >=3000 ms, switch to direct path */
+        /* 6. Frame 5 not taken (req5=0) for >=3000 ms: by default the reader
+         *    stays on the stock path and only logs it; it writes the HUD frame
+         *    itself only with CLUSTERMAP_RGD_PATH=direct. */
         stateCls.getField("simulateConfirmFrame5").setBoolean(null, false);
         stateCls.getField("frame5Req").setInt(null, 0);
         writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=17").replace("end=12", "end=17"));
         stepRgd.invoke(gk, new Object[] {new Long(30000L), Boolean.FALSE});
-        if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
-            throw new IllegalStateException("Switched to direct before 3s verification window");
-        }
         stepRgd.invoke(gk, new Object[] {new Long(33200L), Boolean.FALSE});
-        if (stateCls.getField("directManeuverCalls").getInt(null) == 0
-                || stateCls.getField("directFrame5Req").getInt(null) != 1) {
-            throw new IllegalStateException("Auto-fallback to direct DDP2 path did not fire at 3.2s");
+        stepRgd.invoke(gk, new Object[] {new Long(36000L), Boolean.FALSE});
+        if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Wrote the HUD frame directly without CLUSTERMAP_RGD_PATH=direct");
+        }
+        if (readLog().indexOf("RGD stock path: Frame 5 not active after") < 0) {
+            throw new IllegalStateException("Frame 5 not taken, but not logged:\n" + readLog());
         }
 
-        /* End Step 6 CarPlay session cleanly before starting Android Auto session */
+        /* End Step 6 session, then the same drive with CLUSTERMAP_RGD_PATH=direct */
         new File("/tmp/clustermap-rgd.state").delete();
-        stepRgd.invoke(gk, new Object[] {new Long(34000L), Boolean.FALSE});
-        Field fallbackField = gkCls.getDeclaredField("stockFallbackTriggered");
-        fallbackField.setAccessible(true);
-        fallbackField.setBoolean(gk, false);
+        stepRgd.invoke(gk, new Object[] {new Long(37000L), Boolean.FALSE});
+        writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\nCLUSTERMAP_RGD_PATH=direct\n");
+        refreshCfg.invoke(gk, new Object[] {new Long(38000L), Boolean.TRUE});
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=19").replace("end=12", "end=19"));
+        stepRgd.invoke(gk, new Object[] {new Long(38000L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(38500L), Boolean.FALSE});
+        if (stateCls.getField("directManeuverCalls").getInt(null) == 0
+                || stateCls.getField("directFrame5Req").getInt(null) != 1) {
+            throw new IllegalStateException("CLUSTERMAP_RGD_PATH=direct did not write the HUD frame");
+        }
+        new File("/tmp/clustermap-rgd.state").delete();
+        stepRgd.invoke(gk, new Object[] {new Long(39000L), Boolean.FALSE});
+        writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\n");
+        refreshCfg.invoke(gk, new Object[] {new Long(39500L), Boolean.TRUE});
+        cfgRead.setLong(gk, 0L);
 
         /* 7. Mid-route USB cable yank + Android Auto 1-hour highway silence (no CarPlay files):
          *    While writer pid=4242 is alive in /proc, HUD stays active even 1 hour past lastModified;
@@ -720,13 +726,12 @@ public class RunRgdTest {
         String logText = readLog();
         if (logText.indexOf("RGD stock re-assert") < 0
                 || logText.indexOf("RGD reroute hold") < 0
-                || logText.indexOf("RGD stock path fallback") < 0
                 || logText.indexOf("writer pid 4242 exited") < 0
                 || logText.indexOf("supervisor exited") < 0) {
             throw new IllegalStateException("Expected diagnostic log entries missing:\n" + logText);
         }
 
-        System.out.println("GFXKEEP_RGD_STOCK_AND_FALLBACK_OK");
+        System.out.println("GFXKEEP_RGD_STOCK_AND_DIRECT_OK");
     }
 }
 EOF

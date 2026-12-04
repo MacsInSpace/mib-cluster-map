@@ -37,23 +37,14 @@ if [ -n "${IBM_JDK_DIR:-}" ]; then
          /ibmjdk/bin/javac -source 1.2 -target 1.2 -nowarn -d /out @/tmp/srcs'
     HOW="IBM javac 1.2 target"
 else
-    JAVAC="javac"
-    if ! javac -version 2>&1 | grep -q ' 1\.8\.'; then
-        for JCAND in "${JDK8_HOME:-}" "$ROOT"/../rs7-sdcard/tools/jxe2jar/jvms/*/zulu-8.jdk/Contents/Home; do
-            if [ -n "$JCAND" ] && [ -x "$JCAND/bin/javac" ]; then
-                JAVAC="$JCAND/bin/javac"
-                break
-            fi
-        done
-    fi
-    command -v "$JAVAC" >/dev/null || [ -x "$JAVAC" ] || { echo "ERROR: javac is needed (any JDK 8 or newer)"; exit 1; }
+    command -v javac >/dev/null || { echo "ERROR: javac is needed (any JDK 8 or newer)"; exit 1; }
     SRCS=()
     while IFS= read -r f; do SRCS+=("$f"); done < <(find "$HERE/src" "$HERE/stubs" -name '*.java' | sort)
-    if "$JAVAC" -version 2>&1 | grep -q ' 1\.8\.'; then
-        echo "Compiling with JDK 8 javac -source 1.2 -target 1.2"
-        "$JAVAC" -source 1.2 -target 1.2 -nowarn -encoding UTF-8 -d "$T/classes" "${SRCS[@]}" 2>&1 \
+    if javac -version 2>&1 | grep -q ' 1\.8\.'; then
+        echo "Compiling with the host JDK 8 javac -source 1.2 -target 1.2"
+        javac -source 1.2 -target 1.2 -nowarn -encoding UTF-8 -d "$T/classes" "${SRCS[@]}" 2>&1 \
             | grep -v -e 'bootstrap class path' -e 'obsolete' -e 'suppress warnings' -e '^[0-9]* warnings*$' || true
-        HOW="JDK 8 javac, 1.2 target"
+        HOW="host JDK 8 javac, 1.2 target"
     else
         echo "Compiling with the host javac --release 8, then frames stripped to version 46"
         javac --release 8 -nowarn -encoding UTF-8 -d "$T/classes" "${SRCS[@]}"
