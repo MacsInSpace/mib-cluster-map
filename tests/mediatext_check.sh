@@ -46,6 +46,21 @@ has $C.CombiChoiceLabel "class $C.CombiChoiceLabel extends $C.AbstractCombiLabel
 has $C.CombiChoiceLabel 'private int[] textIds;'
 has $C.CombiChoiceLabel 'public void setContent(int[])'
 has $C.CombiScreen "class $C.CombiScreen extends $V.ScreenWidget"
+# Own tab texts (TAB=full, RADIO=1): written, marked, sent on a repaint.
+has $V.AbstractLabelWidget 'public void setText(java.lang.String)'
+has $V.AbstractLabelWidget 'protected void updateText()'
+has $V.AbstractWidget 'public void setInvalid(boolean)'
+has $C.CombiLabel 'public void setInvalid(boolean)'
+has $C.CombiLabel 'private int logicalID;'
+has $C.CombiScreen 'public void triggerRepaint()'
+# RT+ artist and title: the label models the tuner writes (EU).
+has de.audi.tghu.tuner.app.amfm.SimpleNpsLabelMgr 'implements de.audi.tghu.tuner.app.amfm.INowPlayingScreenLabels'
+has de.audi.tghu.tuner.app.AbstractRTPlusHandler 'class de.audi.tghu.tuner.app.AbstractRTPlusHandler'
+M=$(javap -c -p -cp "$LSD" de.audi.tghu.tuner.app.TunerModelBank 2>/dev/null)
+for want in 'sipush        10098' 'sipush        10099' 'sipush        10101' 'sipush        10102'; do
+    if echo "$M" | grep -F -- "$want" >/dev/null; then echo "ok    TunerModelBank: $want"
+    else echo "FAIL  TunerModelBank: $want"; fail=1; fi
+done
 # The screen this was written for: its id, texts and routing tables.
 F=$(javap -c -p -cp "$LSD" de.audi.tghu.combi.hmi.CombiScreenFactory 2>/dev/null |
     sed -n '/public static de.audi.atip.hmi.view.Screen kombiTerminalModePlay(/,/areturn/p')
@@ -54,5 +69,18 @@ for want in 'int 190961' 'int 190962' 'int 190963' 'int 190964' 'int 190978' 'in
             'CombiScreen.setReplacementWidgets' 'CombiScreen.setViews'; do
     if echo "$F" | grep -F -- "$want" >/dev/null; then echo "ok    kombiTerminalModePlay: $want"
     else echo "FAIL  kombiTerminalModePlay: $want"; fail=1; fi
+done
+# The radio screens: id, the station name (10023) routed to CombiLabels with
+# logical widget ids.
+for r in 'kombiTunSelectFM int 190191 int 190233' 'kombiTunSelectDAB int 190110 int 190004' \
+         'kombiTunSelectDABD4 int 190190 int 190654'; do
+    set -- $r
+    R=$(javap -c -p -cp "$LSD" de.audi.tghu.combi.hmi.CombiScreenFactory 2>/dev/null |
+        sed -n "/public static de.audi.atip.hmi.view.Screen $1(/,/areturn/p")
+    for want in "$2 $3" "$4 $5" 'sipush        10023' 'CombiLabel."<init>"' 'CombiLabel.setLogicalWidgetID' \
+                'CombiScreen.setReplacementWidgets'; do
+        if echo "$R" | grep -F -- "$want" >/dev/null; then echo "ok    $1: $want"
+        else echo "FAIL  $1: $want"; fail=1; fi
+    done
 done
 [ $fail = 0 ] && echo MEDIATEXT_CHECK_OK || { echo "MEDIATEXT_CHECK_FAILED: do not install on this lsd.jxe"; exit 1; }

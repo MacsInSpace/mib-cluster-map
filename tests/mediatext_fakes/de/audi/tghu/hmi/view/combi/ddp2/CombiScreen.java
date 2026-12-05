@@ -9,6 +9,11 @@ public class CombiScreen extends de.audi.tghu.hmi.view.ScreenWidget {
     public CombiLabel tab = new CombiLabel();
     public CombiChoiceLabel header = new CombiChoiceLabel();
     public CombiMultiline row1 = new CombiMultiline(), row2 = new CombiMultiline(), row3 = new CombiMultiline();
+    /* Radio screens: another label the station name updates (not the tab). */
+    public CombiLabel other = new CombiLabel();
+    /* What the cockpit was last sent for the tab, and how many repaints. */
+    public String cockpit;
+    public int repaints;
 
     public CombiScreen(int id) { super(id); }
 
@@ -26,7 +31,35 @@ public class CombiScreen extends de.audi.tghu.hmi.view.ScreenWidget {
         s.tab.processTextReplacementUpdateEvent(); s.header.processTextReplacementUpdateEvent();
         s.header.forceUpdate(); s.row1.processTextReplacementUpdateEvent();
         s.row2.processTextReplacementUpdateEvent(); s.row3.processTextReplacementUpdateEvent();
+        s.triggerRepaint();
         return s;
+    }
+
+    /* kombiTunSelectFM (190191, tab text 190233) or kombiTunSelectDAB
+     * (190110, tab text 190004): the tab is the CombiLabel with logical
+     * widget 0 that model 10023, the station name, updates; another label
+     * of that model comes first in its slot. */
+    public static CombiScreen radio(int id, int tabText) {
+        CombiScreen s = new CombiScreen(id);
+        s.other.setLogicalWidgetID(4); s.other.setTextId(190004); s.other.setReplacementIDs(new int[] {10023});
+        s.tab.setLogicalWidgetID(0); s.tab.setTextId(tabText); s.tab.setReplacementIDs(new int[] {10023});
+        s.setViews(new int[] {223}, new HMIView[][] {{}});
+        s.setReplacementWidgets(new int[] {269, 10017, 10023, 10078},
+            new AbstractWidget[][] {{}, {}, {s.other, s.tab}, {}});
+        s.other.processTextReplacementUpdateEvent(); s.tab.processTextReplacementUpdateEvent();
+        s.triggerRepaint();
+        return s;
+    }
+
+    /* CombiScreen.paint -> refreshTerminal: the cockpit gets a label's text
+     * only here, and only when the label is marked invalid. */
+    public void triggerRepaint() {
+        de.audi.atip.hmi.event.TestHmiThread.check("repaint");
+        this.repaints++;
+        if (this.tab.invalid) {
+            this.cockpit = this.tab.shown();
+            this.tab.invalid = false;
+        }
     }
 
     public String texts() {
