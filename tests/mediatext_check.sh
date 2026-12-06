@@ -52,6 +52,8 @@ has $V.AbstractLabelWidget 'protected void updateText()'
 has $V.AbstractWidget 'public void setInvalid(boolean)'
 has $C.CombiLabel 'public void setInvalid(boolean)'
 has $C.CombiLabel 'private int logicalID;'
+has $C.AbstractCombiLabel 'protected int signID;'
+has de.audi.atip.hmi.combi.ddp2.CombiSignConverter 'public static java.lang.String convertSign(int)'
 has $C.CombiScreen 'public void triggerRepaint()'
 # RT+ artist and title: the label models the tuner writes (EU).
 has de.audi.tghu.tuner.app.amfm.SimpleNpsLabelMgr 'implements de.audi.tghu.tuner.app.amfm.INowPlayingScreenLabels'

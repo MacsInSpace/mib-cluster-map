@@ -44,7 +44,17 @@ case "`setting CLUSTERMAP_MEDIA_TEXT_SCROLL`" in
     0) S="never (the cockpit cuts them)" ;;
     *) S="once per new text" ;;
 esac
-echo "Long texts scroll: $S, window ${W:-24} characters"
+[ "`setting CLUSTERMAP_MEDIA_TEXT_STEP`" = word ] && STEP="a word" || STEP="a character"
+echo "Long texts scroll: $S, $STEP at a time; the tab holds ${W:-24} characters"
+case "`setting CLUSTERMAP_MEDIA_TEXT_ICON`" in
+    0) I="none" ;;
+    91) I="audio player (91)" ;;
+    106) I="music file (106)" ;;
+    *) I="media (118, the default)" ;;
+esac
+echo "Media tab icon with Artist - Title: $I"
+[ "`setting CLUSTERMAP_MEDIA_TEXT_CASE`" = 0 ] && C="OFF (as sent)" || C="ON (THE WAR ON DRUGS -> The War on Drugs)"
+echo "All-capitals station, artist, title in title case: $C"
 [ "$OLD" = log ] && echo "  CLUSTERMAP_MEDIA_TEXT=log: the screen's texts are logged"
 [ -f /tmp/clustermap-mediatext-off ] && echo "  /tmp/clustermap-mediatext-off is there: stock until a reboot"
 if [ -r /tmp/clustermap-mediatext.log ]; then

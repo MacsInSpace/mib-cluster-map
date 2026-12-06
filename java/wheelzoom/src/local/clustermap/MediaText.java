@@ -50,13 +50,31 @@ import java.lang.reflect.Method;
  *                                   Artist - Title" while the station sends
  *                                   RadioText+ (DAB: DL+), scrolled; the
  *                                   station name as stock otherwise.
- * and how they scroll:
- *   CLUSTERMAP_MEDIA_TEXT_WIDTH=n   characters the tab shows (default 24; the
+ * and how they scroll (Scroller: the text's start trimmed step by step, the
+ * cockpit cutting the rest with "..." until the end fits):
+ *   CLUSTERMAP_MEDIA_TEXT_WIDTH=n   characters the tab holds, which says when
+ *                                   the end is reached (default 24; the
  *                                   cockpit's font is proportional, so this
  *                                   is tuned in the car);
  *   CLUSTERMAP_MEDIA_TEXT_SCROLL=once (default) moves through a long text
  *                                   once per new text, =loop again and
- *                                   again, =0 never (the cockpit cuts it).
+ *                                   again, =0 never (the cockpit cuts it);
+ *   CLUSTERMAP_MEDIA_TEXT_STEP=word moves a word at a time (default char).
+ * An all-capitals station name, artist or title ("THE WAR ON DRUGS", as many
+ * stations send RT+) is shown in title case ("The War on Drugs", TitleCase);
+ * CLUSTERMAP_MEDIA_TEXT_CASE=0 shows it as sent.
+ * and the media tab's icon with TAB=full:
+ *   CLUSTERMAP_MEDIA_TEXT_ICON=n    the cockpit sign before the text
+ *                                   (de.audi.atip.hmi.combi.CombiSign;
+ *                                   default 118 SYMBOL_MEDIA, the radio
+ *                                   screens' own is 117 SYMBOL_RADIO; 0 none).
+ *                                   CombiLabel.addDirtyCombiElements puts
+ *                                   CombiSignConverter.convertSign(signID), a
+ *                                   character of the cockpit's font, before
+ *                                   the label's text; the stock media screens
+ *                                   set none, so this sets the tab's signID
+ *                                   while our text shows and puts the stock
+ *                                   value back after.
  * The radio's artist and title come from the stock tuner's own RT+ decoding
  * (AbstractRTPlusHandler -> SimpleNpsLabelMgr): models 10101/10102 (FM) and
  * 10098/10099 (DAB), the centre screen's "now playing" lines; 10023 is the
@@ -110,6 +128,8 @@ public final class MediaText implements Runnable, HmiJob {
     static final int M_DAB_ARTIST = 10098, M_DAB_TITLE = 10099; // NOW_PLAYING_DAB_LINE2/3
     static final String SEPARATOR = " - ";
     static final int WIDTH_DEFAULT = 24, WIDTH_MIN = 8, WIDTH_MAX = 80;
+    /* CombiSign: SYMBOL_MEDIA, the media tab's default icon; the last sign. */
+    static final int SIGN_MEDIA = 118, SIGN_LAST = 161;
 
     /* The features, as bits. */
     static final int F_TAB = 1, F_ROWS = 2, F_HEADER = 4, F_ALL = 7;
@@ -145,6 +165,11 @@ public final class MediaText implements Runnable, HmiJob {
     private static long confStamp = -1;
     private static int width = WIDTH_DEFAULT;
     private static int scrollMode = Scroller.ONCE;
+    private static boolean words;
+    /* All-capitals texts in title case (TitleCase). */
+    private static boolean titleCase = true;
+    /* The media tab's icon (CombiSign), -1: the default (SIGN_MEDIA). */
+    private static int icon = -1;
 
     private Object hmi;
     private Method activeScreens;
@@ -291,15 +316,16 @@ public final class MediaText implements Runnable, HmiJob {
         }
         this.scrolling = this.radioOwn.shown != null && this.radioOwn.scroll.busy();
         if (media == null) {
-            // Not shown. If ours went away, the next one is a new stock one.
+            // Not shown. The stock HMI may show this same screen again: its
+            // tab goes back to stock now (release), not just forgotten.
             this.screen = null;
             this.widgets = null;
-            this.mediaOwn.forget();
+            release(this.mediaOwn);
             return;
         }
         if (media != this.screen) {
             this.screen = media;
-            this.mediaOwn.forget();
+            release(this.mediaOwn); // the last screen's tab, if any
             this.widgets = find(media);
             if (this.widgets == null) {
                 if (!this.badLayoutNoted) {
@@ -452,10 +478,13 @@ public final class MediaText implements Runnable, HmiJob {
         // "Artist - Title" in the tab: only while the tab shows the title.
         String full = null;
         if ((f & F_FULL) != 0 && !call && tab == TXT_PLAIN) {
-            full = join(null, modelText(M_ARTIST), title);
+            full = join(null, cased(modelText(M_ARTIST)), cased(title));
         }
         this.mediaOwn.screen = this.screen;
         this.mediaOwn.tab = w.tab;
+        if (!this.mediaOwn.signNoted) {
+            this.mediaOwn.sign = icon < 0 ? SIGN_MEDIA : icon;
+        }
         showOwn(this.mediaOwn, full);
         w.titleSlot = w.slots[w.titleIndex]; // the tab may have left or rejoined it
         if (f == 0 && !logOnly && !set) {
@@ -543,10 +572,12 @@ public final class MediaText implements Runnable, HmiJob {
      * left to stock (and put back if we wrote it). */
     private void radioRound(Object screen, int id, int f) throws Exception {
         if (screen == null) {
-            // Not shown. The next one is built new, with the stock text.
+            // Not shown. The stock HMI shows this same screen object again
+            // later (second car test: a tab left out of its slots stayed on
+            // the old text), so its tab goes back to stock now.
             this.radioScreen = null;
             this.radioTab = null;
-            this.radioOwn.forget();
+            release(this.radioOwn);
             return;
         }
         if (screen != this.radioScreen) {
@@ -557,7 +588,7 @@ public final class MediaText implements Runnable, HmiJob {
             this.radioScreen = screen;
             this.radioId = id;
             this.radioTab = tab;
-            this.radioOwn.forget();
+            release(this.radioOwn); // the last screen's tab, if any
             this.radioOwn.screen = screen;
             this.radioOwn.tab = tab;
             if (tab == null) {
@@ -579,7 +610,8 @@ public final class MediaText implements Runnable, HmiJob {
             boolean fm = this.radioId == SCREEN_FM;
             String title = modelText(fm ? M_FM_TITLE : M_DAB_TITLE);
             if (title != null && title.trim().length() > 0) {
-                full = join(modelText(M_STATION), modelText(fm ? M_FM_ARTIST : M_DAB_ARTIST), title);
+                full = join(cased(modelText(M_STATION)), cased(modelText(fm ? M_FM_ARTIST : M_DAB_ARTIST)),
+                        cased(title));
             }
         }
         showOwn(this.radioOwn, full);
@@ -613,6 +645,12 @@ public final class MediaText implements Runnable, HmiJob {
         return null;
     }
 
+    /* A part of the tab's text, in title case when it is all capitals and
+     * CLUSTERMAP_MEDIA_TEXT_CASE is not 0. */
+    private static String cased(String s) {
+        return titleCase ? TitleCase.fix(s) : s;
+    }
+
     /* "Station: Artist - Title", leaving out what is empty; the artist also
      * when it only repeats the station name (no RT+ artist on that line). */
     static String join(String station, String artist, String title) {
@@ -640,6 +678,11 @@ public final class MediaText implements Runnable, HmiJob {
         Object screen, tab;
         String shown;
         int[] detached;
+        /* The icon (CombiLabel.signID) wanted with our text, -1: the stock
+         * one left as it is; the stock value while ours is set, -1: none
+         * set. */
+        int sign = -1, stockSign = -1;
+        boolean signNoted;
 
         Own(String what) {
             this.what = what;
@@ -651,6 +694,7 @@ public final class MediaText implements Runnable, HmiJob {
             this.tab = null;
             this.shown = null;
             this.detached = null;
+            this.stockSign = -1;
             this.scroll.reset();
         }
     }
@@ -671,6 +715,7 @@ public final class MediaText implements Runnable, HmiJob {
             if (full == null || full.length() == 0) {
                 if (o.shown != null) {
                     attach(o);
+                    unsign(o);
                     call(o.tab, "updateText"); // the stock text again, marked as changed
                     call(o.screen, "triggerRepaint");
                     log(new StringBuffer(o.what).append(": stock text back").toString());
@@ -683,8 +728,9 @@ public final class MediaText implements Runnable, HmiJob {
                 detach(o);
             }
             boolean fresh = !full.equals(o.scroll.text());
-            String win = o.scroll.window(full, width, scrollMode, System.currentTimeMillis());
-            if (!win.equals(text(o.tab))) {
+            String win = o.scroll.window(full, width, scrollMode, words, System.currentTimeMillis());
+            boolean signed = sign(o);
+            if (signed || !win.equals(text(o.tab))) {
                 call(o.tab, "setText", new Class[] {Class.forName("java.lang.String")}, new Object[] {win});
                 call(o.tab, "setInvalid", new Class[] {Boolean.TYPE}, new Object[] {Boolean.TRUE});
                 call(o.screen, "triggerRepaint");
@@ -697,6 +743,62 @@ public final class MediaText implements Runnable, HmiJob {
         } catch (Throwable t) {
             note(new StringBuffer(o.what).append(" not written: ").toString(), t);
         }
+    }
+
+    /* A tab whose screen left the cockpit (or was replaced): back in its
+     * routing slots, with its stock icon and text, then forgotten. No
+     * repaint: the screen is not shown, and paints itself when it is. */
+    private void release(Own o) {
+        if (o.tab != null && (o.shown != null || o.detached != null || o.stockSign >= 0)) {
+            try {
+                attach(o);
+                unsign(o);
+                call(o.tab, "updateText");
+                log(new StringBuffer(o.what).append(": stock again (screen left)").toString());
+            } catch (Throwable t) {
+                note(new StringBuffer(o.what).append(" not put back: ").toString(), t);
+            }
+        }
+        o.forget();
+    }
+
+    /* The icon o wants on its tab; true when it changed (the tab is then
+     * sent again). A failure only costs the icon: noted once, text goes on. */
+    private boolean sign(Own o) {
+        if (o.sign < 0) {
+            return false;
+        }
+        try {
+            int now = intOf(get(o.tab, "signID"));
+            if (o.stockSign < 0) {
+                o.stockSign = now;
+            }
+            if (now == o.sign) {
+                return false;
+            }
+            put(o.tab, "signID", o.sign);
+            return true;
+        } catch (Throwable t) {
+            if (!o.signNoted) {
+                o.signNoted = true;
+                note(new StringBuffer(o.what).append(" icon not set: ").toString(), t);
+            }
+            o.sign = -1;
+            return false;
+        }
+    }
+
+    /* The tab's stock icon back, if ours was set. */
+    private void unsign(Own o) {
+        if (o.stockSign < 0) {
+            return;
+        }
+        try {
+            put(o.tab, "signID", o.stockSign);
+        } catch (Throwable t) {
+            note(new StringBuffer(o.what).append(" icon not put back: ").toString(), t);
+        }
+        o.stockSign = -1;
     }
 
     /* The tab out of every routing slot of its screen that has it: a new,
@@ -925,6 +1027,20 @@ public final class MediaText implements Runnable, HmiJob {
         throw new NoSuchFieldException(name);
     }
 
+    private static void put(Object target, String name, int value) throws Exception {
+        for (Class c = target.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                f.setInt(target, value);
+                return;
+            } catch (NoSuchFieldException e) {
+                // try the superclass
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
     private static boolean is(Object o, String className) {
         return o != null && o.getClass().getName().equals(className);
     }
@@ -978,8 +1094,9 @@ public final class MediaText implements Runnable, HmiJob {
         boolean legacyLog = false;
         int on = 0, given = 0;                // from the three feature lines
         boolean haveLegacy = false;
-        int newWidth = WIDTH_DEFAULT, newScroll = Scroller.ONCE;
-        boolean haveWidth = false, haveScroll = false;
+        int newWidth = WIDTH_DEFAULT, newScroll = Scroller.ONCE, newIcon = -1;
+        boolean haveWidth = false, haveScroll = false, haveIcon = false, haveStep = false, newWords = false;
+        boolean haveCase = false, newCase = true;
         FileInputStream in = null;
         try {
             if (f.exists()) {
@@ -1012,6 +1129,22 @@ public final class MediaText implements Runnable, HmiJob {
                             newWidth = WIDTH_DEFAULT;
                         }
                         newWidth = Math.max(WIDTH_MIN, Math.min(WIDTH_MAX, newWidth));
+                    } else if (!haveIcon && line.startsWith("CLUSTERMAP_MEDIA_TEXT_ICON=")) {
+                        haveIcon = true;
+                        try {
+                            newIcon = Integer.parseInt(line.substring(27).trim());
+                        } catch (NumberFormatException e) {
+                            newIcon = -1;
+                        }
+                        if (newIcon < 0 || newIcon > SIGN_LAST) {
+                            newIcon = -1; // not a sign: the default
+                        }
+                    } else if (!haveCase && line.startsWith("CLUSTERMAP_MEDIA_TEXT_CASE=")) {
+                        haveCase = true;
+                        newCase = !line.substring(27).trim().equals("0");
+                    } else if (!haveStep && line.startsWith("CLUSTERMAP_MEDIA_TEXT_STEP=")) {
+                        haveStep = true;
+                        newWords = line.substring(27).trim().equals("word");
                     } else if (!haveScroll && line.startsWith("CLUSTERMAP_MEDIA_TEXT_SCROLL=")) {
                         haveScroll = true;
                         String v = line.substring(29).trim();
@@ -1055,11 +1188,15 @@ public final class MediaText implements Runnable, HmiJob {
         int base = haveLegacy ? legacy : 0;
         int newFeatures = (on & given) | (base & ~given & F_ALL);
         boolean changed = newFeatures != features || legacyLog != logOnly
-                || newWidth != width || newScroll != scrollMode;
+                || newWidth != width || newScroll != scrollMode || newWords != words || newIcon != icon
+                || newCase != titleCase;
         features = newFeatures;
         logOnly = legacyLog;
         width = newWidth;
         scrollMode = newScroll;
+        words = newWords;
+        icon = newIcon;
+        titleCase = newCase;
         if (changed) {
             log(new StringBuffer(128).append("media text (mib-cluster-map): tab ")
                     .append((newFeatures & F_FULL) != 0 ? "artist - title" : (newFeatures & F_TAB) != 0 ? "on" : "off")
@@ -1068,6 +1205,9 @@ public final class MediaText implements Runnable, HmiJob {
                     .append(", radio ").append((newFeatures & F_RADIO) != 0 ? "on" : "off")
                     .append(", width ").append(newWidth)
                     .append(", scroll ").append(newScroll == Scroller.LOOP ? "loop" : newScroll == Scroller.OFF ? "off" : "once")
+                    .append(newWords ? " by word" : " by character")
+                    .append(", icon ").append(newIcon < 0 ? SIGN_MEDIA : newIcon)
+                    .append(newCase ? ", capitals in title case" : ", case as sent")
                     .append(legacyLog ? ", texts logged" : "").toString());
         }
     }

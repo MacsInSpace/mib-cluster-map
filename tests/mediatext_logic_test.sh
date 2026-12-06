@@ -7,10 +7,12 @@
 # settings without a restart: the older single line (log, tab, layout), a
 # track with no title, a new screen, the off file, then the three feature
 # lines (each on its own, winning over the older line, all, none). Then the
-# own tab texts: the joining and the scrolling window on their own,
-# "Artist - Title" in the media tab (scrolled, a stock write, back to stock),
-# and the FM and DAB tabs with and without RT+, checked on what the stand-in
-# cockpit was sent (only on a repaint, as the stock refreshTerminal).
+# own tab texts: the joining, title case and the scrolling on their own,
+# "Artist - Title" in the media tab (its icon, scrolled with the start trimmed,
+# a stock write, back to stock), and the FM and DAB tabs with and without RT+
+# (capitals in title case, the same screen shown again after another), checked
+# on what the stand-in cockpit was sent (only on a repaint, as the stock
+# refreshTerminal).
 #
 #   tests/mediatext_logic_test.sh [ClusterMapWheelZoom.jar]
 set -euo pipefail
@@ -103,6 +105,12 @@ public class Run {
         return n;
     }
 
+    /* The tab's icon (signID, as the stock AbstractCombiLabel keeps it). */
+    static int sign(Object s) throws Exception {
+        Object tab = s.getClass().getField("tab").get(s);
+        return fld(c("de.audi.tghu.hmi.view.combi.ddp2.AbstractCombiLabel"), "signID").getInt(tab);
+    }
+
     static String otherText(Object s) throws Exception {
         Object o = s.getClass().getField("other").get(s);
         return (String) o.getClass().getMethod("shown").invoke(o);
@@ -139,9 +147,10 @@ public class Run {
         Object once = k.newInstance(), loop = k.newInstance(), off = k.newInstance();
         String abc = "abcdefghij";
         // Called every 50 ms, as the worker asks while it scrolls: each
-        // change of window, with its time.
-        String wantOnce = "abcd@0 bcde@2000 cdef@2350 defg@2700 efgh@3050 fghi@3400 ghij@3750 abcd@5750 ";
-        String wantLoop = "abcd@0 bcde@2000 cdef@2350 defg@2700 efgh@3050 fghi@3400 ghij@3750 abcd@5750 bcde@7750 cdef@8100 ";
+        // change, with its time. The start is trimmed (the cockpit cuts the
+        // rest with "..."); it stops when 4 characters are left.
+        String wantOnce = "abcdefghij@0 bcdefghij@2000 cdefghij@2350 defghij@2700 efghij@3050 fghij@3400 ghij@3750 abcdefghij@5750 ";
+        String wantLoop = "abcdefghij@0 bcdefghij@2000 cdefghij@2350 defghij@2700 efghij@3050 fghij@3400 ghij@3750 abcdefghij@5750 bcdefghij@7750 cdefghij@8100 ";
         StringBuffer go = new StringBuffer(), gl = new StringBuffer();
         String po = null, pl = null;
         for (long now = 0; now <= 8200; now += 50) {
@@ -157,7 +166,45 @@ public class Run {
         check("scroll loop: still busy", ((Boolean) busy.invoke(loop)).booleanValue(), "not busy");
         check("scroll off: the whole text", win.invoke(off, abc, 4, 0, 5000L).equals(abc), "cut");
         check("a text that fits: whole, not busy", win.invoke(off, "abc", 4, 2, 0L).equals("abc") && !((Boolean) busy.invoke(off)).booleanValue(), "cut or busy");
-        check("a new text starts at its beginning", win.invoke(once, "0123456789", 4, 1, 9000L).equals("0123"), "not at the start");
+        check("a new text starts at its beginning", win.invoke(once, "0123456789", 4, 1, 9000L).equals("0123456789") && ((Boolean) busy.invoke(once)).booleanValue(), "not at the start");
+        // A word at a time: "aa bb cc dd ee" in 5 stops at "dd ee".
+        Method winW = sc.getDeclaredMethod("window", String.class, int.class, int.class, boolean.class, long.class);
+        winW.setAccessible(true);
+        Object wd = k.newInstance();
+        StringBuffer gw = new StringBuffer();
+        String pw = null;
+        for (long now = 0; now <= 5000; now += 50) {
+            String w = (String) winW.invoke(wd, "aa bb cc dd ee", 5, 1, true, now);
+            if (!w.equals(pw)) gw.append(w).append('@').append(now).append('|');
+            pw = w;
+        }
+        String wantW = "aa bb cc dd ee@0|bb cc dd ee@2000|cc dd ee@2350|dd ee@2700|aa bb cc dd ee@4700|";
+        check("scroll by word: next word each step, stops when the rest fits", gw.toString().equals(wantW), gw + "\n      expected: " + wantW);
+        // A changed setting starts the same text again.
+        Object rs = k.newInstance();
+        for (long now = 0; now <= 6000; now += 50) win.invoke(rs, abc, 4, 1, now);
+        boolean rested = !((Boolean) busy.invoke(rs)).booleanValue();
+        win.invoke(rs, abc, 5, 1, 6050L);
+        check("a changed width starts the text again", rested && ((Boolean) busy.invoke(rs)).booleanValue(), "rested " + rested);
+
+        // Title case, on its own.
+        Method fix = c("local.clustermap.TitleCase").getDeclaredMethod("fix", String.class);
+        fix.setAccessible(true);
+        String[][] cases = {
+            {"SHADOW OF INTENT", "Shadow of Intent"}, {"METALLICA", "Metallica"}, {"SUM 41", "Sum 41"},
+            {"SIOUXSIE AND THE BANSHEES", "Siouxsie and the Banshees"}, {"THE WAR ON DRUGS", "The War on Drugs"},
+            {"ROCK FM", "Rock FM"}, {"BBC RADIO 2", "BBC Radio 2"}, {"AC/DC", "AC/DC"}, {"R.E.M.", "R.E.M."},
+            {"TLC", "TLC"}, {"DJ SHADOW", "DJ Shadow"}, {"PAUL MCCARTNEY", "Paul McCartney"},
+            {"SINEAD O'CONNOR", "Sinead O'Connor"}, {"DON'T STOP ME NOW", "Don't Stop Me Now"},
+            {"I'M A BELIEVER", "I'm a Believer"}, {"BLINK-182", "Blink-182"}, {"JAY-Z", "Jay-Z"},
+            {"ROCKY II", "Rocky II"}, {"MR. BIG", "Mr. Big"}, {"WHAT ARE YOU WAITING FOR", "What Are You Waiting For"},
+            {"STAIRWAY TO HEAVEN (LIVE)", "Stairway to Heaven (Live)"}, {"IN THE END", "In the End"},
+            {"SIMON & GARFUNKEL", "Simon & Garfunkel"}, {"Doin' It Right", "Doin' It Right"}, {"41", "41"}};
+        for (String[] tc : cases) {
+            String got = (String) fix.invoke(null, tc[0]);
+            check("title case " + tc[0] + " -> " + tc[1], tc[1].equals(got), got);
+        }
+        check("title case null", fix.invoke(null, (Object) null) == null, "not null");
 
         // "Artist - Title" in the media tab. Model 1140 holds "Next One".
         newScreen();
@@ -167,6 +214,7 @@ public class Run {
         expect("full: artist - title in the tab", "[STS, RJD2 - Next One] {Apple CarPlay} " + t + " | " + ar + " | " + al);
         expectCockpit("full: sent to the cockpit", "STS, RJD2 - Next One");
         check("full: the tab out of the stock title slot", tabSlots(screen()) == 0, tabSlots(screen()) + " slot(s)");
+        check("full: the media icon (118) on the tab", sign(screen()) == 118, "sign " + sign(screen()));
         title("Next One");   // stock writes the same title again
         Thread.sleep(300);
         expectCockpit("full: a stock write of the title keeps ours", "STS, RJD2 - Next One");
@@ -174,10 +222,16 @@ public class Run {
         Thread.sleep(1200);
         expectCockpit("full: a new title", "STS, RJD2 - Next Two");
 
-        // Scrolled in 8 characters, once: start, steps, the end, back.
-        // (A new setting moves the next new text: a new title here.)
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=full\nCLUSTERMAP_MEDIA_TEXT_WIDTH=8\nCLUSTERMAP_MEDIA_TEXT_SCROLL=once\n");
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=full\nCLUSTERMAP_MEDIA_TEXT_SCROLL=0\nCLUSTERMAP_MEDIA_TEXT_ICON=91\n");
         Thread.sleep(2600);
+        check("icon setting 91 on the tab", sign(screen()) == 91, "sign " + sign(screen()));
+        expectCockpit("icon change sent again", "STS, RJD2 - Next Two");
+
+        // Scrolled with 8 characters, once: the start trimmed step by step
+        // until 8 are left, then back to the whole text.
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=full\nCLUSTERMAP_MEDIA_TEXT_WIDTH=8\nCLUSTERMAP_MEDIA_TEXT_SCROLL=once\nCLUSTERMAP_MEDIA_TEXT_ICON=0\n");
+        Thread.sleep(2600);
+        check("icon 0: none", sign(screen()) == 0, "sign " + sign(screen()));
         title("Next Six");
         String full = "STS, RJD2 - Next Six";
         long until = System.currentTimeMillis() + 13000;
@@ -185,22 +239,23 @@ public class Run {
         String bad = null, last = null;
         while (System.currentTimeMillis() < until) {
             String w = cockpit();
-            if (w != null && !w.equals(full)) {
-                if (w.length() != 8 || full.indexOf(w) < 0) bad = w;
+            if (w != null && w.indexOf("Six") > 0) {
+                if (w.length() < 8 || !full.endsWith(w)) bad = w;
                 seen.add(w);
                 last = w;
             }
             Thread.sleep(50);
         }
-        check("scrolled: 8-character windows of the text only", bad == null, "\"" + bad + "\"");
-        check("scrolled: from the start to the end", seen.contains("STS, RJD") && seen.contains("Next Six") && seen.size() >= 10, seen.toString());
-        check("scrolled once: rests at the start", "STS, RJD".equals(last), "\"" + last + "\"");
+        check("scrolled: the text's end only, never under 8 characters", bad == null, "\"" + bad + "\"");
+        check("scrolled: from the whole text to the last 8", seen.contains(full) && seen.contains("TS, RJD2 - Next Six") && seen.contains("Next Six") && !seen.contains("ext Six") && seen.size() >= 10, seen.toString());
+        check("scrolled once: rests at the whole text", full.equals(last), "\"" + last + "\"");
 
         write("CLUSTERMAP_MEDIA_TEXT_TAB=0\n");
         Thread.sleep(2600);
         expect("tab off: stock again", "[Media] {Apple CarPlay} " + t.replace("One", "Six") + " | " + ar + " | " + al);
         expectCockpit("tab off: stock text sent", "Media");
         check("tab off: the tab back in its stock slot", tabSlots(screen()) == 1, tabSlots(screen()) + " slot(s)");
+        check("tab off: the stock icon (none) back", sign(screen()) == 0, "sign " + sign(screen()));
 
         // FM: model 10023 is the station name; RT+ writes 10101/10102.
         label(10023, "Radio X");
@@ -216,6 +271,21 @@ public class Run {
         expectRadio("FM, RT+: station: artist - title", "Radio X: Artist A - Song B");
         check("FM: only the tab (logical widget 0) is ours", otherText(radio()).equals("Radio X"), otherText(radio()));
         check("FM: the tab out of the station-name slot", tabSlots(radio()) == 0, tabSlots(radio()) + " slot(s)");
+        // The same screen object shown again after another (second car
+        // test: the stock HMI keeps it): its tab went back to stock when it
+        // left, and is ours again.
+        Object fm = radio();
+        Object[] other = (Object[]) Array.newInstance(c("de.audi.atip.hmi.view.Screen"), 4);
+        other[1] = c("de.audi.tghu.hmi.view.combi.ddp2.CombiScreen").getMethod("mediaPlay").invoke(null);
+        c("de.audi.tghu.fwhmi.FwHMI").getField("shown").set(null, other);
+        Thread.sleep(1200);
+        check("FM screen left: its tab back in its slot", tabSlots(fm) == 1, tabSlots(fm) + " slot(s)");
+        Object[] again = (Object[]) Array.newInstance(c("de.audi.atip.hmi.view.Screen"), 4);
+        again[2] = fm;
+        c("de.audi.tghu.fwhmi.FwHMI").getField("shown").set(null, again);
+        Thread.sleep(1200);
+        expectRadio("FM screen shown again: ours again", "Radio X: Artist A - Song B");
+        check("FM: no icon change on the radio tab", sign(radio()) == 0, "sign " + sign(radio()));
         label(10023, "Radio X");   // stock writes the station name again
         Thread.sleep(300);
         expectRadio("FM: a stock write of the station name keeps ours", "Radio X: Artist A - Song B");
@@ -230,6 +300,20 @@ public class Run {
         label(10023, "Radio Y");
         Thread.sleep(300);
         expectRadio("FM: stock updates the tab again", "Radio Y");
+        // Capitals from the station in title case; as sent with CASE=0.
+        label(10023, "ROCK FM");
+        label(10101, "SHADOW OF INTENT");
+        label(10102, "THE MIGHTY DECEIVER");
+        Thread.sleep(1200);
+        expectRadio("FM, capitals: title case", "Rock FM: Shadow of Intent - The Mighty Deceiver");
+        write("CLUSTERMAP_MEDIA_TEXT_RADIO=1\nCLUSTERMAP_MEDIA_TEXT_WIDTH=80\nCLUSTERMAP_MEDIA_TEXT_CASE=0\n");
+        Thread.sleep(2600);
+        expectRadio("FM, capitals, CASE=0: as sent", "ROCK FM: SHADOW OF INTENT - THE MIGHTY DECEIVER");
+        write("CLUSTERMAP_MEDIA_TEXT_RADIO=1\nCLUSTERMAP_MEDIA_TEXT_WIDTH=80\n");
+        label(10023, "Radio Y");
+        label(10101, "");
+        label(10102, "");
+        Thread.sleep(2600);
 
         // DAB: RT+ writes 10098/10099.
         label(10098, "Artist D");
@@ -242,7 +326,7 @@ public class Run {
         expectRadio("radio off: the stock station name back", "Radio Y");
         check("radio off: the tab back in its slot", tabSlots(radio()) == 1, tabSlots(radio()) + " slot(s)");
         String lg = new String(java.nio.file.Files.readAllBytes(new File(a[2] + "/mediatext.log").toPath()));
-        check("scrolling logs the whole text, not each step", lg.indexOf("tab \"TS, RJD2\"") < 0 && lg.indexOf("tab \"STS, RJD2 - Next Six\"") >= 0, "steps in the log");
+        check("scrolling logs the whole text, not each step", lg.indexOf("tab \"TS, RJD2") < 0 && lg.indexOf("tab \"STS, RJD2 - Next Six\"") >= 0, "steps in the log");
         check("the radio tab's text is not logged", lg.indexOf("Song B") < 0 && lg.indexOf("Artist A") < 0, "found in the log");
     }
 

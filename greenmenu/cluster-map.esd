@@ -320,11 +320,31 @@ script
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_width_wider.sh"
-    label   "16. Tab text window 4 characters wider"
+    label   "16. Tab holds 4 characters more (scrolling)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_width_narrower.sh"
-    label   "17. Tab text window 4 characters narrower"
+    label   "17. Tab holds 4 characters fewer (scrolling)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_step_word.sh"
+    label   "18. Long texts move a word at a time"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_step_char.sh"
+    label   "19. Long texts move a character at a time"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_icon_next.sh"
+    label   "20. Media tab icon: next (media, player, note, none)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_case_on.sh"
+    label   "21. Capitals to title case ON (The War on Drugs)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_case_off.sh"
+    label   "22. Capitals to title case OFF (as the station sends)"
 
 ###########################################################################################
 screen ClusterMapTelKey ClusterMap

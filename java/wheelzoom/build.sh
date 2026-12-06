@@ -32,7 +32,7 @@ mkdir -p "$T/classes"
 OURS=('de/audi/tghu/navi/app/map/CtxShown$ZoomUpdateDelayTimer.class' 'local/clustermap/WheelZoom.class'
       'local/clustermap/WheelKeys.class' 'local/clustermap/KeyTap.class'
       'local/clustermap/MediaText.class' 'local/clustermap/MediaText$Widgets.class'
-      'local/clustermap/MediaText$Own.class' 'local/clustermap/Scroller.class'
+      'local/clustermap/MediaText$Own.class' 'local/clustermap/Scroller.class' 'local/clustermap/TitleCase.class'
       'local/clustermap/TelKey.class' 'local/clustermap/TelKeyFilter.class'
       'local/clustermap/CarKey.class' 'local/clustermap/CarKeyFilter.class'
       'local/clustermap/Hmi.class' 'local/clustermap/HmiJob.class'
