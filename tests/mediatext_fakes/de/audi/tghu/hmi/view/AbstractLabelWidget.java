@@ -10,10 +10,12 @@ public abstract class AbstractLabelWidget extends AbstractWidget {
 
     public void setTextId(int id) { de.audi.atip.hmi.event.TestHmiThread.check("text id"); this.textId = id; }
     public void setReplacementIDs(int[] ids) { this.replacementIDs = ids; }
+    public void setText(String s) { de.audi.atip.hmi.event.TestHmiThread.check("text"); this.text = s; }
     public void processTextReplacementUpdateEvent() {
         if (this.replacementIDs != null) updateText();
     }
     protected void updateText() {
+        this.invalid = true;
         this.text = Texts.format(this.textId, this.replacementIDs);
     }
     public String shown() { return this.text; }
