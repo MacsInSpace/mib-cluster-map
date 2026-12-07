@@ -1966,9 +1966,11 @@ int _ZN9VideoSink24handleMediaConfigurationEi(void *sink, int config)
 static void ack_secondary_frame(void *sink);
 static pthread_t g_ack_thread;
 static volatile int g_ack_thread_running = 0;
+static pthread_mutex_t g_view_poll_mutex = PTHREAD_MUTEX_INITIALIZER;
 static struct timespec g_last_ack_rx_time;
 static struct timespec g_last_real_ack_rx_time;
 static struct timespec g_last_frame_rx_time;
+static void view_switch_poll(void);
 
 static void on_frames_rendered(unsigned count)
 {
@@ -1988,6 +1990,7 @@ static void *ack_poll_thread(void *arg)
     (void)arg;
     gal_hook_log("event=ack.thread result=started");
     while (g_ack_thread_running) {
+        if (gal_hook_views_enabled()) view_switch_poll();
         vc_stream_out_poll_ack(on_frames_rendered);
         if (++tick_counter >= 25) { /* 25 * 20ms = 500ms */
             struct timespec now;
@@ -2692,7 +2695,6 @@ void _ZN10Controller18sendVersionRequestEv(void *receiver)
  * video channel streaming frames cannot flood the log.
  */
 static void input_inject_poll(void *router);
-static void view_switch_poll(void);
 static void cluster_input_message(void *router, unsigned char channel, const void *buffer);
 static void hex_preview(const unsigned char *p, unsigned n, char *out, size_t out_len);
 
@@ -3449,31 +3451,23 @@ int gal_video_send_ui_config(unsigned top, unsigned bottom, unsigned left,
     return 0;
 }
 
-/*
- * Reads /tmp/gal_view at most every 200 ms, only with the views on
- * (gal_hook_views_enabled; the caller checks first, so a car without them
- * never touches the file). The file is removed once read.
- */
+/* Reads /tmp/gal_view with the views on; the file is removed once read. */
 static void view_switch_poll(void)
 {
-    static unsigned long last_ms;
-    struct timespec ts;
-    unsigned long now_ms;
     char buf[64];
     size_t n;
     FILE *f;
 
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    now_ms = (unsigned long)ts.tv_sec * 1000ul + (unsigned long)ts.tv_nsec / 1000000ul;
-    if (last_ms != 0ul && now_ms - last_ms < 200ul) return;
-    last_ms = now_ms;
-    if (access("/tmp/gal_view", F_OK) != 0) return;
+    if (pthread_mutex_trylock(&g_view_poll_mutex) != 0) return;
+    if (access("/tmp/gal_view", F_OK) != 0) goto done;
     f = fopen("/tmp/gal_view", "r");
-    if (f == NULL) return;
+    if (f == NULL) goto done;
     if (fgets(buf, sizeof buf, f) == NULL) buf[0] = 0;
     fclose(f);
     unlink("/tmp/gal_view");
     n = strlen(buf);
     while (n > 0u && (buf[n - 1u] == '\n' || buf[n - 1u] == '\r' || buf[n - 1u] == ' ')) buf[--n] = 0;
     (void)gal_hook_view_command(buf);
+done:
+    pthread_mutex_unlock(&g_view_poll_mutex);
 }

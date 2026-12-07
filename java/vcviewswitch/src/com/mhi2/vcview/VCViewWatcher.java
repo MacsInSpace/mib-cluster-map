@@ -3,7 +3,6 @@ package com.mhi2.vcview;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
-import java.io.PrintWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -20,10 +19,12 @@ public class VCViewWatcher {
 
     public static void onFct54(Object listener, boolean largeMapView) {
         String view;
+        boolean sport = false;
+        boolean sportValueRead = false;
+        String sportReadError = null;
         if (largeMapView) {
             view = "large";
         } else {
-            boolean sport = false;
             try {
                 Field field = null;
                 Class cls = listener.getClass();
@@ -40,14 +41,31 @@ public class VCViewWatcher {
                     if (manager != null) {
                         Method method = manager.getClass().getMethod("isSportskinSmallStage", new Class[0]);
                         Object value = method.invoke(manager, new Object[0]);
-                        if (value instanceof Boolean) sport = ((Boolean) value).booleanValue();
+                        if (value instanceof Boolean) {
+                            sport = ((Boolean) value).booleanValue();
+                            sportValueRead = true;
+                        }
                     }
                 }
             } catch (Throwable t) {
                 sport = false;
+                sportReadError = t.toString();
             }
             view = sport ? "sport" : "classic";
         }
+        StringBuffer sample = new StringBuffer("onFct54: largeMapView=");
+        sample.append(largeMapView);
+        sample.append(" sport=");
+        sample.append(sport);
+        sample.append(" sportValueRead=");
+        sample.append(sportValueRead);
+        if (sportReadError != null) {
+            sample.append(" sportReadError=");
+            sample.append(sportReadError);
+        }
+        sample.append(" selected=");
+        sample.append(view);
+        debugLog(sample.toString());
         writeGalView(view);
     }
 
@@ -68,16 +86,39 @@ public class VCViewWatcher {
                 tmp.delete();
             }
             lastView = view;
-        } catch (Throwable t) {}
+            StringBuffer message = new StringBuffer("writeGalView: wrote view=");
+            message.append(view);
+            debugLog(message.toString());
+        } catch (Throwable t) {
+            StringBuffer error = new StringBuffer("writeGalView failed: ");
+            error.append(t);
+            debugLog(error.toString());
+        }
     }
 
     public static void debugLog(String msg) {
         if (!new File("/tmp/aa_debug").exists()) return;
+        FileWriter fw = null;
         try {
-            FileWriter fw = new FileWriter("/tmp/vcviewswitch.log", true);
-            PrintWriter pw = new PrintWriter(fw);
-            pw.println(msg);
-            pw.close();
-        } catch (Throwable t) {}
+            fw = new FileWriter("/tmp/vcviewswitch.log", true);
+            fw.write(msg);
+            fw.write('\n');
+            fw.close();
+            fw = null;
+        } catch (Throwable t) {
+            StringBuffer error = new StringBuffer("VCViewWatcher log write failed: ");
+            error.append(t);
+            System.err.println(error.toString());
+        } finally {
+            if (fw != null) {
+                try {
+                    fw.close();
+                } catch (Throwable t) {
+                    StringBuffer error = new StringBuffer("VCViewWatcher log close failed: ");
+                    error.append(t);
+                    System.err.println(error.toString());
+                }
+            }
+        }
     }
 }

@@ -392,7 +392,8 @@ stayed there. `CLUSTERMAP_TURN_INFO` is the safer way to get arrows.
 Audi A3 8V `P5089` only: `1` shows Android Auto's cover art, title, artist,
 album and playback time on the cockpit's media tab. By kashavsehra (#195),
 car-tested on his A3. Added only on the exact interface build it was made
-for.
+for. Track text is sent immediately; a complete cover image is attached as
+soon as it is available, and later artwork updates are still accepted.
 
 </details>
 
