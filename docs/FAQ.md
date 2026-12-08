@@ -50,16 +50,19 @@ the logs from a first drive). These install without a trial line:
 
 - Android Auto: Audi A4 B9 / Q7 `P5098`, `P5099`, Q2 `P5088`, US Q2 `P5083`,
   US A3 `P5107`, `K5512_1`, US A4 / Q7 `P5124`, `P5125`, `P5180`, `P5181`,
-  Q7 `K3331`, US A4 B9 `K3345`, `K3347`; SEAT `P4193`; Skoda `K3333`, `K3343`.
+  Q7 `K3331`, US A4 B9 `K3345`, `K3347`; SEAT `P4193`; Skoda `K3333`, `K3343`;
+  Chinese VW `MHI2_CN_VW48x_P1102`; Porsche `K5126`, `K4196`, US `K5136`
+  (Porsche cockpit window and settings not known yet: shipped defaults).
 - CarPlay: those Audi trains and `P5089`, A6/A7 `K2570`, `K2589`, US Q7
   `K2569`, `K2588`, A4 B9 `P3241`, US A6/A7 `K3324_1`; SEAT `P3302`; Skoda
   `K3333`, `K3343`; VW `P3301`; US A4 B9 `K3345`, `K3347` (the iPhone's
-  route is hidden from the car there, as on VW `K3342`). Not the `K21xx`
+  route is hidden from the car there, as on VW `K3342`); Chinese VW `P0627`;
+  Porsche `K5126`, `K5137`, `K4196`, US `K5136`, `K5186`. Not the `K21xx`
   trains, whose CarPlay library is laid out differently.
 
 **Older `K21xx` and `K25xx` trains** (VW `K2158`, Skoda `K2129`, Audi A4 B9
 `K2153`, `K2156`, `K2161`, `K2162`, A6/A7 `K2570`, `K2589`, US Q7 `K2569`,
-`K2588`): their Android Auto program is an older design that the map does
+`K2588`, and Skoda `P2104`): their Android Auto program is an older design that the map does
 not support (its handler is built differently). On these, update to the
 newer firmware for your car first (for example `K3342` for VW, `K3343` for
 Skoda, `K3346` or US `K3345` for the A4 B9, `K3663` for the A6/A7). On
