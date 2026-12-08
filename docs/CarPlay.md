@@ -38,7 +38,7 @@ iPhone video → hook in the CarPlay program (dio_manager) → stream-player →
   `carplay<size>` word on that train's line in `config/profiles.conf`) or
   checked against that train's own firmware package (a `carplay` line:
   `tools/carplay_check.py` found every symbol the hook resolves, the
-  prologues it patches and the `SetSecurityInfo` layout it relies on; 22
+  prologues it patches and the `SetSecurityInfo` layout it relies on; 24
   trains, no car run yet). On any other it installs the Android Auto map alone. The hook also checks the functions it attaches to
   and switches itself off if they differ.
 - **Getting your build looked at.** **Collect files for porting** copies

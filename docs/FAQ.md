@@ -53,9 +53,9 @@ the logs from a first drive). These install without a trial line:
   Q7 `K3331`, US A4 B9 `K3345`, `K3347`; SEAT `P4193`; Skoda `K3333`, `K3343`.
 - CarPlay: those Audi trains and `P5089`, A6/A7 `K2570`, `K2589`, US Q7
   `K2569`, `K2588`, A4 B9 `P3241`, US A6/A7 `K3324_1`; SEAT `P3302`; Skoda
-  `K3333`, `K3343`; VW `P3301`. Not the US A4 B9 `K3345`/`K3347` (the same
-  CarPlay build left an A4 `K3346` black, #14), and not the `K21xx` trains,
-  whose CarPlay library is laid out differently.
+  `K3333`, `K3343`; VW `P3301`; US A4 B9 `K3345`, `K3347` (the iPhone's
+  route is hidden from the car there, as on VW `K3342`). Not the `K21xx`
+  trains, whose CarPlay library is laid out differently.
 
 **Older `K21xx` and `K25xx` trains** (VW `K2158`, Skoda `K2129`, Audi A4 B9
 `K2153`, `K2156`, `K2161`, `K2162`, A6/A7 `K2570`, `K2589`, US Q7 `K2569`,
