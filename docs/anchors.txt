@@ -100,4 +100,6 @@ wheel-keys
 why-settings
 wireless-adapter
 wireless-adapters
+yield
+yield-file
 zoom
