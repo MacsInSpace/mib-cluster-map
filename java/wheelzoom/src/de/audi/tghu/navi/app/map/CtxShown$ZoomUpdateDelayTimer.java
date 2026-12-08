@@ -7,6 +7,7 @@ import de.audi.atip.timer.TimerListener;
 import local.clustermap.MediaText;
 import local.clustermap.CallLog;
 import local.clustermap.CarKey;
+import local.clustermap.HeaterKey;
 import local.clustermap.TelKey;
 import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
@@ -124,6 +125,13 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
         // CLUSTERMAP_CALL_LOG=1.
         try {
             CallLog.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The RADIO key's long press for the auxiliary heater (HeaterKey):
+        // does nothing unless CLUSTERMAP_HEATER_KEY is set in the settings file.
+        try {
+            HeaterKey.start();
         } catch (Throwable t) {
             // never stop the navigation loading
         }
