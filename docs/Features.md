@@ -44,8 +44,10 @@ Car support is a separate question: see
 | <a id="carplay-calls"></a>CarPlay calls: voice button answers / hangs up, nav-info refuses a ringing call; caller, number and call time on the cockpit | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapCalls` > 2, or `CLUSTERMAP_CALL_LOG=1` (with the wheel keys on). Caller on the cockpit: `ClusterMapCalls` > 4, or `CLUSTERMAP_MEDIA_TEXT_CALL=1` | #171 |
 | <a id="carplay-audio"></a>CarPlay music back on the speakers when a call leaves it silent; TEL starts CarPlay's music | Audi A6/A7 C7.5 `K3663` | Off until you switch it on (both need CarPlay calls on): green menu `ClusterMapCalls` > 6, or `CLUSTERMAP_AUDIO_FIX=1`; `ClusterMapTelKey` > 8, or `CLUSTERMAP_TEL_KEY_PLAY=1` | #171 |
 | <a id="car-key"></a>Hold the console CAR button to raise / lower the car (air suspension lift mode), with a banner on the MMI and the CAR light flashing while the car moves | Audi A6/A7 C7.5 `K3663` with air suspension | Off until you switch it on: green menu `ClusterMapCarKey` > 2, or `CLUSTERMAP_CAR_KEY=lift`. A short press opens the Car menu as before | #171 |
+| <a id="heater-key"></a>Hold the console RADIO button to switch the auxiliary heater on / off, with a banner on the MMI | Audi A6/A7 C7.5 `K3663` with the auxiliary heater | Off until you switch it on: green menu `ClusterMapHeaterKey` > 2, or `CLUSTERMAP_HEATER_KEY=toggle`. A short press is RADIO as before | #171 |
 | <a id="view-insets"></a>Different insets per cockpit view | Cars with several views (A3 8V, SEAT large dials) | `GAL_SECONDARY_LARGE_INSETS`, `_SPORT_INSETS`, green menu `ClusterMapSupport` 7-9 | #183, #211 |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
+| <a id="yield"></a>Another app can borrow the cockpit map window while Android Auto runs | All with the focus controller | Off unless another app creates `/tmp/clustermap.yield`: [how](Development.md#yield-file) | |
 
 ## On the to-do list
 

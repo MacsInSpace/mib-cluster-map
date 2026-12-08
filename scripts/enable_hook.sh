@@ -646,6 +646,16 @@ if [ -n "$AIRPLAY_NOW" ] && train_has "$PROFILES" "$TRAIN" "carplay$AIRPLAY_NOW"
     AIRPLAY_ALLOWED=1
     AIRPLAY_BY_TRAIN=1
 fi
+# A build checked offline against this train's own firmware package, not yet
+# run on a car: a "carplay" line in profiles.conf (tools/carplay_check.py:
+# every symbol the hook resolves, the prologues it patches, and
+# SetSecurityInfo's AES_CBCFrame_Init call). The hook still checks the
+# prologues itself on the unit and leaves CarPlay stock on a mismatch.
+AIRPLAY_CHECKED=0
+if [ "$AIRPLAY_ALLOWED" -ne 1 ] && [ -n "$AIRPLAY_NOW" ] && carplay_checked "$PROFILES" "$TRAIN" "$AIRPLAY_NOW"; then
+    AIRPLAY_ALLOWED=1
+    AIRPLAY_CHECKED=1
+fi
 # CLUSTERMAP_CARPLAY=0: the Android Auto map only. CarPlay's preload and
 # firewall rule are left out, for wireless adapters that do not get along
 # with them (#55, #56). The same as --no-carplay, from the card.
@@ -1034,6 +1044,11 @@ else
         echo "Installed the CarPlay map files to: $PRELOAD_WRITE_DIR"
         if [ "$AIRPLAY_BY_TRAIN" -eq 1 ]; then
             echo "CarPlay map: this unit's CarPlay library ($AIRPLAY_NOW bytes) is car-tested on $TRAIN."
+        elif [ "$AIRPLAY_CHECKED" -eq 1 ]; then
+            echo "CarPlay map: this unit's CarPlay library ($AIRPLAY_NOW bytes) was checked against"
+            echo "             $TRAIN's firmware, but no car has run it yet. If CarPlay"
+            echo "             misbehaves, add CLUSTERMAP_CARPLAY=0 to gal_dualscreen.conf,"
+            echo "             install again, and please send the logs."
         elif [ "$AIRPLAY_NOW" != "$AIRPLAY_SIZE" ] && [ "$AIRPLAY_NOW" != "$AIRPLAY_SIZE_2" ]; then
             echo "CarPlay map: UNTESTED CarPlay library ($AIRPLAY_NOW bytes), allowed by"
             echo "             CLUSTERMAP_CARPLAY_TRIAL. The hook checks the names and first"
@@ -2006,15 +2021,26 @@ fi
 # (CLUSTERMAP_CARPLAY_GFX_KEEP=1; car-tested on one RS7 so far, so off by
 # default) where profiles.conf says "gfxkeep" AND lsd.jxe is the build it was
 # checked against.
+# The same jar puts Android Auto's turns on the factory HUD and cockpit
+# (GAL_NAV_RGD_STATE=1: the hook writes /tmp/clustermap-rgd.state and the jar
+# reads it; car-tested on one A6, so off by default, #215). So it is also
+# added for that, without the CarPlay map; each part reads its own setting
+# from gal_dualscreen.conf and stays off without it.
 GK=`sed -n 's/^CLUSTERMAP_CARPLAY_GFX_KEEP=\([a-z0-9]*\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+GK_RGD=`sed -n 's/^GAL_NAV_RGD_STATE=\([a-z0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 GK_JAR=ClusterMapGfxKeep.jar
 GK_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_gfxkeep_added
 GK_WHY=
-if [ "$GK" != 1 ]; then
-    GK_WHY="off (CLUSTERMAP_CARPLAY_GFX_KEEP=1 turns it on)"
-elif [ "$CARPLAY_OK" -ne 1 ]; then
-    GK_WHY="the CarPlay map is not installed"
+GK_VIEW=0
+if [ "$GK" = 1 ] && [ "$CARPLAY_OK" -eq 1 ]; then GK_VIEW=1; fi
+if [ "$GK_VIEW" -ne 1 ] && [ "$GK_RGD" != 1 ]; then
+    if [ "$GK" = 1 ]; then
+        GK_WHY="the CarPlay map is not installed"
+    else
+        GK_WHY="off (CLUSTERMAP_CARPLAY_GFX_KEEP=1 or GAL_NAV_RGD_STATE=1 turns it on)"
+    fi
 elif ! train_has "$PROFILES" "$TRAIN" gfxkeep; then
     GK_WHY="not made for $TRAIN"
 elif [ "`file_size /ifs/lsd.jxe`" != 44688282 ]; then
@@ -2028,7 +2054,12 @@ if [ -z "$GK_WHY" ]; then
             : > "$GK_MARKER"
             mount -ur /mnt/app 2>/dev/null || true
         fi
-        echo "CarPlay map: cockpit map view on: while the CarPlay map is up the cockpit's nav tab is put in map view (compass or route view before)."
+        if [ "$GK_VIEW" -eq 1 ]; then
+            echo "CarPlay map: cockpit map view on: while the CarPlay map is up the cockpit's nav tab is put in map view (compass or route view before)."
+        fi
+        if [ "$GK_RGD" = 1 ]; then
+            echo "Android Auto: turn arrows on the HUD and cockpit on (GAL_NAV_RGD_STATE=1)."
+        fi
     else
         echo "WARNING: could not add $GK_JAR; lsd.sh is unchanged." >&2
     fi

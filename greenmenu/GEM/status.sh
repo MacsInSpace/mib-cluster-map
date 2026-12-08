@@ -85,6 +85,12 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
             1) echo "  CarPlay calls: ON (ClusterMapCalls > 1 for details)" ;;
             *) echo "  CarPlay calls: stock" ;;
         esac
+        HK=`sed -n 's/^CLUSTERMAP_HEATER_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$HK" in
+            toggle) echo "  RADIO key: hold for the auxiliary heater (ClusterMapHeaterKey > 1 for details)" ;;
+            log) echo "  RADIO key: log only (ClusterMapHeaterKey > 1 for details)" ;;
+            *) echo "  RADIO key: stock" ;;
+        esac
         CK=`sed -n 's/^CLUSTERMAP_CAR_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
         case "$CK" in
             lift) echo "  CAR key: hold to raise / lower the car (ClusterMapCarKey > 1 for details)" ;;
@@ -99,6 +105,9 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
     fi
     if sh "$PKG/lsd_jar.sh" loaded ClusterMapGfxKeep.jar; then
         echo "  cockpit map view: loaded (the nav tab goes to map view while the CarPlay map is up)"
+        if grep -q '^GAL_NAV_RGD_STATE=1' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null; then
+            echo "  HUD turn arrows: on (Android Auto, GAL_NAV_RGD_STATE=1)"
+        fi
         if [ -r /tmp/clustermap-gfxstate.log ]; then grep -v 'graphics state=1$' /tmp/clustermap-gfxstate.log | tail -3 | sed 's/^/    /'; fi
     fi
 else
@@ -108,6 +117,8 @@ else
     a=
     if [ -n "$ap" ]; then a=`wc -c < "$ap" 2>/dev/null | sed 's/ //g'`; fi
     if [ "$a" = 703688 ] || [ "$a" = 694088 ]; then echo "CarPlay map: not installed (this unit's CarPlay library is supported)"
+    elif [ -n "$a" ] && { train_has "$PKG/profiles.conf" "$TRAIN" "carplay$a" || carplay_checked "$PKG/profiles.conf" "$TRAIN" "$a"; }; then
+        echo "CarPlay map: not installed (this unit's CarPlay library, $a bytes, is accepted on $TRAIN)"
     elif [ -n "$a" ]; then echo "CarPlay map: not installed (CarPlay library $a bytes; tested: 703688 and 694088. Another build needs CLUSTERMAP_CARPLAY_TRIAL, see Install)"
     else echo "CarPlay map: not installed (no CarPlay library found on this unit)"; fi
 fi

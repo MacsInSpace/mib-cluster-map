@@ -2,9 +2,11 @@
 # The cockpit map view watcher against stand-ins for the stock navigation
 # classes (tests/gfxkeep_fakes), loaded by a different class loader from the
 # jar, as J9 loads the jar apart from lsd.jxe. Plays a CarPlay session with an
-# Audi route running (nav tab on KDK): the tab must go to MAP when the CarPlay
-# map is up, back to MAP if something moves it, and back to KDK after the
-# phone is gone. Uses the unit's /tmp file names on the host; takes ~25 s.
+# Audi route running (nav tab on KDK): nothing while CLUSTERMAP_CARPLAY_GFX_KEEP=1
+# is not in gal_dualscreen.conf (the jar is also loaded for Android Auto turns
+# on the HUD); with it, the tab must go to MAP when the CarPlay map is up, back
+# to MAP if something moves it, and back to KDK after the phone is gone. Uses
+# the unit's /tmp file names on the host; takes ~35 s.
 #
 #   tests/gfxkeep_logic_test.sh [ClusterMapGfxKeep.jar]
 set -euo pipefail
@@ -12,7 +14,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JAR=${1:-"$ROOT/build/ClusterMapGfxKeep.jar"}
 [ -r "$JAR" ] || "$ROOT/java/gfxkeep/build.sh" "$ROOT/build"
 T=$(mktemp -d)
-FILES="/tmp/mibr-carplay111.state /tmp/carplay_cluster.pid /tmp/clustermap-gfxstate.log /tmp/clustermap-gfxkeep-off"
+FILES="/tmp/mibr-carplay111.state /tmp/carplay_cluster.pid /tmp/clustermap-gfxstate.log /tmp/clustermap-gfxkeep-off /tmp/gal_dualscreen.conf"
 for f in $FILES; do [ -e "$f" ] && mv "$f" "$T/$(basename "$f").saved"; done
 restore() {
     rm -f $FILES
@@ -57,10 +59,17 @@ public class Run {
         if (((Integer) gs.invoke(ec.newInstance(0))).intValue() != 0) fail += "0 without CarPlay changed; ";
         Thread.sleep(7000);
         if (log.length() != 0) fail += "acted without CarPlay: " + log + "; ";
-        // CarPlay map up with a route running (KDK).
+        // CarPlay map up with a route running (KDK), the setting not on.
         new FileOutputStream("/tmp/carplay_cluster.pid").close();
         state("streaming\n");
         Thread.sleep(2500);
+        if (((Integer) gs.invoke(ec.newInstance(0))).intValue() != 0) fail += "0 held back without the setting; ";
+        if (log.length() != 0) fail += "acted without CLUSTERMAP_CARPLAY_GFX_KEEP=1: " + log + "; ";
+        // The setting on: read within 10 s.
+        FileOutputStream conf = new FileOutputStream("/tmp/gal_dualscreen.conf");
+        conf.write("CLUSTERMAP_CARPLAY_GFX_KEEP=1\n".getBytes());
+        conf.close();
+        Thread.sleep(12000);
         if (((Integer) gs.invoke(ec.newInstance(0))).intValue() != 1) fail += "0 during CarPlay not held back; ";
         // Something puts the tab back on the route map.
         calls.getField("view").setInt(null, 3);

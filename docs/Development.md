@@ -39,6 +39,38 @@ phone ──USB──► gal (stock Android Auto program)
 Installer, menu and update scripts are in `scripts/`, `greenmenu/` and
 `swdl/`. `tools/` holds the profile finder and the update metadata builder.
 
+<a id="yield-file"></a>
+### Another app borrowing the cockpit (yield file)
+
+Another program on the unit that draws into the same cockpit window (for
+example MIBDash, which shows car data there) can ask for it while Android Auto
+is connected, instead of fighting our player for displayable 3 and
+`/tmp/stream-player.lock`:
+
+1. Create `/tmp/clustermap.yield`. Within about 2.5 s the focus controller
+   sends the secondary back to mode 2 (the phone stops streaming), stops our
+   player, which gives the stock map back, and spawns none while the file is
+   there. It logs `event=focus.yield result=start` once.
+2. Start your own player only once ours has gone: wait for
+   `/tmp/stream-player.lock` to be free (ours holds it while it runs).
+3. Touch the file at least every few minutes while you need the window. A file
+   left untouched for 10 minutes (measured on the monotonic clock, from the
+   last change of its mtime) is removed and the map comes back
+   (`result=return reason=expired`), so an app that dies cannot keep the map
+   away.
+4. When done: stop your player, give the stock map back, then remove the
+   file. The next controller step starts our player as usual
+   (`result=return reason=removed`).
+
+Neither the stop nor the missing player counts towards the five failed spawns
+after which the player is given up for the session, and no backoff is added.
+The file is off unless another app creates it; `/tmp` is RAM, so a reboot
+clears it, and the hook clears it once when `gal` starts. Only the focus
+controller (`GAL_FOCUS_CONTROL`, on by default) reads it. Stale players are
+killed by their path (`/proc/<pid>/exefile`, the paths we start ours from),
+so another app's `stream-player` in its own folder is left alone; by name
+only where process paths cannot be read.
+
 ## What was learned
 
 These shaped the design; changing them has broken things before.
@@ -212,6 +244,43 @@ crop-and-enlarge in the player is possible but was not built.
 
 ## Adding a firmware
 
+**From a VW/Audi update package (no car needed):** the programs are inside
+images. `tools/qnx6.py <app.img> get /eso/bin/apps/gal out` reads the
+application image (`MMX2/app/<n>/default/app.img`, QNX6: gal, the receiver,
+`libairplay.so`). `tools/qnx_ifs.py <mifs-stage2.img> get /ifs/lsd.jxe out`
+reads the boot image, unpacking its LZOZ chunks (LZO1Z, `tools/lzoz.py`)
+first. Keep the package and everything taken from it out of the repository.
+
+**Many firmwares at once (no car needed):** `tools/fw_batch.py` reads folders and
+archives of firmware files (unpacked update packages, porting folders, unit dumps),
+finds every `gal`, and sorts each build against `config/profiles.conf` with the same
+test the hook makes (the three fingerprint addresses and the constructor's first word):
+
+```sh
+python3 -I tools/fw_batch.py ~/fw_out ~/firmwares/   # keep both outside the repo
+```
+
+- **SUPPORTED:** the same gal build as a profile. The train works as that profile
+  today; add a `train` line (words from a train on the same profile) and a car run
+  confirms it.
+- **NEW BUILD:** runs `find_profile.py` (needs `capstone`) and writes its proposal to
+  `~/fw_out/proposals/`. Continue with step 2 below.
+- **NOT A FIT:** a fingerprint symbol is missing or gal is not a fixed-address
+  executable: the hook cannot use it.
+
+QNX images it cannot read inside are listed under "needs unpacking". Its self-test
+(`tests/fw_batch_test.py`) uses fake gal files and runs in CI. Never commit firmware
+files or the output folder.
+
+**CarPlay:** `tools/carplay_check.py <libairplay.so> [reference]` (needs
+`capstone`) checks a CarPlay library build against what the hook relies on:
+every symbol it resolves, the prologues of the five functions it patches, and
+`SetSecurityInfo` calling `AES_CBCFrame_Init` within its first 0x100 bytes.
+A build that passes on a train's own package gets a `carplay` line in
+`config/profiles.conf`; a car run moves it to a `carplay<size>` train word.
+
+**One firmware, by hand:**
+
 Two people are usually involved: an owner with the car, who collects the
 files ([Install guide](Install.md#getting-your-unit-added)), and a porter who
 can read ARM disassembly.
@@ -327,8 +396,9 @@ cc -I src tests/nav_translate_test.c src/nav_translate.c -o /tmp/navtest && /tmp
 
 For the Audi HUD and cluster (#215), `src/nav_rgd.c` turns the same messages
 (the turn and distance after translation, the status before it, so that
-rerouting survives) into `/tmp/clustermap-rgd.state`, the key=value file the
-cockpit-side bridge reads (#179): iAP2 `ManeuverType`, exit angle, driving side,
+rerouting survives) into `/tmp/clustermap-rgd.state`, the key=value file
+`ClusterMapGfxKeep.jar` reads on the A6/A7 (`java/gfxkeep`, see
+[CarPlay.md](CarPlay.md#turn-arrows-on-the-a6a7-head-up-display)): iAP2 `ManeuverType`, exit angle, driving side,
 distance and road, with `writer=android_auto`. It is off unless
 `GAL_NAV_RGD_STATE=1`. The units' `/tmp` is QNX shared memory with no `rename()`,
 so, like the CarPlay proxy, the hook rewrites the file in place with one
