@@ -539,6 +539,16 @@ line with no `#`. See [Development](Development.md#adding-a-firmware).
 </details>
 
 <details>
+<summary><code>GAL_FOCUS_WAIT_KOMBI</code>: a car without the cockpit map window (shipped: on, line off)</summary>
+
+The map is held back until the cockpit's own map window (33) is up. An Audi
+TT 8S has no window 33, so the log stays at
+`event=focus.hold_wait reason=kombi_not_ready` and nothing shows (#99).
+`0` skips the wait. Leave it off on any other car.
+
+</details>
+
+<details>
 <summary>Section 9 of the file: leave as shipped</summary>
 
 The last section of `gal_dualscreen.conf` wires the hook and player
