@@ -646,6 +646,16 @@ if [ -n "$AIRPLAY_NOW" ] && train_has "$PROFILES" "$TRAIN" "carplay$AIRPLAY_NOW"
     AIRPLAY_ALLOWED=1
     AIRPLAY_BY_TRAIN=1
 fi
+# A build checked offline against this train's own firmware package, not yet
+# run on a car: a "carplay" line in profiles.conf (tools/carplay_check.py:
+# every symbol the hook resolves, the prologues it patches, and
+# SetSecurityInfo's AES_CBCFrame_Init call). The hook still checks the
+# prologues itself on the unit and leaves CarPlay stock on a mismatch.
+AIRPLAY_CHECKED=0
+if [ "$AIRPLAY_ALLOWED" -ne 1 ] && [ -n "$AIRPLAY_NOW" ] && carplay_checked "$PROFILES" "$TRAIN" "$AIRPLAY_NOW"; then
+    AIRPLAY_ALLOWED=1
+    AIRPLAY_CHECKED=1
+fi
 # CLUSTERMAP_CARPLAY=0: the Android Auto map only. CarPlay's preload and
 # firewall rule are left out, for wireless adapters that do not get along
 # with them (#55, #56). The same as --no-carplay, from the card.
@@ -1034,6 +1044,11 @@ else
         echo "Installed the CarPlay map files to: $PRELOAD_WRITE_DIR"
         if [ "$AIRPLAY_BY_TRAIN" -eq 1 ]; then
             echo "CarPlay map: this unit's CarPlay library ($AIRPLAY_NOW bytes) is car-tested on $TRAIN."
+        elif [ "$AIRPLAY_CHECKED" -eq 1 ]; then
+            echo "CarPlay map: this unit's CarPlay library ($AIRPLAY_NOW bytes) was checked against"
+            echo "             $TRAIN's firmware, but no car has run it yet. If CarPlay"
+            echo "             misbehaves, add CLUSTERMAP_CARPLAY=0 to gal_dualscreen.conf,"
+            echo "             install again, and please send the logs."
         elif [ "$AIRPLAY_NOW" != "$AIRPLAY_SIZE" ] && [ "$AIRPLAY_NOW" != "$AIRPLAY_SIZE_2" ]; then
             echo "CarPlay map: UNTESTED CarPlay library ($AIRPLAY_NOW bytes), allowed by"
             echo "             CLUSTERMAP_CARPLAY_TRIAL. The hook checks the names and first"

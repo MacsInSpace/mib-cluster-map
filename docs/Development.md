@@ -244,6 +244,20 @@ crop-and-enlarge in the player is possible but was not built.
 
 ## Adding a firmware
 
+**From a VW/Audi update package (no car needed):** the programs are inside
+images. `tools/qnx6.py <app.img> get /eso/bin/apps/gal out` reads the
+application image (`MMX2/app/<n>/default/app.img`, QNX6: gal, the receiver,
+`libairplay.so`). `tools/qnx_ifs.py <mifs-stage2.img> get /ifs/lsd.jxe out`
+reads the boot image, unpacking its LZOZ chunks (LZO1Z, `tools/lzoz.py`)
+first. Keep the package and everything taken from it out of the repository.
+
+**CarPlay:** `tools/carplay_check.py <libairplay.so> [reference]` (needs
+`capstone`) checks a CarPlay library build against what the hook relies on:
+every symbol it resolves, the prologues of the five functions it patches, and
+`SetSecurityInfo` calling `AES_CBCFrame_Init` within its first 0x100 bytes.
+A build that passes on a train's own package gets a `carplay` line in
+`config/profiles.conf`; a car run moves it to a `carplay<size>` train word.
+
 Two people are usually involved: an owner with the car, who collects the
 files ([Install guide](Install.md#getting-your-unit-added)), and a porter who
 can read ARM disassembly.

@@ -34,7 +34,12 @@ iPhone video → hook in the CarPlay program (dio_manager) → stream-player →
   harman-f's survey, SEAT MU1447. The installer installs CarPlay only when the unit's
   `libairplay.so` is that build (703688 bytes) or the 694088-byte build of the
   Audi A6/A7 C7.5 (`K3663`) and US `P3662`, which owners car-tested (#68,
-  #10); on any other it installs the Android Auto map alone. The hook also checks the functions it attaches to
+  #10). It also takes a build that is car-tested on one train (a
+  `carplay<size>` word on that train's line in `config/profiles.conf`) or
+  checked against that train's own firmware package (a `carplay` line:
+  `tools/carplay_check.py` found every symbol the hook resolves, the
+  prologues it patches and the `SetSecurityInfo` layout it relies on; 22
+  trains, no car run yet). On any other it installs the Android Auto map alone. The hook also checks the functions it attaches to
   and switches itself off if they differ.
 - **Getting your build looked at.** **Collect files for porting** copies
   `libairplay.so` onto the card beside the Android Auto files, under whatever
