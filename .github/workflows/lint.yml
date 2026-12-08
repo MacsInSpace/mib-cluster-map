@@ -30,3 +30,5 @@ jobs:
         run: sh tests/unit_shell_lint_test.sh
       - name: Regression guards (tests/regression_guards.sh)
         run: sh tests/regression_guards.sh
+      - name: Firmware batch self-test (tests/fw_batch_test.py, fake gal files)
+        run: python3 -I tests/fw_batch_test.py

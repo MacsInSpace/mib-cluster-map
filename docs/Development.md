@@ -244,6 +244,29 @@ crop-and-enlarge in the player is possible but was not built.
 
 ## Adding a firmware
 
+**Many firmwares at once (no car needed):** `tools/fw_batch.py` reads folders and
+archives of firmware files (unpacked update packages, porting folders, unit dumps),
+finds every `gal`, and sorts each build against `config/profiles.conf` with the same
+test the hook makes (the three fingerprint addresses and the constructor's first word):
+
+```sh
+python3 -I tools/fw_batch.py ~/fw_out ~/firmwares/   # keep both outside the repo
+```
+
+- **SUPPORTED:** the same gal build as a profile. The train works as that profile
+  today; add a `train` line (words from a train on the same profile) and a car run
+  confirms it.
+- **NEW BUILD:** runs `find_profile.py` (needs `capstone`) and writes its proposal to
+  `~/fw_out/proposals/`. Continue with step 2 below.
+- **NOT A FIT:** a fingerprint symbol is missing or gal is not a fixed-address
+  executable: the hook cannot use it.
+
+QNX images it cannot read inside are listed under "needs unpacking". Its self-test
+(`tests/fw_batch_test.py`) uses fake gal files and runs in CI. Never commit firmware
+files or the output folder.
+
+**One firmware, by hand:**
+
 Two people are usually involved: an owner with the car, who collects the
 files ([Install guide](Install.md#getting-your-unit-added)), and a porter who
 can read ARM disassembly.
