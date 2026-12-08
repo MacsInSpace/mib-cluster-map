@@ -805,6 +805,10 @@ static bool g_hdRestartGal = false;       /* set by hd_recover(), done at exit *
 #define HD_STEP_PATH "/mnt/app/eso/lib/gal_dualscreen/hd_step"
 static unsigned g_nvssOutput = 1;         /* GAL_PLAYER_NVSS_OUTPUT: 1 as aberbic's cluster path; gal uses 0 (LVDS) for the centre screen */
 static bool g_nvssActive = false;
+/* GAL_PLAYER_NVSS_DIRECT=0: never draw straight with NvSS. On the Audi TT
+ * (#99) the player then held the decoder Android Auto's own screen needs:
+ * that screen gave up after a few seconds until the player lost NvSS. */
+static bool g_nvssDirect = true;
 
 #ifdef __QNX__
 struct NvssOpenParams { uint32_t output, reserved; uint8_t priority, useLayer, layer, pad; uint32_t buffers, r2, r3; };
@@ -841,6 +845,10 @@ static int g_nvssLargestAu = 0;   /* bytes, largest picture decoded so far */
 
 static bool nvss_open(int frameW, int frameH, int windowW, int windowH,
                       int marginW, int marginH) {
+    if (!g_nvssDirect) {
+        LOG("hwdecode: drawing straight to the cockpit is off (GAL_PLAYER_NVSS_DIRECT=0); decoding into memory");
+        return false;
+    }
     if (access(NVSS_OFF_MARKER, F_OK) == 0) {
         LOG("hwdecode: off for this boot (%s), using software decode", NVSS_OFF_MARKER);
         return false;
@@ -2419,6 +2427,8 @@ static void load_player_config() {
             } else if (strcmp(key, "GAL_ACK_EVERY_FRAME") == 0) {
                 /* 1: ACK every frame; the hook reads the same key. */
                 g_ackEveryFrame = atoi(val) == 1;
+            } else if (strcmp(key, "GAL_PLAYER_NVSS_DIRECT") == 0) {
+                g_nvssDirect = atoi(val) != 0;
             } else if (strcmp(key, "GAL_PLAYER_HW_HD") == 0) {
                 /* 1: the unit's decoder into memory for 720p/1080p frames too. */
                 g_hwHd = atoi(val) == 1;

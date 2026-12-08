@@ -283,6 +283,16 @@ On Skoda, output 1 reports as 0×0.
 </details>
 
 <details>
+<summary><code>GAL_PLAYER_NVSS_DIRECT</code>: Android Auto's own screen gives up with <code>hw</code> (shipped: on, line off)</summary>
+
+With `GAL_PLAYER_DECODER=hw` the player can draw straight to the cockpit.
+On an Audi TT 8S (#99) that held the decoder Android Auto's own screen
+needs, and that screen closed after a few seconds. `0` decodes into memory
+instead (about 25 fps there, with `GAL_PLAYER_HW_HD=1` for 1080p).
+
+</details>
+
+<details>
 <summary><code>GAL_ACK_EVERY_FRAME</code>: cockpit map lagging the centre screen (shipped: <code>auto</code>)</summary>
 
 If the cockpit map runs a second or more behind (most with 720p), `1` makes
