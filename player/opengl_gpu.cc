@@ -468,13 +468,58 @@ static unsigned g_vcContext = 70u;
 static unsigned g_vcDisplay = 4u;
 static unsigned g_vcDisplayable = 3u;
 static unsigned g_vcRestore = 33u;
-static char g_dmdtShow[32] = "dc 70 3";
-static char g_dmdtRestore[32] = "dc 70 33";
+static char g_dmdtShow[512] = "dc 70 3";
+static char g_dmdtRestore[512] = "dc 70 33";
 static char g_dmdtSelect[32] = "sc 4 70";
-static char g_dmdtCrashCmd[320] = "";
+static char g_dmdtCrashCmd[1280] = "";
+/*
+ * GAL_VC_LAYOUTS: several contexts, each with its own window lists, for a car
+ * whose own map is in more than one layout. The Audi TT (#99) shows it on the
+ * MMI's NAV screen, layouts 10 (NAV) and 89 (NAV with a route), under the HMI
+ * layer (16). Entries are separated by '/', each one
+ * "context:windows to show:stock windows", windows separated by ',':
+ *   GAL_VC_LAYOUTS=10:16,3:16,19/89:20,16,3:20,16,19
+ * Set, it replaces the single "dc context displayable" pair. The hook and the
+ * uninstaller read the same key for their restore.
+ */
+static char g_vcLayouts[160] = "";
+#define DMDT_SHELL_PREFIX "LD_LIBRARY_PATH=/eso/lib:/lib:/usr/lib IPL_CONFIG_DIR=/etc/eso/production /eso/bin/apps/dmdt "
+/* field 1: the windows to show, 2: the stock ones. One dmdt run per entry,
+ * chained into one string for dmdt_run_thread, which adds the prefix to the
+ * first and the stderr redirect to the last. */
+static void build_layout_cmds(char* out, size_t size, int field) {
+    char spec[sizeof(g_vcLayouts)];
+    char* save = NULL;
+    size_t used = 0;
+    out[0] = 0;
+    snprintf(spec, sizeof(spec), "%s", g_vcLayouts);
+    for (char* entry = strtok_r(spec, "/", &save); entry; entry = strtok_r(NULL, "/", &save)) {
+        char* ctx = entry;
+        char* show = strchr(ctx, ':');
+        char* stock = show ? strchr(show + 1, ':') : NULL;
+        if (!stock) continue;
+        *show++ = 0;
+        *stock++ = 0;
+        char* windows = field == 1 ? show : stock;
+        for (char* c = windows; *c; ++c) if (*c == ',') *c = ' ';
+        int n = snprintf(out + used, size - used, "%sdc %s %s",
+                         used ? " 2>/dev/null; " DMDT_SHELL_PREFIX : "", ctx, windows);
+        if (n < 0 || (size_t)n >= size - used) { out[used] = 0; break; }
+        used += (size_t)n;
+    }
+}
 static void build_dmdt_args() {
     snprintf(g_dmdtShow, sizeof(g_dmdtShow), "dc %u %u", g_vcContext, g_vcDisplayable);
     snprintf(g_dmdtRestore, sizeof(g_dmdtRestore), "dc %u %u", g_vcContext, g_vcRestore);
+    if (g_vcLayouts[0]) {
+        char show[sizeof(g_dmdtShow)], stock[sizeof(g_dmdtRestore)];
+        build_layout_cmds(show, sizeof(show), 1);
+        build_layout_cmds(stock, sizeof(stock), 2);
+        if (show[0] && stock[0]) {
+            snprintf(g_dmdtShow, sizeof(g_dmdtShow), "%s", show);
+            snprintf(g_dmdtRestore, sizeof(g_dmdtRestore), "%s", stock);
+        }
+    }
     snprintf(g_dmdtSelect, sizeof(g_dmdtSelect), "sc %u %u", g_vcDisplay, g_vcContext);
     snprintf(g_dmdtCrashCmd, sizeof(g_dmdtCrashCmd),
              "LD_LIBRARY_PATH=/eso/lib:/lib:/usr/lib IPL_CONFIG_DIR=/etc/eso/production /eso/bin/apps/dmdt %s 2>/dev/null; "
@@ -486,7 +531,7 @@ struct DmdtRun { const char* args; int status; };
 
 static void* dmdt_run_thread(void* arg) {
     DmdtRun* run = (DmdtRun*)arg;
-    char cmd[256];
+    char cmd[1024];
     snprintf(cmd, sizeof(cmd),
              "LD_LIBRARY_PATH=/eso/lib:/lib:/usr/lib IPL_CONFIG_DIR=/etc/eso/production /eso/bin/apps/dmdt %s 2>/dev/null",
              run->args);
@@ -627,14 +672,24 @@ static pthread_t g_ctxThread;
 static bool g_ctxThreadStarted = false;       /* main thread only */
 static unsigned g_ctxReasserts = 0;           /* context thread only */
 
+/* The context's first window; with GAL_VC_LAYOUTS the player's own window
+ * wherever it is listed, because the HMI layer sits above it. */
 static int parse_context_window(char* out, unsigned context) {
     bool inContext = false;
+    int first = -2;
     for (char* line = strtok(out, "\r\n"); line; line = strtok(NULL, "\r\n")) {
         unsigned id = 0u;
-        if (sscanf(line, " context id: %u", &id) == 1) { inContext = (id == context); continue; }
-        if (inContext && sscanf(line, " %u (", &id) == 1) return (int)id;
+        if (sscanf(line, " context id: %u", &id) == 1) {
+            if (inContext) break;
+            inContext = (id == context);
+            continue;
+        }
+        if (inContext && sscanf(line, " %u (", &id) == 1) {
+            if (!g_vcLayouts[0] || id == g_vcDisplayable) return (int)id;
+            if (first < 0) first = (int)id;
+        }
     }
-    return -2;
+    return first;
 }
 
 static void* context_check_thread(void* arg) {
@@ -2344,6 +2399,10 @@ static void load_player_config() {
             } else if (strcmp(key, "GAL_VC_DISPLAYABLE_ID") == 0) {
                 int v = atoi(val);
                 if (v > 0 && v < 1000) g_vcDisplayable = (unsigned)v;
+            } else if (strcmp(key, "GAL_VC_LAYOUTS") == 0) {
+                /* Digits and separators only: it ends up in a shell command. */
+                if (strlen(val) < sizeof(g_vcLayouts) && strspn(val, "0123456789,:/") == strlen(val))
+                    snprintf(g_vcLayouts, sizeof(g_vcLayouts), "%s", val);
             } else if (strcmp(key, "GAL_VC_RESTORE_DISPLAYABLE_ID") == 0) {
                 int v = atoi(val);
                 if (v > 0 && v < 1000) g_vcRestore = (unsigned)v;
@@ -2444,6 +2503,8 @@ static void load_player_config() {
     if (g_vcContext != 70u || g_vcDisplay != 4u || g_vcDisplayable != 3u || g_vcRestore != 33u)
         LOG("dmdt: cockpit context %u on display %u, player displayable %u, stock map %u (from the settings)",
             g_vcContext, g_vcDisplay, g_vcDisplayable, g_vcRestore);
+    if (g_vcLayouts[0])
+        LOG("dmdt: layouts %s: show '%s', restore '%s'", g_vcLayouts, g_dmdtShow, g_dmdtRestore);
 
     // Environment variables override config file
     const char* env_threads = getenv("GAL_PLAYER_THREADS");

@@ -549,6 +549,25 @@ TT 8S has no window 33, so the log stays at
 </details>
 
 <details>
+<summary><code>GAL_VC_LAYOUTS</code>: the map in more than one context (shipped: off)</summary>
+
+For a car whose own map is in more than one context. Entries are separated
+by `/`, each `context:windows to show:windows to put back`. The player, the
+hook and the uninstaller all read it. On an Audi TT 8S (`P5098`, #99) the
+map goes on the MMI's NAV screen, which is the cockpit:
+
+```
+GAL_VC_CONTEXT=10
+GAL_VC_LAYOUTS=10:16,3:16,19/89:20,16,3:20,16,19
+GAL_FOCUS_WAIT_KOMBI=0
+```
+
+10 is NAV, 89 is NAV with an Audi route (window 20, the Audi turn arrow,
+stays).
+
+</details>
+
+<details>
 <summary>Section 9 of the file: leave as shipped</summary>
 
 The last section of `gal_dualscreen.conf` wires the hook and player
