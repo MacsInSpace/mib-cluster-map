@@ -5,5 +5,5 @@
 . "`dirname "$0"`/common.sh"
 sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar ||
     echo "Note: the steering-wheel zoom jar is not loaded, so the cockpit tabs stay stock. Install again (ClusterMap > 2) and reboot."
-sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_MEDIA_TEXT_TAB full now "Artist - Title in the orange tab, scrolled: ON"
+sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_MEDIA_TEXT_FORMAT title now "Orange tab: the track title alone (the default)"
 exit 0

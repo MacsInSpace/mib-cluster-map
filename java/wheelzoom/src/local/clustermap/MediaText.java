@@ -43,27 +43,31 @@ import java.lang.reflect.Method;
  *   CLUSTERMAP_MEDIA_TEXT_HEADER=1  the "Apple CarPlay" / "Android Auto"
  *                                   line is blank.
  * Two more, not part of "all" (each opt-in on its own):
- *   CLUSTERMAP_MEDIA_TEXT_TAB=full  the tab shows "Artist - Title", scrolled
- *                                   when it is longer than the tab;
+ *   CLUSTERMAP_MEDIA_TEXT_FORMAT=artist_title  with TAB=1, the tab shows
+ *                                   "Artist - Title"; =title (the default,
+ *                                   or no line) the title alone, as above;
  *   CLUSTERMAP_MEDIA_TEXT_RADIO=1   the radio's tab (FM screen 190191, DAB
  *                                   190110 and 190190) shows "Station:
  *                                   Artist - Title" while the station sends
- *                                   RadioText+ (DAB: DL+), scrolled; the
- *                                   station name as stock otherwise.
- * and how they scroll (Scroller: the text's start trimmed step by step, the
- * cockpit cutting the rest with "..." until the end fits):
+ *                                   RadioText+ (DAB: DL+); the station name
+ *                                   as stock otherwise.
+ * and whether they scroll (Scroller: the text's start trimmed step by step,
+ * the cockpit cutting the rest with "..." until the end fits):
+ *   CLUSTERMAP_MEDIA_TEXT_SCROLL=0  (the default, or no line) never: the
+ *                                   cockpit cuts a long text with "...", as
+ *                                   stock (moving text pulls the eye while
+ *                                   driving); =once moves through it once per
+ *                                   new text, =loop again and again;
  *   CLUSTERMAP_MEDIA_TEXT_WIDTH=n   characters the tab holds, which says when
  *                                   the end is reached (default 24; the
  *                                   cockpit's font is proportional, so this
  *                                   is tuned in the car);
- *   CLUSTERMAP_MEDIA_TEXT_SCROLL=once (default) moves through a long text
- *                                   once per new text, =loop again and
- *                                   again, =0 never (the cockpit cuts it);
  *   CLUSTERMAP_MEDIA_TEXT_STEP=word moves a word at a time (default char).
  * An all-capitals station name, artist or title ("THE WAR ON DRUGS", as many
  * stations send RT+) is shown in title case ("The War on Drugs", TitleCase);
- * CLUSTERMAP_MEDIA_TEXT_CASE=0 shows it as sent.
- * and the media tab's icon with TAB=full:
+ * CLUSTERMAP_MEDIA_TEXT_CASE=0 shows it as sent. Only in these two texts:
+ * the title alone (FORMAT=title) is the stock text, as sent.
+ * and the media tab's icon with FORMAT=artist_title:
  *   CLUSTERMAP_MEDIA_TEXT_ICON=n    the cockpit sign before the text
  *                                   (de.audi.atip.hmi.combi.CombiSign;
  *                                   default 118 SYMBOL_MEDIA, the radio
@@ -164,7 +168,7 @@ public final class MediaText implements Runnable, HmiJob {
     private static boolean logOnly;
     private static long confStamp = -1;
     private static int width = WIDTH_DEFAULT;
-    private static int scrollMode = Scroller.ONCE;
+    private static int scrollMode = Scroller.OFF;
     private static boolean words;
     /* All-capitals texts in title case (TitleCase). */
     private static boolean titleCase = true;
@@ -1094,8 +1098,9 @@ public final class MediaText implements Runnable, HmiJob {
         boolean legacyLog = false;
         int on = 0, given = 0;                // from the three feature lines
         boolean haveLegacy = false;
-        int newWidth = WIDTH_DEFAULT, newScroll = Scroller.ONCE, newIcon = -1;
+        int newWidth = WIDTH_DEFAULT, newScroll = Scroller.OFF, newIcon = -1;
         boolean haveWidth = false, haveScroll = false, haveIcon = false, haveStep = false, newWords = false;
+        boolean haveFormat = false, artistTitle = false;
         boolean haveCase = false, newCase = true;
         FileInputStream in = null;
         try {
@@ -1148,7 +1153,10 @@ public final class MediaText implements Runnable, HmiJob {
                     } else if (!haveScroll && line.startsWith("CLUSTERMAP_MEDIA_TEXT_SCROLL=")) {
                         haveScroll = true;
                         String v = line.substring(29).trim();
-                        newScroll = v.equals("loop") ? Scroller.LOOP : v.equals("0") ? Scroller.OFF : Scroller.ONCE;
+                        newScroll = v.equals("loop") ? Scroller.LOOP : v.equals("once") ? Scroller.ONCE : Scroller.OFF;
+                    } else if (!haveFormat && line.startsWith("CLUSTERMAP_MEDIA_TEXT_FORMAT=")) {
+                        haveFormat = true;
+                        artistTitle = line.substring(29).trim().equals("artist_title");
                     } else {
                         int bit = line.startsWith("CLUSTERMAP_MEDIA_TEXT_CALL=") ? F_CALL
                                 : line.startsWith("CLUSTERMAP_MEDIA_TEXT_TAB=") ? F_TAB
@@ -1160,11 +1168,6 @@ public final class MediaText implements Runnable, HmiJob {
                             String v = line.substring(line.indexOf('=') + 1).trim();
                             if (v.equals("1")) {
                                 on |= bit;
-                            } else if (bit == F_TAB && v.equals("full")) {
-                                on |= F_TAB | F_FULL; // the title as =1, with the artist, scrolled
-                            }
-                            if (bit == F_TAB) {
-                                given |= F_FULL;
                             }
                         }
                     }
@@ -1187,6 +1190,9 @@ public final class MediaText implements Runnable, HmiJob {
         // neither, off (opt-in until a second car of the train confirms it).
         int base = haveLegacy ? legacy : 0;
         int newFeatures = (on & given) | (base & ~given & F_ALL);
+        if (artistTitle && (newFeatures & F_TAB) != 0) {
+            newFeatures |= F_FULL; // the tab's format: the title alone unless asked
+        }
         boolean changed = newFeatures != features || legacyLog != logOnly
                 || newWidth != width || newScroll != scrollMode || newWords != words || newIcon != icon
                 || newCase != titleCase;

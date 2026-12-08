@@ -17,7 +17,6 @@ feature()
     if [ -n "$v" ]; then
         case "$v" in
             1) echo ON ;;
-            full) echo "ON, Artist - Title, scrolled" ;;
             *) echo OFF ;;
         esac
         return
@@ -34,6 +33,8 @@ else
     echo "Steering-wheel zoom jar: not loaded; the media screen features need it (AU57x K3663)."
 fi
 echo "Track title in the orange tab: `feature TAB`"
+[ "`setting CLUSTERMAP_MEDIA_TEXT_FORMAT`" = artist_title ] && F="Artist - Title" || F="the title alone (default)"
+echo "  shown as: $F"
 echo "Plain rows (no Track:/Artist:/Album:): `feature ROWS`"
 echo "Hide the Apple CarPlay line: `feature HEADER`"
 RADIO=`setting CLUSTERMAP_MEDIA_TEXT_RADIO`
@@ -41,8 +42,8 @@ RADIO=`setting CLUSTERMAP_MEDIA_TEXT_RADIO`
 W=`setting CLUSTERMAP_MEDIA_TEXT_WIDTH`
 case "`setting CLUSTERMAP_MEDIA_TEXT_SCROLL`" in
     loop) S="again and again" ;;
-    0) S="never (the cockpit cuts them)" ;;
-    *) S="once per new text" ;;
+    once) S="once per new text" ;;
+    *) S="never, the cockpit cuts them (default)" ;;
 esac
 [ "`setting CLUSTERMAP_MEDIA_TEXT_STEP`" = word ] && STEP="a word" || STEP="a character"
 echo "Long texts scroll: $S, $STEP at a time; the tab holds ${W:-24} characters"

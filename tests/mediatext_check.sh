@@ -46,7 +46,7 @@ has $C.CombiChoiceLabel "class $C.CombiChoiceLabel extends $C.AbstractCombiLabel
 has $C.CombiChoiceLabel 'private int[] textIds;'
 has $C.CombiChoiceLabel 'public void setContent(int[])'
 has $C.CombiScreen "class $C.CombiScreen extends $V.ScreenWidget"
-# Own tab texts (TAB=full, RADIO=1): written, marked, sent on a repaint.
+# Own tab texts (FORMAT=artist_title, RADIO=1): written, marked, sent on a repaint.
 has $V.AbstractLabelWidget 'public void setText(java.lang.String)'
 has $V.AbstractLabelWidget 'protected void updateText()'
 has $V.AbstractWidget 'public void setInvalid(boolean)'

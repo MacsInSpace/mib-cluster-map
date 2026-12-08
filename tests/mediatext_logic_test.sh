@@ -8,8 +8,10 @@
 # track with no title, a new screen, the off file, then the three feature
 # lines (each on its own, winning over the older line, all, none). Then the
 # own tab texts: the joining, title case and the scrolling on their own,
-# "Artist - Title" in the media tab (its icon, scrolled with the start trimmed,
-# a stock write, back to stock), and the FM and DAB tabs with and without RT+
+# the tab's format (the title alone by default, "Artist - Title" only with
+# TAB on), "Artist - Title" in the media tab (its icon, not scrolled by
+# default, scrolled with the start trimmed when asked, a stock write, back to
+# stock), and the FM and DAB tabs with and without RT+
 # (capitals in title case, the same screen shown again after another), checked
 # on what the stand-in cockpit was sent (only on a repaint, as the stock
 # refreshTerminal).
@@ -206,11 +208,24 @@ public class Run {
         }
         check("title case null", fix.invoke(null, (Object) null) == null, "not null");
 
-        // "Artist - Title" in the media tab. Model 1140 holds "Next One".
+        // The tab's format. Model 1140 holds "Next One".
         newScreen();
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=full\nCLUSTERMAP_MEDIA_TEXT_SCROLL=0\n");
-        Thread.sleep(2600);
         String t = "Track: Next One", ar = "Artist: STS, RJD2", al = "Album: STS x RJD2";
+        write("CLUSTERMAP_MEDIA_TEXT_FORMAT=artist_title\n");
+        Thread.sleep(2600);
+        expect("format artist_title, tab off: stock", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\n");
+        Thread.sleep(2600);
+        expect("tab, no format line: the title alone (default)", "[Next One] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+        check("format title: the tab stays in its stock slot", tabSlots(screen()) == 1, tabSlots(screen()) + " slot(s)");
+        check("format title: no icon set", sign(screen()) == 0, "sign " + sign(screen()));
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_FORMAT=title\n");
+        Thread.sleep(2600);
+        expect("format title: the title alone", "[Next One] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+
+        // "Artist - Title" in the media tab.
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_FORMAT=artist_title\n");
+        Thread.sleep(2600);
         expect("full: artist - title in the tab", "[STS, RJD2 - Next One] {Apple CarPlay} " + t + " | " + ar + " | " + al);
         expectCockpit("full: sent to the cockpit", "STS, RJD2 - Next One");
         check("full: the tab out of the stock title slot", tabSlots(screen()) == 0, tabSlots(screen()) + " slot(s)");
@@ -222,14 +237,27 @@ public class Run {
         Thread.sleep(1200);
         expectCockpit("full: a new title", "STS, RJD2 - Next Two");
 
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=full\nCLUSTERMAP_MEDIA_TEXT_SCROLL=0\nCLUSTERMAP_MEDIA_TEXT_ICON=91\n");
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_FORMAT=artist_title\nCLUSTERMAP_MEDIA_TEXT_ICON=91\n");
         Thread.sleep(2600);
         check("icon setting 91 on the tab", sign(screen()) == 91, "sign " + sign(screen()));
         expectCockpit("icon change sent again", "STS, RJD2 - Next Two");
 
+        // Longer than the tab, no scroll line: never scrolled (the default),
+        // the whole text sent and the cockpit cuts it.
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_FORMAT=artist_title\nCLUSTERMAP_MEDIA_TEXT_WIDTH=8\n");
+        Thread.sleep(2600);
+        String moved = null;
+        long still = System.currentTimeMillis() + 3500;   // past the hold and a few steps
+        while (System.currentTimeMillis() < still) {
+            String w = cockpit();
+            if (!"STS, RJD2 - Next Two".equals(w)) moved = w;
+            Thread.sleep(50);
+        }
+        check("no scroll line: not scrolled (default 0), the whole text", moved == null, "\"" + moved + "\"");
+
         // Scrolled with 8 characters, once: the start trimmed step by step
         // until 8 are left, then back to the whole text.
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=full\nCLUSTERMAP_MEDIA_TEXT_WIDTH=8\nCLUSTERMAP_MEDIA_TEXT_SCROLL=once\nCLUSTERMAP_MEDIA_TEXT_ICON=0\n");
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_FORMAT=artist_title\nCLUSTERMAP_MEDIA_TEXT_WIDTH=8\nCLUSTERMAP_MEDIA_TEXT_SCROLL=once\nCLUSTERMAP_MEDIA_TEXT_ICON=0\n");
         Thread.sleep(2600);
         check("icon 0: none", sign(screen()) == 0, "sign " + sign(screen()));
         title("Next Six");
