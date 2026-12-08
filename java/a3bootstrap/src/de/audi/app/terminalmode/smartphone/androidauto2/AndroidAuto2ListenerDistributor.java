@@ -19,6 +19,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
     public AndroidAuto2ListenerDistributor(IContext context) {
         this.context = context;
         this.listeners = new Vector();
+        debugLog("AndroidAuto2ListenerDistributor.<init> called");
         invokeViewSwitch("setAppClass", new Class[]{Class.class}, new Object[]{this.getClass()});
         invokeBridge("setAppClass", new Class[]{Class.class}, new Object[]{this.getClass()});
         try {
@@ -34,6 +35,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
     }
 
     public void addListener(DSIAndroidAuto2Listener[] listeners) {
+        debugLog("AndroidAuto2ListenerDistributor.addListener called");
         if (listeners != null) {
             for (int i = 0; i < listeners.length; i++) {
                 if (listeners[i] != null) {
@@ -82,6 +84,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
             if (dsiCls.isInstance(obj) && bridgeAvailable()) {
                 if (subscribedDsi != obj) {
                     subscribedDsi = obj;
+                    invokeBridge("setDSI", new Class[]{Object.class}, new Object[]{obj});
                     Class dsiListenerCls = Class.forName("org.dsi.ifc.base.DSIListener");
                     Method setNotif = dsiCls.getMethod("setNotification", new Class[]{int[].class, dsiListenerCls});
                     int[] attrs = new int[]{
@@ -91,10 +94,14 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
                         dsiCls.getField("ATTR_PLAYPOSITION").getInt(null)
                     };
                     setNotif.invoke(obj, new Object[]{attrs, this});
+                    debugLog("DSIAndroidAuto2 discovered, setNotification called with ATTR_PLAYPOSITION");
                 }
-                invokeBridge("setDSI", new Class[]{Object.class}, new Object[]{obj});
             }
-        } catch (Throwable t) {}
+        } catch (Throwable t) {
+            StringBuffer sb = new StringBuffer("DSIAndroidAuto2 discovery failed: ");
+            sb.append(t);
+            debugLog(sb.toString());
+        }
 
         if ("de.audi.app.combi.bap.app.audio.CombiModuleAudio".equals(clsName)) {
             invokeBridge("setCombiModule", new Class[]{Object.class}, new Object[]{obj});
@@ -194,6 +201,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
 
 
     public void updateNowPlayingData(TrackData a, int b) {
+        debugLog("updateNowPlayingData received from DSI");
         invokeBridge("onNowPlayingData", new Class[]{TrackData.class, int.class}, new Object[]{a, new Integer(b)});
         for (int i = 0; i < listeners.size(); i++) {
             DSIAndroidAuto2Listener l = (DSIAndroidAuto2Listener) listeners.elementAt(i);
@@ -201,6 +209,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
         }
     }
     public void updateCoverArtUrl(ResourceLocator a, int b) {
+        debugLog("updateCoverArtUrl received from DSI");
         invokeBridge("onCoverArtUrl", new Class[]{ResourceLocator.class, int.class}, new Object[]{a, new Integer(b)});
         for (int i = 0; i < listeners.size(); i++) {
             DSIAndroidAuto2Listener l = (DSIAndroidAuto2Listener) listeners.elementAt(i);
@@ -208,6 +217,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
         }
     }
     public void updateNavigationNextTurnEvent(String a, int b, int c, int d, int e, int f) {
+        debugLog("updateNavigationNextTurnEvent received from DSI");
         invokeBridge("onNextTurnEvent", new Class[]{String.class, int.class, int.class, int.class, int.class, int.class},
             new Object[]{a, new Integer(b), new Integer(c), new Integer(d), new Integer(e), new Integer(f)});
         for (int i = 0; i < listeners.size(); i++) {
@@ -216,6 +226,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
         }
     }
     public void updateNavigationNextTurnDistance(int a, int b, int c) {
+        debugLog("updateNavigationNextTurnDistance received from DSI");
         invokeBridge("onNextTurnDistance", new Class[]{int.class, int.class, int.class},
             new Object[]{new Integer(a), new Integer(b), new Integer(c)});
         for (int i = 0; i < listeners.size(); i++) {
@@ -224,6 +235,7 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
         }
     }
     public void updatePlayposition(int a, int b) {
+        debugLog("updatePlayposition received from DSI");
         invokeBridge("onPlayPosition", new Class[]{int.class, int.class}, new Object[]{new Integer(a), new Integer(b)});
         for (int i = 0; i < listeners.size(); i++) {
             DSIAndroidAuto2Listener l = (DSIAndroidAuto2Listener) listeners.elementAt(i);
@@ -307,5 +319,26 @@ for (int i = 0; i < listeners.size(); i++) {
 DSIAndroidAuto2Listener l = (DSIAndroidAuto2Listener) listeners.elementAt(i);
 if (l != null) try { l.asyncException(a, b, c); } catch (Throwable t) {}
 }
+}
+private void debugLog(String msg) {
+    try {
+        if (!new java.io.File("/tmp/aa_debug").exists()) return;
+        java.io.File capped = new java.io.File("/tmp/aacoverart.log");
+        if (capped.length() > 65536L) capped.delete();
+        java.io.PrintWriter writer = new java.io.PrintWriter(
+            new java.io.FileWriter(capped, true));
+        StringBuffer line = new StringBuffer();
+        line.append(System.currentTimeMillis());
+        line.append(" AAListenerDistributor: ");
+        line.append(msg);
+        writer.println(line.toString());
+        boolean failed = writer.checkError();
+        writer.close();
+        if (failed) System.err.println("AAListenerDistributor: log write failed");
+    } catch (Throwable t) {
+        StringBuffer error = new StringBuffer("AAListenerDistributor: log write failed: ");
+        error.append(t);
+        System.err.println(error.toString());
+    }
 }
 }

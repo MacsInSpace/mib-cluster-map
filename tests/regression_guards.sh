@@ -29,10 +29,11 @@ if [ "$NOW" != "$WANT" ]; then
     bad "/fs/sda0 mentions differ from tests/sda0.allow (#109). Now:"
     echo "$NOW"
 fi
-# The menu file keeps /fs/sda0 only because every menu script rewrites it to
-# the card it ran from (common.sh); that call has to stay.
-grep -q '^menu_follow_card$' greenmenu/GEM/common.sh ||
-    bad "greenmenu/GEM/common.sh no longer calls menu_follow_card (#109)"
+# The menu file keeps /fs/sda0 only because a successful install rewrites it
+# to the card it ran from (install.sh refresh_menu, since rule 14 common.sh
+# no longer does it on load); that call has to stay.
+awk '/^refresh_menu\(\)/,/^}/' greenmenu/GEM/install.sh | grep -q '^[ 	]*menu_follow_card$' ||
+    bad "install.sh refresh_menu no longer calls menu_follow_card (#109)"
 
 # 3. v1.2.0: the installer runs under set -eu on the unit. A test harness
 #    without it let a release through that stopped on an unset variable.
@@ -166,6 +167,63 @@ grep -q 'rm -f "$PRELOAD_WRITE_DIR/hd_step"' scripts/full_frame.sh ||
     bad "full_frame.sh no longer clears hd_step (#169)"
 grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
     bad "metainfo2.txt lost the Korea region (#164)"
+
+# 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
+#     must start over past a cap; a new one is listed here with how it is
+#     capped, or this fails.
+LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log"
+for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
+    case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
+        *" $L "*) ;;
+        *) bad "/tmp/$L has no size cap listed in regression_guards.sh (#66 review)" ;;
+    esac
+done
+grep -q 'GAL_HOOK_LOG_MAX_MB_DEFAULT' src/gal_hook.c || bad "the hook log lost its cap"
+grep -q 'PLAYER_LOG_MAX_BYTES' src/vc_player_mgr.c || bad "the player log lost its cap"
+grep -q 'O_TRUNC : O_APPEND' carplay/carplay_launcher.c || bad "carplay_cluster.log lost its cap"
+grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carplay.log lost its cap"
+[ `grep -rl 'capped.length() > 65536L' java/androidadio/src java/a3bootstrap/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
+grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
+for J in WheelZoom CarKey TelKey MediaText WheelKeys CallLog HeaterKey; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
+#grep -q 'LOG_MAX = ' java/wheelzoom/src/local/clustermap/WheelZoom.java || bad "clustermap-wheelzoom.log lost its cap"
+
+# 13. 2026-12-01: the untouched config is saved before the first write to the
+#     unit, and the install checks writes and room first (#66).
+awk '/Saved before any change/ { s = NR } /^mount -uw "\$APP_MOUNT" 2>\/dev\/null \|\| \{/ { if (!a) a = NR } END { exit (s && a && s < a) ? 0 : 1 }' scripts/enable_hook.sh ||
+    bad "enable_hook.sh writes to /mnt/app before saving the untouched config (#66)"
+grep -q 'CONFIG_HOOKED' scripts/disable_hook.sh || bad "disable_hook.sh needs a backup even when the config was never changed (#66)"
+
+# 14. 2026-12-01, a rule (owner, after #66 and five merged pull requests):
+#     nothing is written to the unit before the file-system checks and the
+#     backup. Before "Saved before any change", enable_hook.sh may only write
+#     the card's logs/backups, test writes, remount, and save the backups.
+#     common.sh writes nothing when it is loaded; install.sh writes nothing
+#     before it starts enable_hook.sh (its writes are in functions run after).
+#     The ONLY exception: the menu screen cluster-map.esd, which the SD
+#     update itself copies into /mnt/app/eso/hmi/engdefs/ before our scripts
+#     run (owner: otherwise a catch-22 that could leave a unit with no menu
+#     to uninstall from). The update may copy nothing else to the unit.
+WRITE_RE='(^|[;&|({ ]|then |do |else |! )(cp|mv|rm|mkdir|chmod|ln|touch|tee|dd)[ ]|mount -uw|[^0-9&]>>? *"?[$/]'
+awk '/Saved before any change/ { exit } !/^[ \t]*#/' scripts/enable_hook.sh | grep -E "$WRITE_RE" |
+    grep -vE 'ORIGINAL|PERSISTENT_BACKUP|BACKUP_DIR|LOG_DIR|WRITE_PROBE|CW_PROBE|SYSTEM_TEMP|mount -u[rw] "\$(APP|SYSTEM)_MOUNT"|>&2|/dev/null *(\|\||$)' |
+    sed 's/^/    /' > /tmp/guard14.txt
+[ -s /tmp/guard14.txt ] && { cat /tmp/guard14.txt; bad "enable_hook.sh writes before the checks and the backup (rule 14)"; }
+awk '/^[A-Za-z_]+\(\)/ { f = 1 } f && /^}/ { f = 0; next } !f && !/^[ \t]*#/' greenmenu/GEM/common.sh | grep -E "$WRITE_RE|^[ \t]*menu_follow_card[ \t]*$" | grep -vE '/dev/null *$|>&2' | grep -q . &&
+    bad "greenmenu/GEM/common.sh writes when it is loaded (rule 14)"
+awk '/^[A-Za-z_]+\(\)/ { f = 1 } f && /^}/ { f = 0; next } /enable_hook\.sh"/ { exit } !f && !/^[ \t]*#/' greenmenu/GEM/install.sh | grep -E "$WRITE_RE" | grep -vE '/dev/null *$|>&2' | grep -q . &&
+    bad "greenmenu/GEM/install.sh writes before enable_hook.sh (rule 14)"
+rm -f /tmp/guard14.txt
+grep '^Destination = ' tools/make_metainfo.py | grep -v '^Destination = "/net/mmx/mnt/app/eso/hmi/engdefs/cluster-map.esd"$' | grep -q . &&
+    bad "the SD update copies something other than the menu screen to the unit (rule 14 allows only cluster-map.esd)"
+[ `grep -c '^Destination = ' tools/make_metainfo.py` -eq 1 ] ||
+    bad "the SD update must copy exactly one file, the menu screen (rule 14)"
+
+# 15. 2026-12-01: replies link to docs anchors (FAQ, Features). An anchor that
+#     is renamed or removed breaks every link already posted: keep the old id
+#     beside the new one. docs/anchors.txt lists every anchor ever published.
+for A in `cat docs/anchors.txt`; do
+    grep -q "id=\"$A\"" docs/*.md || bad "docs anchor $A is gone; posted links break (keep it as an alias)"
+done
 
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

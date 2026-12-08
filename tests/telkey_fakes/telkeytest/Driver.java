@@ -44,6 +44,7 @@ public final class Driver {
         Model(int id) { this.id = id; }
         public int getValue() { return id == 1122 ? phone : id == 1126 ? sw : 0; }
         public void setValue(int v) {
+            de.audi.atip.hmi.event.TestHmiThread.check("model " + id);
             if (id == 1126) {
                 if (v != sw && answers) screen = 240000;
                 sw = v;
@@ -64,10 +65,14 @@ public final class Driver {
         final HMIService s = new HMIService() {
             public EventDispatcherAdmin getEventDispatcherAdmin() { return admin; }
             public int getCurrentScreenID() { return screen; }
+            public de.audi.atip.hmi.event.EventDispatcher getEventDispatcher() {
+                return de.audi.atip.hmi.event.TestHmiThread.INSTANCE;
+            }
         };
         final KbdService kbd = new KbdService() {
             public int getActiveHK() { return lit; }
             public void setHKIlluminationExclusive(int t, int key, boolean on) {
+                de.audi.atip.hmi.event.TestHmiThread.check("light");
                 lit = key;
                 synchronized (leds) { leds.append(key).append(' '); }
             }
@@ -115,6 +120,8 @@ public final class Driver {
             step("tel-logmode", 4);                 // log only: stock
         }
         System.out.println("end: screen " + screen + ", 1126 = " + sw);
+        System.out.println("off HMI thread: " + de.audi.atip.hmi.event.TestHmiThread.offThread());
+        System.out.println("posted: " + (de.audi.atip.hmi.event.TestHmiThread.posted() > 0));
     }
 
     /* Starts with the line at 0 (nothing installed), then switches as the

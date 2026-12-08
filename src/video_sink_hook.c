@@ -2783,8 +2783,8 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
      * rgd_message) as the phone sent it: the translation below turns 1.7's
      * REROUTING into ACTIVE, and the HUD file says "rerouting" (route_state 5).
      */
-    if (strstr(g_service_class[channel], "NavigationStatus") != NULL &&
-        g_channel_last_id[channel] == 0x8003u) {
+    if (g_rgd_enabled != 0 && g_channel_last_id[channel] == 0x8003u &&
+        strstr(g_service_class[channel], "NavigationStatus") != NULL) {
         unsigned nb = 0u;
         const unsigned char *m = (const unsigned char *)iobuffer_bytes(buffer, &nb);
         if (m != NULL) rgd_message(m, nb);
@@ -2924,8 +2924,9 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
      * hiding below, so the HUD still hears of the route when the Java side
      * does not.
      */
-    if (strstr(g_service_class[channel], "NavigationStatus") != NULL &&
-        (g_channel_last_id[channel] == 0x8004u || g_channel_last_id[channel] == 0x8005u)) {
+    if (g_rgd_enabled != 0 &&
+        (g_channel_last_id[channel] == 0x8004u || g_channel_last_id[channel] == 0x8005u) &&
+        strstr(g_service_class[channel], "NavigationStatus") != NULL) {
         unsigned nb = 0u;
         const unsigned char *m = (const unsigned char *)iobuffer_bytes(buffer, &nb);
         if (m != NULL) rgd_message(m, nb);
@@ -3467,6 +3468,7 @@ static void view_switch_poll(void)
     unlink("/tmp/gal_view");
     n = strlen(buf);
     while (n > 0u && (buf[n - 1u] == '\n' || buf[n - 1u] == '\r' || buf[n - 1u] == ' ')) buf[--n] = 0;
+    if (n == 0u) goto done;
     (void)gal_hook_view_command(buf);
 done:
     pthread_mutex_unlock(&g_view_poll_mutex);

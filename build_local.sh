@@ -133,10 +133,12 @@ build_java() {
   # against a converted stock lsd.jar, which is not in the repository;
   # tests/navasiazoom_check.sh the Chinese K1006_2's.
   javac -cp /usr/local/sdkman/candidates/gradle/9.8.2/lib/asm-9.10.1.jar -d "$ROOT/tools" "$ROOT/tools/StripFrames.java"
+  trap 'rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"' EXIT
   "$ROOT/java/wheelzoom/build.sh" "$ROOT/build"
   "$ROOT/java/navasiazoom/build.sh" "$ROOT/build"
-  # The AU57x cockpit map view for the CarPlay map (java/gfxkeep):
-  # tests/gfxkeep_logic_test.sh runs it against stand-ins of the stock classes.
+  # The AU57x cockpit map view for the CarPlay map and the HUD turn arrows
+  # (java/gfxkeep): tests/gfxkeep_logic_test.sh and tests/rgd_bridge_test.sh
+  # run it against stand-ins of the stock classes.
   "$ROOT/java/gfxkeep/build.sh" "$ROOT/build"
   # The A3 8V Android Auto cover art (java/androidadio, #195), built against
   # stand-ins of the stock classes, so no firmware file is needed.
@@ -144,7 +146,6 @@ build_java() {
   # One shared replacement listener dispatches to either optional A3 module.
   "$ROOT/java/a3bootstrap/build.sh" "$ROOT/build"
   "$ROOT/java/vcviewswitch/build.sh" "$ROOT/build"
-  rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"
   if jar tf "$ROOT/build/AAcoverart_hook.jar" | grep -Fx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' >/dev/null ||
      jar tf "$ROOT/build/VCViewSwitch.jar" | grep -Fx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' >/dev/null; then
     echo "REJECTED: optional A3 modules must not package duplicate listener replacements" >&2
@@ -158,6 +159,15 @@ build_java() {
     { echo "REJECTED: patched P5089 CombiBAPListener is missing"; exit 1; }
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
+  "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||
+    { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
+  # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
+  # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
+  for t in wheelzoom wheelkeys mediatext telkey carkey; do
+    LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" >/dev/null 2>&1 ||
+      { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; }
+  done
+  rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"
 }
 
 package() {
@@ -171,6 +181,9 @@ package() {
   cp "$ROOT/build/libdmdt_flush.so" "$D/lib/"
   mkdir -p "$D/hwcheck"
   cp "$ROOT/build/nvprobe" "$ROOT/tools/nvprobe/clip_800x480.h264" "$ROOT/tools/nvprobe/clip_800x480.expect" "$D/hwcheck/"
+  # The clip's size, so the green menu's check can tell a cut-short copy
+  # from a decoder that fails (#94: 44 of 62656 bytes reached the decoder).
+  wc -c < "$ROOT/tools/nvprobe/clip_800x480.h264" | tr -d ' ' > "$D/hwcheck/clip_800x480.size"
   mkdir -p "$D/carplay"
   cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
   cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
@@ -230,6 +243,8 @@ package() {
      "$ROOT/build/hd_frame_insets_test" >/dev/null || { echo "REJECTED: tests/hd_frame_insets_test.c failed"; exit 1; }
   cc -O1 -I "$ROOT/src" "$ROOT/tests/nav_rgd_test.c" "$ROOT/src/nav_rgd.c" -o "$ROOT/build/nav_rgd_test" &&
      "$ROOT/build/nav_rgd_test" >/dev/null || { echo "REJECTED: tests/nav_rgd_test.c failed"; exit 1; }
+  cc -O1 -I "$ROOT/src" -DFC_YIELD_TEST "$ROOT/tests/fc_yield_test.c" "$ROOT/src/fc_yield.c" -o "$ROOT/build/fc_yield_test" &&
+     "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
   (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)

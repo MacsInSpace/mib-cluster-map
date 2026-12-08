@@ -76,6 +76,17 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
             log) echo "  TEL key: log only (ClusterMapTelKey > 1 for details)" ;;
             *) echo "  TEL key: stock" ;;
         esac
+        CL=`sed -n 's/^CLUSTERMAP_CALL_LOG=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$CL" in
+            1) echo "  CarPlay calls: ON (ClusterMapCalls > 1 for details)" ;;
+            *) echo "  CarPlay calls: stock" ;;
+        esac
+        HK=`sed -n 's/^CLUSTERMAP_HEATER_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$HK" in
+            toggle) echo "  RADIO key: hold for the auxiliary heater (ClusterMapHeaterKey > 1 for details)" ;;
+            log) echo "  RADIO key: log only (ClusterMapHeaterKey > 1 for details)" ;;
+            *) echo "  RADIO key: stock" ;;
+        esac
         CK=`sed -n 's/^CLUSTERMAP_CAR_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
         case "$CK" in
             lift) echo "  CAR key: hold to raise / lower the car (ClusterMapCarKey > 1 for details)" ;;
@@ -90,6 +101,9 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
     fi
     if sh "$PKG/lsd_jar.sh" loaded ClusterMapGfxKeep.jar; then
         echo "  cockpit map view: loaded (the nav tab goes to map view while the CarPlay map is up)"
+        if grep -q '^GAL_NAV_RGD_STATE=1' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null; then
+            echo "  HUD turn arrows: on (Android Auto, GAL_NAV_RGD_STATE=1)"
+        fi
         if [ -r /tmp/clustermap-gfxstate.log ]; then grep -v 'graphics state=1$' /tmp/clustermap-gfxstate.log | tail -3 | sed 's/^/    /'; fi
     fi
 else

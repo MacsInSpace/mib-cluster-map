@@ -1,4 +1,5 @@
 #include "focus_ctl.h"
+#include "fc_yield.h"
 #include "gal_hook.h"
 #include "vc_player_mgr.h"
 #include "vc_stream_out.h"
@@ -54,6 +55,7 @@
 #define FC_HOLD_NO_LISTENER    0x100u   /* hold_wait log keys, distinct from the grant mask */
 #define FC_HOLD_GAVE_UP        0x200u
 #define FC_HOLD_PHONE_NATIVE   0x400u
+#define FC_HOLD_YIELD          0x800u
 
 typedef enum { FC_IDLE = 0, FC_HOLD, FC_GRANTED, FC_ACTIVE } fc_state;
 static const char *const k_state_name[] = { "IDLE", "HOLD", "GRANTED", "ACTIVE" };
@@ -540,6 +542,35 @@ static void active_step(long long now, fc_state state, unsigned ring_count)
     }
 }
 
+/*
+ * Another app holds the cockpit map window (fc_yield.h). Back to mode 2 and
+ * stop our player, as handle_loss does, but this is no failure: no count
+ * towards FC_SPAWN_LIMIT, no backoff, and nothing is spawned until the file
+ * goes. The return is the ordinary HOLD path: spawn, connect, grant.
+ */
+static void yield_step(fc_state state)
+{
+    int running = vc_player_poll();
+
+    if (state != FC_HOLD || running || g_spawn_ms >= 0) {
+        if (running) flush_credits("yield");
+        pthread_mutex_lock(&g_lock);
+        if (g_mode_sent != 2) {
+            post_focus_locked(2, "yield");
+            g_stop_required = 1;
+        }
+        set_state_locked(FC_HOLD, "yield");
+        pthread_mutex_unlock(&g_lock);
+        if (running || g_spawn_ms >= 0) teardown_player("yield");
+        g_backoff_until_ms = 0;
+        g_hold_logged = ~0u;
+    }
+    if (g_hold_logged != FC_HOLD_YIELD) {
+        g_hold_logged = FC_HOLD_YIELD;
+        gal_hook_logf("event=focus.hold_wait reason=yield failures=%u fix=focus_control", g_spawn_failures);
+    }
+}
+
 static void step(long long now)
 {
     fc_state state;
@@ -599,6 +630,11 @@ static void step(long long now)
             }
             pthread_mutex_unlock(&g_lock);
         }
+        return;
+    }
+
+    if (fc_yield_poll(now)) {
+        if (state != FC_IDLE) yield_step(state);
         return;
     }
 
@@ -753,6 +789,7 @@ void fc_start(void *secondary_sink, const fc_ops *ops)
         return;
     g_sink = secondary_sink;
     g_ops = *ops;
+    fc_yield_init();
     (void)vc_stream_out_open();
     /* Before any player exists, so its ACK connect always finds a listener. */
     (void)vc_stream_out_ack_init();

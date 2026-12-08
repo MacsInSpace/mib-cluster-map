@@ -110,6 +110,56 @@ want37x_upgrade="    \$J9 \$VMOPTIONS -Xbootclasspath:\$BOOTCLASSPATH -Xbootclas
 export LSD_JAR_TEST_PREPEND=Test.jar
 cycle au37x "$T/au37x.sh" "$want37x"
 
+# The shared AU37x bootstrap prepend stays unique across repeated installs,
+# and duplicate exact tokens left by older installs are repaired on add.
+export LSD_JAR_TEST_PREPEND=A3JavaBootstrap.jar
+app="$T/au37x-bootstrap"
+lsd="$app/eso/hmi/lsd/lsd.sh"
+mkdir -p "$app/eso/hmi/lsd/jars"
+cp "$T/au37x.sh" "$lsd"
+run() { LSD_JAR_TEST_APP="$app" sh "$ROOT/scripts/lsd_jar.sh" "$@"; }
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x bootstrap: first add failed: $(cat "$T/out")"
+cp "$lsd" "$T/au37x-bootstrap.added"
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x bootstrap: second add failed: $(cat "$T/out")"
+cmp -s "$lsd" "$T/au37x-bootstrap.added" &&
+    ok "au37x bootstrap: repeated add changes nothing" ||
+    bad "au37x bootstrap: repeated add changed lsd.sh"
+bootstrap_token="-Xbootclasspath/p:$app/eso/hmi/lsd/jars/A3JavaBootstrap.jar"
+awk -v token="$bootstrap_token" '
+    /\$J9 / {
+        n = split($0, fields, /[ \t]+/)
+        count = 0
+        for (i = 1; i <= n; i++) if (fields[i] == token) count++
+        if (count != 1) bad = 1
+        lines++
+    }
+    END { exit (bad || lines == 0) ? 1 : 0 }' "$lsd" &&
+    ok "au37x bootstrap: exactly one prepend on every J9 line" ||
+    bad "au37x bootstrap: prepend count is not exactly one per J9 line"
+awk -v token="$bootstrap_token" '
+    /\$J9 / {
+        sub(/ -jxe:/, " " token " -jxe:")
+    }
+    { print }
+' "$lsd" > "$T/au37x-bootstrap.duplicate"
+mv "$T/au37x-bootstrap.duplicate" "$lsd"
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x bootstrap: duplicate cleanup add failed: $(cat "$T/out")"
+awk -v token="$bootstrap_token" '
+    /\$J9 / {
+        n = split($0, fields, /[ \t]+/)
+        count = 0
+        for (i = 1; i <= n; i++) if (fields[i] == token) count++
+        if (count != 1) bad = 1
+        lines++
+    }
+    END { exit (bad || lines == 0) ? 1 : 0 }' "$lsd" &&
+    ok "au37x bootstrap: duplicate prepends are deduplicated" ||
+    bad "au37x bootstrap: duplicate prepend remains after add"
+export LSD_JAR_TEST_PREPEND=Test.jar
+
 # Upgrade case: jar already exists in jars/ with same byte size, but lsd.sh
 # does NOT have the BOOTPREPEND line. add must still fix lsd.sh in place.
 app="$T/au37x-upgrade"

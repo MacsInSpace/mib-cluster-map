@@ -77,3 +77,26 @@ carplay_pf_open()
             { rm -f "$PF.clustermap-new"; echo "Firewall: could not edit $PF; the CarPlay map may get no video"; }
     done
 }
+
+# Free space, in KB, on the partition mounted at $1 ("/mnt/app"), from the
+# unit's "df -k". The line is picked by its mount point, not by asking df
+# about a path: a read-only image is mounted inside /mnt/app/eso/lib, and df
+# on a folder there reports that image, always 100% full (#66). Prints
+# nothing when df or the line is not there; always returns 0 (set -e).
+free_kb()
+{
+    df -k 2>/dev/null | awk -v m="$1" '{ p = $NF; sub(/\/$/, "", p) } p == m && $4 ~ /^[0-9]+$/ { print $4; exit }'
+    return 0
+}
+
+# A real write in folder $1 (mkdir -p and a read-only mount both "succeed"
+# without one). The partition must already be mounted read-write.
+can_write()
+{
+    CW_PROBE="$1/.clustermap_probe.$$"
+    if : > "$CW_PROBE" 2>/dev/null; then
+        rm -f "$CW_PROBE" 2>/dev/null
+        return 0
+    fi
+    return 1
+}

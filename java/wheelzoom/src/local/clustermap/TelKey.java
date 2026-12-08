@@ -50,15 +50,23 @@ import java.lang.reflect.Method;
  *   CLUSTERMAP_TEL_KEY_LED=0|1|any   with smartphone: any (also with no
  *       line) lights TEL whenever the smartphone screen comes up, 1 only
  *       after a TEL redirect, 0 leaves the LEDs stock.
+ *   CLUSTERMAP_TEL_KEY_PLAY=1   with smartphone and CLUSTERMAP_CALL_LOG=1:
+ *       when TEL brings up CarPlay and its music is not playing, CarPlay's
+ *       PLAY key is sent (CallLog.play), so the music starts. Off by default.
  * touch /tmp/clustermap-telkey-off: TEL as stock and no log until the next
  * boot.
  * Log: /tmp/clustermap-telkey.log, at most 128 KiB.
+ *
+ * Threads: this class's own thread reads the settings, the screen and the
+ * models, and decides; the flip of 1126 and the TEL light are done on the
+ * HMI's thread (Hmi.post), which owns the models. While the TEL key is off,
+ * the thread looks again every 2 s (the settings' own pace), not every 250 ms.
  *
  * Stock classes are reached by reflection, except the three types the filter
  * has to name (IJobFilter, Job, KeyEvent), which are compiled against stubs
  * and never packaged. Java 1.2 class library and language.
  */
-public final class TelKey implements Runnable {
+public final class TelKey implements Runnable, HmiJob {
     static final int OFF_MODE = 0, LOG_MODE = 1, SMARTPHONE_MODE = 2;
 
     static final int KEY_TEL = 4;
@@ -79,6 +87,8 @@ public final class TelKey implements Runnable {
     private static final String LED_KEY = "CLUSTERMAP_TEL_KEY_LED=";
     static final int LED_OFF = 0, LED_REDIRECT = 1, LED_ANY = 2;
     static volatile int ledMode = LED_ANY;
+    private static final String PLAY_KEY = "CLUSTERMAP_TEL_KEY_PLAY=";
+    static volatile boolean playOnTel;
 
     private static final Object LOCK = new Object();
     private static Thread worker;
@@ -90,7 +100,13 @@ public final class TelKey implements Runnable {
     /* A held-back TEL was released: flip 1126 (set by the filter). */
     private static volatile boolean flipWanted;
     private static final Object WAKE = new Object();
-    private static long flippedAt;
+    private static volatile long flippedAt;
+    /* Jobs for the HMI thread (hmiRun), and the light's reason for the log. */
+    private static final int JOB_FLIP = 1, JOB_LIGHT = 2;
+    private static volatile String nextWhy;
+    private static boolean fallbackNoted;
+    /* While off: how often the thread looks again. */
+    private static final long IDLE_MS = 2000L, RELOAD_MS = 2000L;
     static volatile int mode = OFF_MODE;
 
     /* Ring buffer of key notes, filled by the filter, emptied by run(). */
@@ -131,11 +147,13 @@ public final class TelKey implements Runnable {
             Thread.sleep(Long.parseLong(System.getProperty("clustermap.telkey.delay", "20000")));
         } catch (Throwable ignored) {
         }
-        int rounds = 0;
+        long reloadAt = 0;
         while (true) {
             try {
-                if (rounds % 8 == 0) {
+                long now = System.currentTimeMillis();
+                if (now >= reloadAt || now < reloadAt - RELOAD_MS) {
                     reload();
+                    reloadAt = now + RELOAD_MS;
                 }
                 boolean on = mode != OFF_MODE && !new File(OFF).exists();
                 if (on && filter == null) {
@@ -146,17 +164,17 @@ public final class TelKey implements Runnable {
                 if (flipWanted) {
                     flipWanted = false;
                     if (redirect) {
-                        flip();
+                        flippedAt = System.currentTimeMillis();
+                        onHmi(JOB_FLIP);
                     }
                 }
                 if (recording) {
                     watch();
                     flush();
                 }
-                rounds++;
                 synchronized (WAKE) {
                     if (!flipWanted) {
-                        WAKE.wait(250L);
+                        WAKE.wait(recording ? 250L : IDLE_MS);
                     }
                 }
             } catch (Throwable t) {
@@ -204,17 +222,39 @@ public final class TelKey implements Runnable {
             Object m = model(SWITCH_TO_TERMINAL_MODE);
             if (m == null) {
                 log("TEL: no model 1126, nothing done");
+                flippedAt = 0;
                 return;
             }
             Class mc = Class.forName("de.audi.atip.hmi.modelaccess.ChoiceModelApp");
             int v = ((Integer) mc.getMethod("getValue", new Class[0]).invoke(m, new Object[0])).intValue();
             int to = v == 0 ? 1 : 0;
             mc.getMethod("setValue", new Class[] {Integer.TYPE}).invoke(m, new Object[] {new Integer(to)});
-            flippedAt = System.currentTimeMillis();
             log(new StringBuffer(64).append("TEL -> smartphone: 1126 ").append(v).append(" -> ").append(to)
                     .append(", screen was ").append(lastScreen).toString());
         } catch (Throwable t) {
             note("TEL: flipping 1126 failed: ", t);
+            flippedAt = 0;
+        }
+    }
+
+    /* Hands a job to the HMI thread; says once if that was not possible. */
+    private static void onHmi(int job) {
+        if (!Hmi.post(new TelKey(), job) && !fallbackNoted) {
+            fallbackNoted = true;
+            log("HMI thread not reached: changes made on this thread instead");
+        }
+    }
+
+    /** On the HMI thread (Hmi): the flip and the light. Never throws. */
+    public void hmiRun(int job) {
+        try {
+            if (job == JOB_FLIP) {
+                flip();
+            } else if (job == JOB_LIGHT) {
+                lightTel(nextWhy);
+            }
+        } catch (Throwable t) {
+            note("HMI job failed: ", t);
         }
     }
 
@@ -288,7 +328,8 @@ public final class TelKey implements Runnable {
                     lastScreen = id;
                 }
                 if (cameUp && flippedAt == 0 && redirect && ledMode == LED_ANY) {
-                    lightTel("smartphone screen up by another route");
+                    nextWhy = "smartphone screen up by another route";
+                    onHmi(JOB_LIGHT);
                 }
                 if (flippedAt != 0) {
                     long waited = System.currentTimeMillis() - flippedAt;
@@ -296,8 +337,16 @@ public final class TelKey implements Runnable {
                         log(new StringBuffer(48).append("TEL: smartphone screen up after ")
                                 .append(waited).append(" ms").toString());
                         flippedAt = 0;
+                        if (playOnTel && choice(ACTIVE_SMARTPHONE) == 1) {
+                            try {
+                                CallLog.play("TEL");
+                            } catch (Throwable t) { // the light below still comes
+                                note("TEL play failed: ", t);
+                            }
+                        }
                         if (ledMode != LED_OFF) {
-                            lightTel("after the TEL redirect");
+                            nextWhy = "after the TEL redirect";
+                            onHmi(JOB_LIGHT);
                         }
                     } else if (waited > SCREEN_WAIT_MS) {
                         log(new StringBuffer(64).append("TEL: no smartphone screen ").append(waited)
@@ -412,7 +461,7 @@ public final class TelKey implements Runnable {
         // With no line: off (opt-in until a second car of the train confirms
         // it); once on, TEL is lit whenever the phone's screen shows.
         int newMode = OFF_MODE, newLed = LED_ANY;
-        boolean haveMode = false, haveLed = false;
+        boolean haveMode = false, haveLed = false, havePlay = false, newPlay = false;
         FileInputStream in = null;
         try {
             if (f.exists()) {
@@ -440,6 +489,9 @@ public final class TelKey implements Runnable {
                         haveLed = true;
                         String v = line.substring(LED_KEY.length()).trim();
                         newLed = v.equals("any") ? LED_ANY : v.equals("0") ? LED_OFF : LED_REDIRECT;
+                    } else if (!havePlay && line.startsWith(PLAY_KEY)) {
+                        havePlay = true;
+                        newPlay = line.substring(PLAY_KEY.length()).trim().equals("1");
                     }
                 }
             }
@@ -458,6 +510,10 @@ public final class TelKey implements Runnable {
             ledMode = newLed;
             log(newLed == LED_ANY ? "TEL LED: lit whenever the smartphone screen comes up"
                     : newLed == LED_OFF ? "TEL LED: stock" : "TEL LED: lit after a TEL redirect");
+        }
+        if (newPlay != playOnTel) {
+            playOnTel = newPlay;
+            log(newPlay ? "TEL play: CarPlay's music started after a TEL switch" : "TEL play: off");
         }
         if (newMode != mode) {
             mode = newMode;

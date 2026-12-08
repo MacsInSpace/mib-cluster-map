@@ -100,7 +100,11 @@ public class VCViewWatcher {
         if (!new File("/tmp/aa_debug").exists()) return;
         FileWriter fw = null;
         try {
-            fw = new FileWriter("/tmp/vcviewswitch.log", true);
+            File log = new File("/tmp/vcviewswitch.log");
+            if (log.length() > 65536L && !log.delete()) {
+                throw new java.io.IOException("could not reset oversized vcviewswitch.log");
+            }
+            fw = new FileWriter(log, true);
             fw.write(msg);
             fw.write('\n');
             fw.close();

@@ -5,6 +5,7 @@
 *.d
 stream-player
 libgal_hook.so
+*.jar
 
 # Package & temporary directories
 dist/
@@ -31,3 +32,5 @@ Thumbs.db
 build/
 dist/
 __pycache__/
+# The hardware-check test clip ships in every package (#94): track it.
+!tools/nvprobe/clip_800x480.h264

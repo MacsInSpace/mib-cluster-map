@@ -49,6 +49,13 @@ import java.lang.reflect.Method;
  * touch /tmp/clustermap-mediatext-off puts the screen back to stock until the
  * next boot. Log: /tmp/clustermap-mediatext.log.
  *
+ * Threads: each round (finding the screen, reading and changing its widgets,
+ * writing the models back) runs on the HMI's thread (Hmi.post), which owns
+ * the screens and models; this class's own thread only reads the settings
+ * and asks for a round every 0.5 s, one at a time. While every feature is off
+ * and nothing of ours is on a screen, it asks for none and looks again every
+ * 2 s (the settings' own pace).
+ *
  * How the live screen is found: FwHMI.getCurrentlyActiveCombiScreens(), the
  * screens the cockpit terminal (1) shows now, the same list the stock
  * AbstractWindow hands model updates to. The screen may be built new when
@@ -56,7 +63,7 @@ import java.lang.reflect.Method;
  * stock "Media" may show for up to that long. Stock classes are reached by
  * reflection only, as in WheelKeys. Java 1.2 class library and language.
  */
-public final class MediaText implements Runnable {
+public final class MediaText implements Runnable, HmiJob {
     /* The stock screen and its texts (lang_data.zip, combi module 19). */
     static final int SCREEN = 190222;
     static final int TXT_MEDIA = 190961;   // "Media"
@@ -69,6 +76,8 @@ public final class MediaText implements Runnable {
 
     /* The features, as bits. */
     static final int F_TAB = 1, F_ROWS = 2, F_HEADER = 4, F_ALL = 7;
+    /* Not part of F_ALL (the old "layout" line): a call is shown on the rows. */
+    static final int F_CALL = 8;
 
     private static final String LABEL = "de.audi.tghu.hmi.view.combi.ddp2.CombiLabel";
     private static final String ROW = "de.audi.tghu.hmi.view.combi.ddp2.CombiMultiline";
@@ -85,7 +94,8 @@ public final class MediaText implements Runnable {
     private static final String LOG = System.getProperty("clustermap.mediatext.log",
             "/tmp/clustermap-mediatext.log");
     private static final int LOG_MAX = 65536;
-    private static final long ROUND = 500L;
+    private static final long ROUND = 500L, IDLE = 2000L, RELOAD = 2000L;
+    private static final int JOB_ROUND = 1;
 
     private static final Object LOCK = new Object();
     private static Thread worker;
@@ -102,8 +112,17 @@ public final class MediaText implements Runnable {
     private String lastTexts = "";
     /* The media screen last seen, and what was set on it. */
     private Object screen;
-    private Widgets widgets;
+    private volatile Widgets widgets;
+    /* A round is posted and has not run yet: no second one. */
+    private volatile boolean roundPending;
+    private long pendingSince;
+    private boolean fallbackNoted;
     private boolean badLayoutNoted;
+    /* The title, artist and album the models held before our call text. */
+    private String[] saved;
+    /* What we last wrote: a model holding anything else was changed by stock. */
+    private String[] wrote = new String[3];
+    private int lastCall;
 
     private MediaText() {
     }
@@ -130,15 +149,27 @@ public final class MediaText implements Runnable {
             Thread.sleep(Long.parseLong(System.getProperty("clustermap.mediatext.delay", "20000")));
         } catch (Throwable ignored) {
         }
-        int rounds = 0;
+        long reloadAt = 0;
         while (true) {
             try {
-                if (rounds % 4 == 0) {
+                long now = System.currentTimeMillis();
+                if (now >= reloadAt || now < reloadAt - RELOAD) {
                     reload();
+                    reloadAt = now + RELOAD;
                 }
-                round();
-                rounds++;
-                Thread.sleep(ROUND);
+                boolean busy = effectiveFeatures() != 0 || logOnly || this.widgets != null;
+                if (this.roundPending && now - this.pendingSince > 5000L) {
+                    this.roundPending = false; // never run: ask again
+                }
+                if (busy && !this.roundPending) {
+                    this.roundPending = true;
+                    this.pendingSince = now;
+                    if (!Hmi.post(this, JOB_ROUND) && !this.fallbackNoted) {
+                        this.fallbackNoted = true;
+                        log("HMI thread not reached: rounds run on this thread instead");
+                    }
+                }
+                Thread.sleep(busy ? ROUND : IDLE);
             } catch (Throwable t) {
                 note("round failed: ", t);
                 try {
@@ -155,6 +186,17 @@ public final class MediaText implements Runnable {
             return 0;
         }
         return new File(OFF).exists() ? 0 : features;
+    }
+
+    /** On the HMI thread (Hmi): one round. Never throws. */
+    public void hmiRun(int job) {
+        try {
+            round();
+        } catch (Throwable t) {
+            note("round failed: ", t);
+        } finally {
+            this.roundPending = false;
+        }
     }
 
     /* ---- one round -------------------------------------------------------- */
@@ -205,7 +247,7 @@ public final class MediaText implements Runnable {
         if (this.widgets == null) {
             return;
         }
-        if (watch) {
+        if (watch && CallLog.callStatus == 0 && this.saved == null) { // no caller names in the log
             logTexts(this.widgets);
         }
         apply(this.widgets, f);
@@ -273,9 +315,13 @@ public final class MediaText implements Runnable {
     /* ---- what the screen should show -------------------------------------- */
 
     private void apply(Widgets w, int f) {
-        boolean plainRows = (f & F_ROWS) != 0, blankHeader = (f & F_HEADER) != 0;
+        boolean call = (f & F_CALL) != 0 && CallLog.callStatus != 0;
+        if (!call) {
+            endCall(); // before the title is read: the track text is back
+        }
+        boolean plainRows = (f & F_ROWS) != 0 || call, blankHeader = (f & F_HEADER) != 0;
         String title = modelText(M_TITLE);
-        int tab = (f & F_TAB) != 0 && title != null && title.trim().length() > 0 ? TXT_PLAIN : TXT_MEDIA;
+        int tab = call || (f & F_TAB) != 0 && title != null && title.trim().length() > 0 ? TXT_PLAIN : TXT_MEDIA;
         int r1 = plainRows ? TXT_PLAIN : TXT_TRACK;
         int r2 = plainRows ? TXT_PLAIN : TXT_ARTIST;
         int r3 = plainRows ? TXT_PLAIN : TXT_ALBUM;
@@ -333,10 +379,84 @@ public final class MediaText implements Runnable {
             if (artist) nudge(M_ARTIST);
             if (album) nudge(M_ALBUM);
         }
+        if (call) {
+            showCall();
+        }
         if (f == 0 && !logOnly && !set) {
             // Back to stock and nothing left to undo on this screen.
             this.widgets = null;
             this.screen = null;
+        }
+    }
+
+    /* ---- a call on the media rows ----------------------------------------- */
+
+    /* The caller's name (the tab and row 1 both show it), the number on row 2,
+     * "Incoming call" / "Calling" or the call's time on row 3. Rewritten each
+     * round: stock's track updates and our timer both change it. */
+    private void showCall() {
+        int st = CallLog.callStatus;
+        String name = CallLog.callName, number = CallLog.callNumber;
+        boolean hasName = name != null && name.trim().length() > 0;
+        boolean hasNumber = number != null && number.trim().length() > 0;
+        if (this.saved == null) {
+            this.saved = new String[] {modelText(M_TITLE), modelText(M_ARTIST), modelText(M_ALBUM)};
+        }
+        if (st != this.lastCall) {
+            this.lastCall = st;
+            log(new StringBuffer("call text: status ").append(st).toString()); // never the caller
+        }
+        long since = CallLog.callSince;
+        String time = "";
+        if (since > 0) {
+            long s = Math.max(0L, (System.currentTimeMillis() - since) / 1000L);
+            time = new StringBuffer().append(s / 60).append(s % 60 < 10 ? ":0" : ":").append(s % 60).toString();
+        }
+        String state = st != 3 ? (st == 2 ? new StringBuffer("On hold ").append(time).toString() : time)
+                : CallLog.callDirection == 1 ? "Calling" : "Incoming call";
+        put(0, M_TITLE, hasName ? name : hasNumber ? number : "Unknown caller");
+        put(1, M_ARTIST, hasName && hasNumber ? number : "");
+        put(2, M_ALBUM, state);
+    }
+
+    /* A new stock text (a track change during the call) is the one to put back. */
+    private void put(int i, int id, String text) {
+        String now = modelText(id);
+        if (this.wrote[i] != null && now != null && !now.equals(this.wrote[i])) {
+            this.saved[i] = now;
+        }
+        setModelText(id, text);
+        this.wrote[i] = text;
+    }
+
+    /* The call is over (or the feature was turned off): the texts from before. */
+    private void endCall() {
+        if (this.saved == null) {
+            return;
+        }
+        setModelText(M_TITLE, this.saved[0]);
+        setModelText(M_ARTIST, this.saved[1]);
+        setModelText(M_ALBUM, this.saved[2]);
+        this.saved = null;
+        this.wrote = new String[3];
+        this.lastCall = 0;
+        log("call text: ended, track text back");
+    }
+
+    /* Written only when it differs: setText makes the HMI redraw the widgets. */
+    private void setModelText(int id, String text) {
+        try {
+            Object model = labelModel(id);
+            if (model == null) {
+                return;
+            }
+            String now = String.valueOf(call(model, "getText"));
+            String want = text == null ? "" : text;
+            if (!want.equals(now)) {
+                call(model, "setText", new Class[] {Class.forName("java.lang.String")}, new Object[] {want});
+            }
+        } catch (Throwable t) {
+            note(new StringBuffer("model ").append(id).append(" text not set: ").toString(), t);
         }
     }
 
@@ -589,7 +709,8 @@ public final class MediaText implements Runnable {
                         legacy = v.equals("layout") ? F_ALL : v.equals("tab") ? F_TAB : 0;
                         legacyLog = v.equals("log");
                     } else {
-                        int bit = line.startsWith("CLUSTERMAP_MEDIA_TEXT_TAB=") ? F_TAB
+                        int bit = line.startsWith("CLUSTERMAP_MEDIA_TEXT_CALL=") ? F_CALL
+                                : line.startsWith("CLUSTERMAP_MEDIA_TEXT_TAB=") ? F_TAB
                                 : line.startsWith("CLUSTERMAP_MEDIA_TEXT_ROWS=") ? F_ROWS
                                 : line.startsWith("CLUSTERMAP_MEDIA_TEXT_HEADER=") ? F_HEADER : 0;
                         if (bit != 0 && (given & bit) == 0) {
@@ -617,7 +738,7 @@ public final class MediaText implements Runnable {
         // A feature's own line wins; the old line counts for the others; with
         // neither, off (opt-in until a second car of the train confirms it).
         int base = haveLegacy ? legacy : 0;
-        int newFeatures = (on & given) | (base & ~given);
+        int newFeatures = (on & given) | (base & ~given & F_ALL);
         boolean changed = newFeatures != features || legacyLog != logOnly;
         features = newFeatures;
         logOnly = legacyLog;

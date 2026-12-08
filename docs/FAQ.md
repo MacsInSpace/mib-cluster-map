@@ -34,7 +34,7 @@ the real firmware itself and installs only what fits, or nothing.
 | VW Discover Pro 8 in (MIB2 High) | `MHI2_ER_VWG11_` | `K3342`, `K3332`, `P3301` (`S2125`: update to `K3342` first) | `K3342`, `K3332` |
 | SEAT with the Harman unit | `MHI2_ER_SEG11_` | `P4708`, `P4709`, and the arrows on both | `P4709` |
 | Skoda with the Harman unit | `MHI2_ER_SKG13_` | `P4526`, `P4523` | `P4526` |
-| Audi MIB2 High, Harman/Tegra | `MHI2_ER_AU`, `MHI2_US_AU` | A4 B9 / Q5 FY `K3346` (and `K3344`, its older name), A3/S3 8V `P5089`, `P5153`, `P4203`, A6/A7 C7.5 `K3663`, `P3236`, `P3634`, US A7 `K3341`; Q2 `P3243` installs (CarPlay map seen with the trial line; 1440×455 window since v1.2.12) | A6/A7 C7.5 `K3663`, `P3634` (#230), US `K3341`, `P3327`, `P3237` |
+| Audi MIB2 High, Harman/Tegra | `MHI2_ER_AU`, `MHI2_US_AU` | A4 B9 / Q5 FY `K3346` (and `K3344`, its older name), Taiwan A4 B9 `MHI2_TW_AUG22_P0701` (#104; a route still shows the compass), A3/S3 8V `P5089`, `P5153`, `P4203`, A6/A7 C7.5 `K3663`, `P3236`, `P3634`, US A7 `K3341`; Q2 `P3243` installs (CarPlay map seen with the trial line; 1440×455 window since v1.2.12); Korean A6/A7 `MHI2_KR_AU57x_P0901` (#164; uses a tested profile); Android Auto ported, not car-tested yet: Taiwan A6/A7 `MHI2_TW_AUG11_P0011` (#243), Chinese Q7 4M `MHI2_CN_AUG22_K0730` (#274; 1440×542 window, context 72, set by the installer since v1.2.18) | A6/A7 C7.5 `K3663`, `P3634` (#230), US `K3341`, `P3327`, `P3237`; with `CLUSTERMAP_CARPLAY_TRIAL=857727`: Korean `P0901`, Taiwan `P0011` (#243), Chinese Q7 `K0730` (#274) |
 | Audi A6L/A7 C7.5, China | `MHI2_CN_AU57x_` | | `K1006_2` (with the steering-wheel zoom) |
 | VW Discover Pro, Japan | `MHI2_JP_VW48x_` | Trial on `P0953` | |
 | Audi MIB2 High, Qualcomm | `MHI2Q_` | Not this project: see [kamgurgul/mib2q-carplay](https://github.com/kamgurgul/mib2q-carplay) | |
@@ -91,7 +91,7 @@ The details per make are below.
     the installer hides the iPhone's route from the car instead
     (`CLUSTERMAP_CARPLAY_HIDE_NAV`, on by itself since v1.2.6), which keeps
     the map on a route (#111).
-- **`K3332`** (Golf 7, MU1187): works since v1.2.3 (#45).
+- **`K3332`** (Golf 7, Passat B8, MU1187): works since v1.2.3 (#45). The CarPlay map is on by itself since v1.2.16 (#231, a Passat B8 Alltrack whose CarPlay library is 857743 bytes).
 - **`P3301`**: works (#33).
 - **`S2125`**: update to `K3342` first (see *My firmware is older*). On S2125
   itself NavActiveIgnore stopped Android Auto, so the map goes when a route
@@ -520,8 +520,12 @@ again. CarPlay then stays stock, so the adapter works, and the Android Auto
 map stays; only the CarPlay map on the cockpit goes. Reported working with
 the CarPlay map: Ottocast (Otto) Mini Pico (#58, #111), Carlinkit 5.0
 (#176), the adapter in #209, and on an A6 C7.5 `K1006_2` an Ottocast
-CA525-M2, a Junyong M2 and a Fenhang C2C (#228). Reported not working:
-TrolinkTek 4 (#207), and an unbranded adapter that reaches the iPhone over
+CA525-M2, a Junyong M2 and a Fenhang C2C (#228). On A6/A7 C7.5 `K3663` (#258, #269): Carlinkit Mini Ultra 3 (2026),
+Ottocast Mini 3.0 and Ottocast Mini Pico 3 work, and an Ottocast Air2 Pro after
+its firmware update (before it, the centre picture was stretched, as with a
+Monster adapter in #269: update the adapter first). Reported not working:
+TrolinkTek 4 (#207), a Hycago / smartBox (#266: the iPhone is never asked for
+the cockpit stream, in all three of its start modes), and an unbranded adapter that reaches the iPhone over
 Bluetooth only (#228): the ones that work connect to the iPhone over Wi-Fi.
 
 </details>
@@ -597,8 +601,8 @@ Track info goes to the cockpit's own media page instead (see
   [speed cameras](#speed-limits) for the cost).
 - **Day and night**: Google Maps follows the car. Waze stayed dark on the
   cockpit whatever the centre screen showed (#129, #40), until Waze 5.28
-  (beta, November 2026): on kronk78's e-Golf it now switches with the
-  headlights (#239). Older Waze versions stay dark. The green menu can
+  (beta, November 2026): on kronk78's e-Golf and Tiguan it now switches
+  with the headlights (#239). Older Waze versions stay dark. The green menu can
   force light or dark (`ClusterMapPicture`).
 - **The car's own overlays**: lines the cockpit draws over its map, such as
   the street name bar on an Audi A6/A7, stay there (#126). Raise the bottom
@@ -622,6 +626,11 @@ place (`MapViewerKombiStateMapScale`, found in a SEAT `P4709` and a VW
 CarPlay map shows ([Features](Features.md#todo-vw-wheel-zoom), discussion
 #186). Some apps (Waze, some
 Chinese apps) don't follow the zoom at all.
+
+**Through a wireless CarPlay adapter the roller zoom often does nothing**,
+while it works with a cable on the same car (Ottocast Mini, #267; Carlinkit
+5.0, #269). The zoom steps are sent either way; the adapter doesn't pass
+them on to the iPhone.
 
 </details>
 
@@ -667,8 +676,10 @@ The car's own guidance screens are not fed by the map. With
 `CLUSTERMAP_TURN_INFO=1`, VW, SEAT and Skoda get Android Auto's arrow,
 distance and road name, on the trains where that jar is known to fit
 (`update_result.txt` says whether it was added). On a car with a factory
-head-up display the arrow shows there too (discussion #197). Audi has no
-such jar yet. Showing the arrows and the map together works on SEAT
+head-up display the arrow shows there too (discussion #197). On an Audi
+A6/A7 C7.5 (`K3663`), `GAL_NAV_RGD_STATE=1` puts Android Auto's arrow,
+distance and distance bar on the factory head-up display and cockpit
+(car-tested on one A6, #215). Other Audis have no such jar yet. Showing the arrows and the map together works on SEAT
 with `CLUSTERMAP_KEEP_ARROWS=1`; on VW leave it at 0, because the map has
 gone blank when a route starts there (#44 is the exception).
 
@@ -679,13 +690,41 @@ gone blank when a route starts there (#44 is the exception).
   example driving data or the distance to the car ahead), not by this
   project (#45, #44).
 - **CarPlay arrows on the cockpit or the head-up display:** on the to-do
-  list (#179); Android Auto arrows on the Audi head-up display too (#215).
+  list (#179).
 - **Roundabouts with Waze:** Waze sends the exit number but no exit angle,
   and the arrow was a U-turn at every roundabout (#216). Since v1.2.14 the
   arrow is drawn from the exit number: the exits are spread round the
   roundabout and the arrow takes the one Waze says, so counting the exits on
   the arrow gives Waze's number. The real roundabout's shape may differ.
-  Google Maps sends the angle, so its arrows are exact.
+  Google Maps sends the angle, so its arrows are exact. More in
+  [Why does Waze show less than Google Maps?](#waze)
+
+</details>
+
+<details>
+<summary><a id="waze"></a><b>Why does Waze show less than Google Maps?</b></summary>
+
+The cockpit map is the app's own picture, and the turn arrows in the dials
+and on the head-up display come from what the app tells the car. Waze tells
+the car less than Google Maps does, so some things differ with Waze only:
+
+- **Roundabouts:** Waze sends the exit number but no exit angle. Since
+  v1.2.14 the arrow is drawn from the exit number, so its shape may differ
+  from the real roundabout ([turn arrows](#turn-arrows), #216).
+- **Motorway splits ("keep left", "keep right"):** at a split Waze can send
+  "continue straight" with no side, so the dials and head-up display show
+  straight on while Waze's own map shows the lane to take (#216). Exits
+  come with their side and show as exits. Google Maps sends a fork with its
+  side.
+- **Dark map:** Waze stayed dark on the cockpit until Waze 5.28 (beta);
+  with 5.28 it followed the headlights on the cars tested (#239, [day and night](#map-content)).
+- **Alerts:** police, hazards and speed cameras show only in Waze on the
+  centre screen, not on the cockpit (#128, [speed cameras](#speed-limits)).
+- **Cards:** Waze's second manoeuvre and arrival card are Waze's choice for
+  the cockpit picture (discussion #202, #154).
+
+None of these can be fixed in the car: the information isn't in what Waze
+sends. If one matters on a drive, Google Maps gives the full set.
 
 </details>
 

@@ -297,6 +297,56 @@ on the RS7 (2026-11-22, wired iPhone, an Audi route running):
 179381 CarPlay map gone: cluster back to KDK (was KDK)
 ```
 
+### Turn arrows on the A6/A7 head-up display
+
+The same jar shows the phone's next turn on the factory HUD and cockpit
+(by coffee-coco, #180; reader taken on its own for Android Auto, #215). The
+gal hook writes `/tmp/clustermap-rgd.state` (`GAL_NAV_RGD_STATE=1`,
+`src/nav_rgd.c`); the watcher reads it every 500 ms during a route.
+`ManeuverMapper` turns the iAP2 maneuver type, exit angle and driving side
+into the Audi arrow (`[element, direction]`, as the car's own navigation
+sends it), and `SideStreets` adds the side streets at crossings and
+roundabouts. It goes through the navigation's own `ClusterService`
+(`updateRgActive`, `updateRGIString`, `refreshDistanceToNextManeuver`). If
+the HUD has not asked for its route frame (DDP2 frame 5) within 3 s, the
+log says so; only `CLUSTERMAP_RGD_PATH=direct` makes the jar write that
+frame itself. On the A6 the HUD took it on every drive.
+
+- **The distance bar** is the metres still to go, from 200 m (full) down to
+  0, and hidden further out: the HUD draws the value / 200, and the car's
+  own navigation shows it the same way (A6 C7.5, #215). On motorway
+  turn-offs the car's navigation starts it at 300 m, so off-ramps and keep
+  left / right send the metres scaled by 200 / 300. No bar for "follow
+  road" or "start route" (sent at 0 m after each reroute).
+- **Icons:** an off-ramp gets the exit arrow, and keep left / right gets
+  the fork icon (`[19,64]` / `[19,192]`), as the car's own navigation draws
+  it. A fork or merge that the app sends without a side gets a straight
+  arrow: Google Maps and Waze both did that at one motorway split.
+- **A read is used only when** the file ends in a newline and its last line
+  is `end=<seq>`: the hook rewrites the file in place, so a read can catch
+  half of it, or a shorter new file over an older one.
+- **It clears** when the route ends (`active=0`, after 800 ms, held across a
+  reroute), when the file goes, and 3 minutes after the file stopped
+  changing: an unplugged phone (cleared that way in the A6), but also a
+  standstill that long, since the phone sends nothing while the car stands
+  still (78 s seen). The next message brings it back. The hook writes no
+  `pid=` on purpose: gal outlives an Android Auto session, so a live gal
+  would keep the last arrow after the phone has gone.
+
+Off unless `GAL_NAV_RGD_STATE=1` is in `gal_dualscreen.conf`; the installer
+then adds the jar on the same trains and `lsd.jxe` build as above, without
+the CarPlay map. The CarPlay map view still needs its own setting. Car-tested
+on one A6 C7.5 (K3663, wireless Android Auto, Google Maps and Waze):
+
+```text
+RGD update [stock]: src= state=1 mt=1 angle=1000 -> rgi=[13,64] dist=190m bar=190
+RGD inactive [stock] (route ended (route_state=0, prev=0, support=-1)): clearing HUD/cluster route guidance
+```
+
+`tests/rgd_bridge_test.sh` runs the mapping and the reader against
+stand-ins of the stock classes; `tests/gfxkeep_check.sh` checks the jar
+against a converted stock `lsd.jar`, which is not in the repository.
+
 ### Delay
 
 The iPhone sends a keyframe only when asked (2 in 5540 pictures in one
@@ -317,6 +367,16 @@ Skoda left too little and the whole window was used.
 `CLUSTERMAP_CARPLAY_INSETS` (same four numbers) replaces
 `GAL_SECONDARY_INSETS` for CarPlay only, for when the arrival line sits under
 the dials but the Android Auto map is right (#19).
+
+<a id="carplay-settings"></a>**CarPlay settings owners use** (starting points; the dials differ):
+
+| Car | Settings | From |
+|---|---|---|
+| Audi A6/A7 C7.5 800×298 (`K3663`), Waze, card on the left clear of the dial | `CLUSTERMAP_CARPLAY_FRAME_SCALE=160`, `CLUSTERMAP_CARPLAY_INSETS=40,110,140,127`, `CLUSTERMAP_CARPLAY_CARD_POSITION=left`, `CLUSTERMAP_CARPLAY_SPEEDLIMIT=yes` | mitkoter #200, kapocius #258 (a second car) |
+| Audi A6 C7.5 800×298 (`K3663`), Google Maps, arrival time showing | `CLUSTERMAP_CARPLAY_FRAME_SCALE=130`, `CLUSTERMAP_CARPLAY_CARD_POSITION=left`, `CLUSTERMAP_CARPLAY_ETA=yes`, `GAL_SECONDARY_INSETS=40,127,127,127` | MarcoDS1211 #258 |
+
+On the A6/A7, `CLUSTERMAP_CARPLAY_SCALE` alone changed nothing with Waze
+(#200, #225, #258); `CLUSTERMAP_CARPLAY_FRAME_SCALE` does, at some decoding cost.
 
 An iPhone that knew the car before the install keeps its old idea of the car
 and never asks for the cluster stream (Golf R). Once after installing: on the

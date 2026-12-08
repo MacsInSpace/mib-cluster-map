@@ -137,7 +137,7 @@ cat $OUT/context_check.txt >> $OUT/dmdt_gs.txt 2>/dev/null
 # CarPlay map: the supervisor, its player, and harman-f's hook state.
 mkdir -p $OUT/carplay
 cp /tmp/carplay_cluster.log /tmp/stream-player-carplay.log /tmp/altscreen111.log /tmp/altscreen111.log.1 \
-   /tmp/mibr-carplay111.state /tmp/mibr-carplay111.heartbeat /tmp/mibr-alt111-gen2.status /tmp/clustermap-wheelzoom.log /tmp/clustermap-wheelkeys.log /tmp/clustermap-mediatext.log /tmp/clustermap-telkey.log /tmp/clustermap-carkey.log /tmp/clustermap-gfxstate.log /tmp/aacoverart.log $OUT/carplay/ 2>/dev/null
+   /tmp/mibr-carplay111.state /tmp/mibr-carplay111.heartbeat /tmp/mibr-alt111-gen2.status /tmp/clustermap-wheelzoom.log /tmp/clustermap-wheelkeys.log /tmp/clustermap-mediatext.log /tmp/clustermap-telkey.log /tmp/clustermap-carkey.log /tmp/clustermap-calllog.log /tmp/clustermap-heater.log /tmp/clustermap-gfxstate.log /tmp/aacoverart.log $OUT/carplay/ 2>/dev/null
 grep -n -e dio_manager -e libcarplay -e ALTSCREEN111 /mnt/system/etc/eso/production/smartphone_integrator.json > $OUT/carplay/config_lines.txt 2>&1
 grep -n carplay0 /mnt/system/etc/pf*.conf > $OUT/carplay/firewall_lines.txt 2>&1
 # CarPlay cover (#19, #62): the unit's iAP2 stack asks the iPhone for the

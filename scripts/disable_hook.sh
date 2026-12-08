@@ -51,93 +51,133 @@ finish()
 
 trap finish 0 1 2 15
 
-[ -r "$ORIGINAL" ] || [ -r "$PERSISTENT_BACKUP" ] || {
-    echo "Missing both recovery copies: $ORIGINAL and $PERSISTENT_BACKUP" >&2
+# The system file is restored only when it loads something of ours. An install
+# that stopped before changing it (v1.2.0 on a full /mnt/app, #66) left no
+# backup because none was needed: then only our files are removed below.
+[ -r "$TARGET_CONFIG" ] || {
+    echo "Cannot read the system file $TARGET_CONFIG: nothing was changed or removed." >&2
     exit 1
 }
-[ -x "$JSONLINT" ] || {
-    echo "Required firmware validator is missing: $JSONLINT" >&2
-    exit 1
-}
-
-# Prefer the same-filesystem recovery copy. Fall back to SD only if it is
-# absent, and never restore a file that still contains our preload entry.
-RESTORE_SOURCE=$PERSISTENT_BACKUP
-[ -r "$RESTORE_SOURCE" ] || RESTORE_SOURCE=$ORIGINAL
-if grep -q 'libgal_hook.so' "$RESTORE_SOURCE" 2>/dev/null; then
-    echo "Recovery copy contains the hook and will not be restored: $RESTORE_SOURCE" >&2
-    exit 1
+CONFIG_HOOKED=0
+if grep -q 'libgal_hook.so' "$TARGET_CONFIG" 2>/dev/null ||
+   grep -q 'libcarplay_cluster.so' "$TARGET_CONFIG" 2>/dev/null; then
+    CONFIG_HOOKED=1
 fi
-LD_LIBRARY_PATH="$VALIDATOR_LD_LIBRARY_PATH" "$JSONLINT" --file "$RESTORE_SOURCE" || {
-    echo "Recovery copy failed jsonlint: $RESTORE_SOURCE" >&2
-    exit 1
-}
-mount -uw "$SYSTEM_MOUNT" 2>/dev/null || {
-    echo "Cannot remount $SYSTEM_MOUNT read-write" >&2
-    exit 1
-}
-SYSTEM_WRITABLE=1
-SYSTEM_TEMP="$TARGET_CONFIG.gal-dualscreen-restore"
-cp "$RESTORE_SOURCE" "$SYSTEM_TEMP" || {
-    echo "Could not stage restore file: $SYSTEM_TEMP" >&2
-    exit 1
-}
-chmod 644 "$SYSTEM_TEMP" 2>/dev/null || true
-mv "$SYSTEM_TEMP" "$TARGET_CONFIG" || {
-    echo "Could not atomically restore $TARGET_CONFIG" >&2
-    exit 1
-}
-SYSTEM_TEMP=
-carplay_pf_close
+if [ "$CONFIG_HOOKED" -eq 1 ]; then
+    [ -r "$ORIGINAL" ] || [ -r "$PERSISTENT_BACKUP" ] || {
+        echo "The system file $TARGET_CONFIG still loads the cluster map," >&2
+        echo "and neither recovery copy is there: $ORIGINAL, $PERSISTENT_BACKUP" >&2
+        echo "Nothing was removed, so Android Auto keeps working as it does now." >&2
+        echo "Please open an issue with this report and the ClusterMap/logs folder." >&2
+        exit 1
+    }
+    [ -x "$JSONLINT" ] || {
+        echo "Required firmware validator is missing: $JSONLINT" >&2
+        exit 1
+    }
 
-# Track whether the route restore actually happened. These are
-# best-effort by design (the config restore above is the part that
-# matters, and it is already done), but reporting success when dmdt
-# never ran would be actively misleading during a real recovery -- an
-# observed failure mode: without LD_LIBRARY_PATH set, dmdt dies with
-# "ldd:FATAL: Could not load library libdmdt_core.so" and this block
-# silently did nothing while still printing success.
-# The VC's display id for dmdt sc/sb is 4, NOT the 1 that `dmdt gs`
-# prints as its index. dmdt accepts the wrong id and does nothing, so a
-# restore issued with 1 leaves the cockpit wherever the test left it --
-# during a real recovery, which is the worst time to find out.
-# Confirmed by VcMOSTRenderMqb's stream player (dc 70 3 / sc 4 70,
-# restoring with dc 70 33 / sc 4 70) and by on-car notes.
-# Those are VW/SEAT/Skoda numbers; a car whose settings name another
-# cockpit context (Audi, #14) is restored with its own.
-vc_setting()
-{
-    v=
-    for f in "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" "$CARD_ROOT/gal_dualscreen.conf"; do
-        [ -r "$f" ] || continue
-        v=`sed -n "s/^$1=\([0-9][0-9]*\)[ 	]*\r*$/\1/p" "$f" 2>/dev/null | tail -1`
-        if [ -n "$v" ]; then break; fi
+    # The unit's own copy first (it is this unit's), then the card's. A copy
+    # is used only when it is not empty, loads nothing of ours and passes the
+    # firmware's own validator; a bad one is skipped, not fatal, while the
+    # other is good (a /mnt/system that filled up while it was written).
+    RESTORE_SOURCE=
+    for CAND in "$PERSISTENT_BACKUP" "$ORIGINAL"; do
+        if [ ! -s "$CAND" ]; then
+            continue
+        fi
+        if grep -q 'libgal_hook.so' "$CAND" 2>/dev/null ||
+           grep -q 'libcarplay_cluster.so' "$CAND" 2>/dev/null; then
+            echo "Skipped a recovery copy that loads the hook: $CAND" >&2
+            continue
+        fi
+        if LD_LIBRARY_PATH="$VALIDATOR_LD_LIBRARY_PATH" "$JSONLINT" --file "$CAND" >/dev/null 2>&1; then
+            RESTORE_SOURCE=$CAND
+            break
+        fi
+        echo "Skipped a recovery copy the firmware's validator refuses: $CAND" >&2
     done
-    echo "${v:-$2}"
-}
-VC_CTX=`vc_setting GAL_VC_CONTEXT 70`
-VC_DISP=`vc_setting GAL_VC_DISPLAY 4`
-VC_STOCK=`vc_setting GAL_VC_RESTORE_DISPLAYABLE_ID 33`
-VC_ROUTE_RESTORED=0
-if [ -x /eso/bin/apps/dmdt ]; then
-    if (cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt dc $VC_CTX $VC_STOCK) &&
-       (cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt sc $VC_DISP $VC_CTX); then
-        VC_ROUTE_RESTORED=1
+    [ -n "$RESTORE_SOURCE" ] || {
+        echo "No usable recovery copy of $TARGET_CONFIG." >&2
+        echo "Nothing was removed, so Android Auto keeps working as it does now." >&2
+        echo "Please open an issue with this report and the ClusterMap/logs folder." >&2
+        exit 1
+    }
+    mount -uw "$SYSTEM_MOUNT" 2>/dev/null || {
+        echo "Cannot remount $SYSTEM_MOUNT read-write" >&2
+        exit 1
+    }
+    SYSTEM_WRITABLE=1
+    SYSTEM_TEMP="$TARGET_CONFIG.gal-dualscreen-restore"
+    cp "$RESTORE_SOURCE" "$SYSTEM_TEMP" || {
+        echo "Could not stage restore file: $SYSTEM_TEMP" >&2
+        exit 1
+    }
+    chmod 644 "$SYSTEM_TEMP" 2>/dev/null || true
+    mv "$SYSTEM_TEMP" "$TARGET_CONFIG" || {
+        echo "Could not atomically restore $TARGET_CONFIG" >&2
+        exit 1
+    }
+    SYSTEM_TEMP=
+    carplay_pf_close
+
+    # Track whether the route restore actually happened. These are
+    # best-effort by design (the config restore above is the part that
+    # matters, and it is already done), but reporting success when dmdt
+    # never ran would be actively misleading during a real recovery -- an
+    # observed failure mode: without LD_LIBRARY_PATH set, dmdt dies with
+    # "ldd:FATAL: Could not load library libdmdt_core.so" and this block
+    # silently did nothing while still printing success.
+    # The VC's display id for dmdt sc/sb is 4, NOT the 1 that `dmdt gs`
+    # prints as its index. dmdt accepts the wrong id and does nothing, so a
+    # restore issued with 1 leaves the cockpit wherever the test left it --
+    # during a real recovery, which is the worst time to find out.
+    # Confirmed by VcMOSTRenderMqb's stream player (dc 70 3 / sc 4 70,
+    # restoring with dc 70 33 / sc 4 70) and by on-car notes.
+    # Those are VW/SEAT/Skoda numbers; a car whose settings name another
+    # cockpit context (Audi, #14) is restored with its own.
+    vc_setting()
+    {
+        v=
+        for f in "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" "$CARD_ROOT/gal_dualscreen.conf"; do
+            [ -r "$f" ] || continue
+            v=`sed -n "s/^$1=\([0-9][0-9]*\)[ 	]*\r*$/\1/p" "$f" 2>/dev/null | tail -1`
+            if [ -n "$v" ]; then break; fi
+        done
+        echo "${v:-$2}"
+    }
+    VC_CTX=`vc_setting GAL_VC_CONTEXT 70`
+    VC_DISP=`vc_setting GAL_VC_DISPLAY 4`
+    VC_STOCK=`vc_setting GAL_VC_RESTORE_DISPLAYABLE_ID 33`
+    VC_ROUTE_RESTORED=0
+    if [ -x /eso/bin/apps/dmdt ]; then
+        if (cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt dc $VC_CTX $VC_STOCK) &&
+           (cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt sc $VC_DISP $VC_CTX); then
+            VC_ROUTE_RESTORED=1
+        fi
+    fi
+    sync
+    mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
+    SYSTEM_WRITABLE=0
+    if [ "$VC_ROUTE_RESTORED" -eq 1 ]; then
+        echo "Original persistent smartphone_integrator.json restored and VC route set to stock displayable 33."
+    else
+        echo "Original persistent smartphone_integrator.json restored."
+        echo "  WARNING: could not set the VC route back to stock displayable 33 via dmdt." >&2
+        echo "  If the cockpit was switched to displayable 3, restore it manually with:" >&2
+        echo "    cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt dc $VC_CTX $VC_STOCK" >&2
+        echo "    cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt sc $VC_DISP $VC_CTX" >&2
+    fi
+    echo "  restored from: $RESTORE_SOURCE"
+else
+    echo "The system file $TARGET_CONFIG was never changed by this package: nothing to restore."
+    if grep -q "$CARPLAY_PF_MARK" /mnt/system/etc/pf*.conf 2>/dev/null &&
+       mount -uw "$SYSTEM_MOUNT" 2>/dev/null; then
+        SYSTEM_WRITABLE=1
+        carplay_pf_close
+        mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
+        SYSTEM_WRITABLE=0
     fi
 fi
-sync
-mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
-SYSTEM_WRITABLE=0
-if [ "$VC_ROUTE_RESTORED" -eq 1 ]; then
-    echo "Original persistent smartphone_integrator.json restored and VC route set to stock displayable 33."
-else
-    echo "Original persistent smartphone_integrator.json restored."
-    echo "  WARNING: could not set the VC route back to stock displayable 33 via dmdt." >&2
-    echo "  If the cockpit was switched to displayable 3, restore it manually with:" >&2
-    echo "    cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt dc $VC_CTX $VC_STOCK" >&2
-    echo "    cd /eso && IPL_CONFIG_DIR=/etc/eso/production ./bin/apps/dmdt sc $VC_DISP $VC_CTX" >&2
-fi
-echo "  restored from: $RESTORE_SOURCE"
 
 # Best-effort cleanup of the preload copy enable_hook.sh placed under
 # /mnt/app/eso/lib. The critical restore above is already complete and

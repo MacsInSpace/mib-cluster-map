@@ -2,7 +2,8 @@
 # MediaText (track title in the cockpit's media tab) against stand-ins for
 # the stock HMI (tests/mediatext_fakes): the HMI service and its models, the
 # cockpit's shown screens, and the CarPlay media screen built as
-# CombiScreenFactory.kombiTerminalModePlay builds it. One run through the
+# CombiScreenFactory.kombiTerminalModePlay builds it. (The CarPlay DSI stubs let
+# CallLog load: the call text reads its fields.) One run through the
 # settings without a restart: the older single line (log, tab, layout), a
 # track with no title, a new screen, the off file, then the three feature
 # lines (each on its own, winning over the older line, all, none).
@@ -15,7 +16,7 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/fakes"
 SRCS=()
-while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/mediatext_fakes" -name '*.java' -print0)
+while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/mediatext_fakes" "$ROOT/java/wheelzoom/stubs/org/dsi/ifc/carplay" "$ROOT/java/wheelzoom/stubs/org/dsi/ifc/base" "$ROOT/java/wheelzoom/stubs/org/dsi/ifc/global" -name '*.java' -print0)
 javac --release 8 -nowarn -d "$T/fakes" "${SRCS[@]}"
 cat > "$T/Run.java" <<'JAVA'
 import java.io.*;
@@ -34,6 +35,12 @@ public class Run {
         o.write(text.getBytes());
         o.close();
         new File(conf).setLastModified(System.currentTimeMillis() + 1000 * (long) text.length());
+    }
+
+    static Field fld(Class<?> k, String n) throws Exception {
+        Field f = k.getDeclaredField(n);
+        f.setAccessible(true);
+        return f;
     }
 
     static Object screen() throws Exception {
@@ -153,6 +160,45 @@ public class Run {
         if (font("row1") == 0 && font("row2") == 0 && font("row3") == 0) System.out.println("ok    rows keep the stock font");
         else { System.out.println("FAIL  row font: " + font("row1") + " " + font("row2") + " " + font("row3")); failures++; }
 
+        // A CarPlay call (CallLog's fields, as its listener sets them) on the rows.
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\nCLUSTERMAP_MEDIA_TEXT_CALL=1\n");
+        Thread.sleep(2600);
+        Class<?> cl = c("local.clustermap.CallLog");
+        for (Field fd : cl.getDeclaredFields()) fd.setAccessible(true);
+        fld(cl, "callName").set(null, "Jane Doe");
+        fld(cl, "callNumber").set(null, "+391234567890");
+        fld(cl, "callDirection").setInt(null, 0);
+        fld(cl, "callStatus").setInt(null, 3);
+        Thread.sleep(1200);
+        expect("incoming call", "[Jane Doe] { } Jane Doe | +391234567890 | Incoming call");
+        fld(cl, "callSince").setLong(null, System.currentTimeMillis() - 64300L); // 1:05 after the 1.2-s wait
+        fld(cl, "callStatus").setInt(null, 1);
+        Thread.sleep(1200);
+        // 65 s ago, read 1.2 s later: 1:05 or, on a slow run, 1:06.
+        String timed = texts();
+        if (timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:05") || timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:06")) System.out.println("ok    active call, its time: " + timed);
+        else { System.out.println("FAIL  active call, its time: " + timed + "\n      expected: ... | 1:05 (or 1:06)"); failures++; }
+        title("Track During Call");   // stock writes a new track mid-call
+        Thread.sleep(1200);
+        if (texts().startsWith("[Jane Doe] { } Jane Doe | +391234567890 | 1:0")) System.out.println("ok    call text kept over a stock write");
+        else { System.out.println("FAIL  call text kept over a stock write: " + texts()); failures++; }
+        fld(cl, "callStatus").setInt(null, 0);
+        Thread.sleep(1200);
+        expect("call over: the newest track back", "[Track During Call] { } Track During Call | " + par + " | " + pal);
+        String lg = new String(java.nio.file.Files.readAllBytes(new File(a[2] + "/mediatext.log").toPath()));
+        if (lg.indexOf("Jane") < 0 && lg.indexOf("1234567") < 0) System.out.println("ok    no caller name or number in the log");
+        else { System.out.println("FAIL  caller in the log"); failures++; }
+        title("Next One");
+        fld(cl, "callDirection").setInt(null, 1);
+        fld(cl, "callName").set(null, "");
+        fld(cl, "callStatus").setInt(null, 3);
+        Thread.sleep(1200);
+        expect("outgoing, number only", "[+391234567890] { } +391234567890 |  | Calling");
+        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\n");
+        Thread.sleep(2600);
+        expect("call line off mid-call: track back", "[Next One] { } " + pt + " | " + par + " | " + pal);
+        fld(cl, "callStatus").setInt(null, 0);
+
         write("CLUSTERMAP_MEDIA_TEXT_TAB=0\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\nCLUSTERMAP_MEDIA_TEXT_HEADER=0\nCLUSTERMAP_MEDIA_TEXT=layout\n");
         Thread.sleep(2600);
         expect("all three off, old layout line ignored", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
@@ -160,6 +206,11 @@ public class Run {
         write("CLUSTERMAP_MEDIA_TEXT=0\n");
         Thread.sleep(2600);
         expect("0: stock", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+        Class<?> h = c("de.audi.atip.hmi.event.TestHmiThread");
+        String offThread = (String) h.getMethod("offThread").invoke(null);
+        int posted = (Integer) h.getMethod("posted").invoke(null);
+        if (offThread.equals("none") && posted > 0) System.out.println("ok    screen changes on the HMI thread only");
+        else { System.out.println("FAIL  off the HMI thread: " + offThread + ", posted " + posted); failures++; }
         System.exit(failures == 0 ? 0 : 1);
     }
 }

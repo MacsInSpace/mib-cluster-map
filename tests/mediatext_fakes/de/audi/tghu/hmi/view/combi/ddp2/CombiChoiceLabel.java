@@ -4,7 +4,7 @@ package de.audi.tghu.hmi.view.combi.ddp2;
  * when replacement models are set, as the stock updateText does. */
 public class CombiChoiceLabel extends AbstractCombiLabel {
     private int[] textIds;
-    public void setContent(int[] ids) { this.textIds = ids; }
+    public void setContent(int[] ids) { de.audi.atip.hmi.event.TestHmiThread.check("header"); this.textIds = ids; }
     public void forceUpdate() { updateText(); }
     protected void updateText() {
         int v = de.audi.tghu.fwhmi.FwHMI.source;

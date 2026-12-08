@@ -48,12 +48,150 @@ against `main`:
 - **No firmware files:** `gal`, `libautoreceiver*.so`, `libairplay.so`,
   `lsd.jxe` and the like are Volkswagen/Harman binaries. Never commit or
   attach them; share them privately if someone needs to look.
-- **Keep the style:** the shell scripts run on QNX's `ksh` and must work
-  without `printf`, `cmp` or `tr`; comments explain *why*, with the issue
+- **Follow the [rules below](#rules-for-every-pull-request)**; they are
+  checked on every pull request. Comments explain *why*, with the issue
   number that showed it.
 
 Build with `./build_local.sh` (Docker, the QNX 6.5 toolchain image; start
 Docker first). The release zip lands in `dist/`.
+
+<a id="rules-for-every-pull-request"></a>
+## Rules for every pull request
+
+Each rule below comes from something that went wrong on a real car. Every
+pull request runs **Unit script checks** (`.github/workflows/lint.yml`), and
+a release build runs the same checks plus the unit simulator. Run them
+yourself before you push:
+
+```sh
+sh tests/regression_guards.sh            # the numbered guards quoted below
+python3 tools/check_scripts.py dist/sdcard/ClusterMap
+python3 tools/unit_shell_lint.py scripts greenmenu carplay
+./build_local.sh all && ./build_local.sh simtest   # build + unit simulator
+sh tests/<your add-on>_logic_test.sh     # if you touched a Java add-on
+```
+
+### 1. Check, then back up, then write (guard 14)
+
+Nothing is written to the unit (`/mnt/app`, `/mnt/system`) until both
+partitions have taken a test write (`can_write`), there is room on them and
+on the card (`free_kb`), and the untouched config is saved on the card and
+on the unit. A failure before that point must leave the unit as it was and
+say so. Put any new write **after** the backup block in `enable_hook.sh`,
+next to the existing ones.
+
+The only exception is the menu screen `cluster-map.esd`, which the SD update
+itself copies into `/mnt/app/eso/hmi/engdefs/` before our scripts run. The
+update may copy nothing else (guard 14 checks `tools/make_metainfo.py`).
+
+### 2. Everything you add, the uninstall removes
+
+Leave a marker for what you add (`/mnt/app/eso/hmi/lsd/.aacluster_<name>_added`
+and the like) and remove it in `disable_hook.sh` / `greenmenu/GEM/uninstall.sh`.
+The uninstall never removes a file the config still loads, and it must work
+from any half-installed state. Add a scenario to `tests/unit_sim/scenarios.sh`
+if your change adds a new state.
+
+### 3. The unit's shell and commands
+
+The unit's shell is **pdksh 5.2.14** and its toolbox is small. Read
+[Unit-shell.md](docs/Unit-shell.md); the short version:
+
+- **Not on every unit:** `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`.
+  Use `awk` and `sed` instead, and use one of these only inside
+  `if command -v TOOL` (`check_scripts.py`). The commands every unit has
+  are listed in [Unit-shell.md](docs/Unit-shell.md#commands).
+- `expr` is there, but it exits 1 when the result is 0, which stops a
+  `set -e` script: write ``N=`expr $N + 1` || :`` or use `awk`.
+- `grep` takes `\|` as plain text: use `grep -e A -e B`.
+- The installer runs under `set -eu`. Never end a block (if, case arm, loop,
+  `{ }`) with `A && B`; no `! cmd` as a statement; `${1+"$@"}` instead of
+  `"$@"`; `echo` expands backslashes (`unit_shell_lint.py` E1-E7).
+- `/tmp` is RAM (`/dev/shmem`): files only, no `mkdir`, no `rename`.
+- `df` output differs between units, and a read-only image inside
+  `/mnt/app/eso/lib` shows as 100 % full: pick a `df` line by its mount
+  point (`free_kb` in `scripts/lib_app_mount.sh`), never by position.
+- `/mnt/system` is tiny (about 2 MB, often under 600 KB free). Large files
+  go on `/mnt/app`.
+
+### 4. The card is not always `/fs/sda0` (guard 2)
+
+The package runs from SD slot 1, SD slot 2 or USB (`/fs/sda0`, `/fs/sdb0`,
+`/fs/usb0`...). Find files from where the script runs: `$CARD_ROOT` in the
+installer scripts, `$PKG` in the green menu (`greenmenu/GEM/common.sh`).
+Every `/fs/sda0` in the code is counted in `tests/sda0.allow`. Menu entries
+in `cluster-map.esd` use `/fs/sda0` by convention (the install rewrites them
+to the real card); a new one there means changing the count, after reading
+the line. Anywhere else, `/fs/sda0` is only allowed as a fallback after the
+real path.
+
+### 5. Every log in `/tmp` has a size cap (guard 12)
+
+`/tmp` is the unit's RAM, shared with everything the car runs. A log there
+starts over past a cap (64 KB for add-ons, 1 MB for a player), and its name
+goes in `LOGS_CAPPED` in `tests/regression_guards.sh` together with a check
+for the cap. That is the one kind of change to the guard file that is fine
+in a pull request; don't change a guard to make it pass otherwise.
+
+### 6. No personal data in logs or commits
+
+Logs get attached to public issues. No addresses, road names, routes,
+caller names or full phone numbers (log "given" and the last 3 digits), no
+VINs. Never commit run logs, state files, porting folders or photos with a
+VIN.
+
+### 7. Off by default; on for a train once a second car has run it
+
+A new feature ships **off** (its line commented out in
+`config/gal_dualscreen.conf`), however well it works on your car. When a
+second car on the same firmware train has run it, it can become that
+train's default through a word in `config/profiles.conf`. A change for one
+car must not change anything for the others (guard 4).
+
+### 8. Java add-ons
+
+- Built for the unit's JVM (class version 46, frames stripped), through the
+  add-on's `build.sh`; checked against each train's `lsd.jxe` before the
+  installer offers it.
+- Only the jars listed in `scripts/lsd_jar.sh` may be prepended to an
+  `lsd.sh`; prepending puts a jar ahead of the car's own classes.
+- A class that replaces one of the car's must still work when your other
+  jars are not loaded: call into them by reflection or inside
+  `try { } catch (Throwable t) { }`. A missing class is an `Error`, which
+  `catch (Exception)` does not catch.
+- Change the car's objects (widgets, models, pop-ups) only on the HMI
+  thread (`Hmi` / `HmiJob`, #260).
+- A feature that is off polls at most every 2 s.
+- The unit's Java (J9) has no `StringBuilder`, and a modern `javac` turns
+  `"text" + value` into one, so the build refuses the class. Join strings
+  with a small helper or an explicit `StringBuffer`, so the add-on builds with
+  any JDK, not only JDK 8.
+- No paths from your own machine in build scripts: frames are stripped
+  with the JDK's own ASM (`java --add-exports
+  java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED tools/StripFrames.java`),
+  as `build_local.sh` does, so the build runs anywhere with Docker and a JDK.
+
+### 9. What not to commit
+
+- **No firmware files**, and nothing copied out of them: `gal`,
+  `libautoreceiver*.so`, `libairplay.so`, `lsd.jxe`, and no classes taken
+  from them, patched or not. Write your own class from source instead.
+- **No build output:** `.class`, `.jar`, `dist/`, `build/`.
+
+### 10. Menu, settings and docs
+
+- Every script a menu entry names must exist (guard 5); a new green-menu
+  setting goes in `scripts/menu_switch.sh`'s list.
+- A new feature gets a row on [Features](docs/Features.md) with an
+  `<a id>` anchor. Don't rename an existing anchor: replies link to them
+  (guard 15, `docs/anchors.txt`).
+
+### 11. Stacked pull requests
+
+If one pull request builds on another, base it on that one (one line:
+A, then B on A, then C on B), not side by side on the same base. Two that
+change the same lists from one base can't both be merged without
+hand-merging your code.
 
 ## Port your own car
 

@@ -82,6 +82,11 @@ while kill -0 "$OWNER" 2>/dev/null; do
                 sleep 2
             fi
             log "CarPlay cluster stream is up; starting player"
+            # /tmp is the unit's RAM: start the log over past 1 MB, as the
+            # Android Auto player does (vc_player_mgr.c).
+            if [ -f "$PLAYER_LOG" ] && [ "`wc -c < "$PLAYER_LOG" | sed 's/ //g'`" -gt 1048576 ]; then
+                : > "$PLAYER_LOG"
+            fi
             echo "==== stream-player for CarPlay ====" >> "$PLAYER_LOG"
             "$PLAYER" --no-ack "$SOURCE" >> "$PLAYER_LOG" 2>&1 &
             PLAYER_PID=$!
