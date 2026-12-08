@@ -101,6 +101,9 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
     fi
     if sh "$PKG/lsd_jar.sh" loaded ClusterMapGfxKeep.jar; then
         echo "  cockpit map view: loaded (the nav tab goes to map view while the CarPlay map is up)"
+        if grep -q '^GAL_NAV_RGD_STATE=1' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null; then
+            echo "  HUD turn arrows: on (Android Auto, GAL_NAV_RGD_STATE=1)"
+        fi
         if [ -r /tmp/clustermap-gfxstate.log ]; then grep -v 'graphics state=1$' /tmp/clustermap-gfxstate.log | tail -3 | sed 's/^/    /'; fi
     fi
 else
