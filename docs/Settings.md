@@ -98,8 +98,9 @@ VW `K3342` (#58).
 <summary><code>GAL_SECONDARY_UI_THEME</code>: day/night (shipped: <code>0</code>, follows the headlights)</summary>
 
 `0` follows the headlights like the centre screen, `1` is always light, `2`
-always dark. Google Maps follows it. **Waze always draws its cockpit map
-dark**, whatever is set (a Waze bug, reported to Google). `1` or `2` uses two
+always dark. Google Maps follows it. **Waze before 5.28 draws its cockpit map
+dark**, whatever is set (a Waze bug, reported to Google); Waze 5.28 (beta,
+November 2026) follows the headlights on at least one VW (#239). `1` or `2` uses two
 bytes of the insets message, so fewer insets can go above 127. Also in the
 green menu: `ClusterMapPicture`.
 
@@ -282,12 +283,13 @@ On Skoda, output 1 reports as 0×0.
 </details>
 
 <details>
-<summary><code>GAL_ACK_EVERY_FRAME</code>: cockpit map lagging the centre screen (shipped: off)</summary>
+<summary><code>GAL_ACK_EVERY_FRAME</code>: cockpit map lagging the centre screen (shipped: <code>auto</code>)</summary>
 
 If the cockpit map runs a second or more behind (most with 720p), `1` makes
 the player acknowledge every picture so the phone never runs ahead of the
-decoder. AMDFX60's Skoda fork went from about 2 s to 34-308 ms. Not yet
-car-tested in this project.
+decoder. AMDFX60's Skoda fork went from about 2 s to 34-308 ms. `auto` uses
+1 on Skoda `P4526`, where two owners run it (#224), and 0 elsewhere; `1` or
+`0` decides on any car.
 
 </details>
 

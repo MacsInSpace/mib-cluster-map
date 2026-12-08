@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build ClusterMapWheelZoom.jar: steering-wheel zoom for the CarPlay map on
-# the AU57x cockpit (see src/local/clustermap/WheelZoom.java).
+# the AU57x cockpit (see src/local/clustermap/WheelZoom.java), the wheel keys
+# (WheelKeys.java), the cockpit's media tab (MediaText.java) and the console
+# TEL key (TelKey.java).
 #
 #   java/wheelzoom/build.sh [output dir]      default: build/ at the repo root
 #
@@ -27,7 +29,14 @@ command -v javap >/dev/null && command -v jar >/dev/null || {
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/classes"
-OURS=('de/audi/tghu/navi/app/map/CtxShown$ZoomUpdateDelayTimer.class' 'local/clustermap/WheelZoom.class')
+OURS=('de/audi/tghu/navi/app/map/CtxShown$ZoomUpdateDelayTimer.class' 'local/clustermap/WheelZoom.class'
+      'local/clustermap/WheelKeys.class' 'local/clustermap/KeyTap.class'
+      'local/clustermap/MediaText.class' 'local/clustermap/MediaText$Widgets.class'
+      'local/clustermap/TelKey.class' 'local/clustermap/TelKeyFilter.class'
+      'local/clustermap/CarKey.class' 'local/clustermap/CarKeyFilter.class'
+      'local/clustermap/Hmi.class' 'local/clustermap/HmiJob.class'
+      'local/clustermap/CallLog.class' 'local/clustermap/CallLog$1.class'
+      'local/clustermap/HeaterKey.class' 'local/clustermap/HeaterKeyFilter.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }

@@ -370,7 +370,8 @@ public final class SideStreets {
         switch (maneuverType) {
             case 11: case 16: case 19: case 51:
                 return true;
-            case 1: case 2: case 3: case 13: case 14:
+            /* Not 13/14 (keep left/right): the car draws its fork icon without rays. */
+            case 1: case 2: case 3:
             case 20: case 21: case 47: case 48: case 49: case 50:
                 return junctionType == 0;
             default:

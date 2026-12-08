@@ -26,9 +26,8 @@ mount -uw "$VOLUME" 2>/dev/null
 # not the same everywhere: /fs/sda0 in slot 1, /fs/sdb0 in slot 2, /fs/usb0_0
 # for a stick, and units differ in which they have. The update copies the
 # screen with /fs/sda0 in it, so after an install from anywhere else every
-# entry said "script not found" (#109, a USB install). Whenever one of these
-# scripts runs (the update runs them too), point the screen at the card it ran
-# from. The menu reads the file when the centre screen starts, so this shows
+# entry said "script not found" (#109, a USB install). After an install has
+# worked, point the screen at the card it ran from. The menu reads the file when the centre screen starts, so this shows
 # after the reboot the install asks for anyway.
 menu_follow_card()
 {
@@ -52,7 +51,8 @@ menu_follow_card()
     mount -ur /mnt/app 2>/dev/null
     return 0
 }
-menu_follow_card
+# Not run here: no script writes to the unit before its checks and backups
+# (#66). install.sh runs it once an install has worked.
 
 # A failed "." ends the shell, and with it the whole install, so check first.
 if [ ! -r "$PKG/scripts/lib_unit.sh" ] || [ ! -r "$PKG/profiles.conf" ]; then
@@ -194,6 +194,20 @@ hw_check()
     cp "$PKG/hwcheck/clip_800x480.h264" ${HWC}.h264 2>/dev/null
     cp "$PKG/hwcheck/clip_800x480.expect" ${HWC}.expect 2>/dev/null
     chmod 755 ${HWC}_bin 2>/dev/null
+    # A clip cut short on the card or in the copy feeds the decoder a few
+    # bytes and reads as "not usable" (#94: 44 of 62656 bytes). Say so instead.
+    HWC_WANT=`cat "$PKG/hwcheck/clip_800x480.size" 2>/dev/null`
+    if [ -n "$HWC_WANT" ]; then
+        HWC_CARD=`wc -c < "$PKG/hwcheck/clip_800x480.h264" 2>/dev/null | sed 's/ //g'`
+        HWC_TMP=`wc -c < ${HWC}.h264 2>/dev/null | sed 's/ //g'`
+        if [ "$HWC_CARD" != "$HWC_WANT" ] || [ "$HWC_TMP" != "$HWC_WANT" ]; then
+            mkdir -p "$PKG/logs" 2>/dev/null
+            echo "test clip damaged: ${HWC_CARD:-0} bytes on the card, ${HWC_TMP:-0} in /tmp, $HWC_WANT expected" > "$PKG/logs/hw_check.txt" 2>/dev/null
+            rm -f ${HWC}_bin ${HWC}.h264 ${HWC}.expect ${HWC}.txt
+            echo "Hardware decoder: not checked, the test clip on the card is damaged (${HWC_CARD:-0} of $HWC_WANT bytes). Copy the release zip onto the card again."
+            return 2
+        fi
+    fi
     LD_LIBRARY_PATH=/eso/lib:/mnt/app/usr/lib:/mnt/app/armle/lib:/mnt/app/armle/graphics:/mnt/app/armle/lib/dll:/mnt/app/armle/usr/lib:/mnt/app/root/lib-target:/lib:/usr/lib:/lib/dll \
         ${HWC}_bin ${HWC}.h264 ${HWC}.txt ${HWC}.expect >/dev/null 2>&1
     HWC_VERDICT=`grep '^VERDICT: ' ${HWC}.txt 2>/dev/null | sed -n '1p'`

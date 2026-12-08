@@ -4,6 +4,12 @@ import java.lang.reflect.Method;
 
 import de.audi.atip.timer.Timer;
 import de.audi.atip.timer.TimerListener;
+import local.clustermap.MediaText;
+import local.clustermap.CallLog;
+import local.clustermap.CarKey;
+import local.clustermap.HeaterKey;
+import local.clustermap.TelKey;
+import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
 
 /*
@@ -86,6 +92,48 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
                 this.roomTimer = null;
                 WheelZoom.note("zoom room timer not started: ", String.valueOf(t));
             }
+        }
+        // Steering-wheel keys as next/previous track (WheelKeys): off when
+        // the installer's settings file is missing or says 0.
+        try {
+            WheelKeys.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The cockpit's media tab (MediaText): off when the installer's
+        // settings file is missing or its CLUSTERMAP_MEDIA_TEXT_* lines say 0.
+        try {
+            MediaText.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The console TEL key opens CarPlay / Android Auto (TelKey): off
+        // when the installer's settings file is missing or says 0.
+        try {
+            TelKey.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // Holding the console CAR key raises / lowers the car (CarKey): does
+        // nothing unless CLUSTERMAP_CAR_KEY is set in the settings file.
+        try {
+            CarKey.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // Log-only test of CarPlay's call state (CallLog): nothing unless
+        // CLUSTERMAP_CALL_LOG=1.
+        try {
+            CallLog.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The RADIO key's long press for the auxiliary heater (HeaterKey):
+        // does nothing unless CLUSTERMAP_HEATER_KEY is set in the settings file.
+        try {
+            HeaterKey.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
         }
     }
 

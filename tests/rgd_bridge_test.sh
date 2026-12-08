@@ -5,12 +5,15 @@
 #     (including reroute 5 -> 0 -> 0 -> 1 prev_route_state preservation), and
 #     0x5202 RouteGuidanceManeuverUpdate (including repeated and packed f10
 #     JunctionElementAngle signed 16-bit angles).
-#  2. SideStreets & ManeuverMapper (intersection & roundabout side-street rays,
-#     motorway EXIT_LEFT/EXIT_RIGHT icons, bargraph, HudTelemetry virtual dyno).
-#  3. GfxKeep StockBridge path (ClusterService.updateRgActive, updateRGIString,
-#     refreshDistanceToNextManeuver, private travelParameters update), end=1
-#     atomic read guard, rgActive re-assertion, reroute hold, 800 ms zero-state
-#     grace, and 3-second Frame 5 auto-fallback to direct DDP2 mode.
+#  2. SideStreets & ManeuverMapper: intersection & roundabout side-street rays,
+#     motorway EXIT_LEFT/EXIT_RIGHT icons, keep left/right fork icon, bargraph,
+#     HudTelemetry virtual dyno.
+#  3. GfxKeep: the stock path (ClusterService.updateRgActive, updateRGIString,
+#     refreshDistanceToNextManeuver, travelParameters), torn reads (end=<seq>
+#     must be the last line), rgActive re-assertion, reroute hold, the 800 ms
+#     zero-state grace, Frame 5 auto-fallback to direct DDP2, and the reader
+#     staying off without GAL_NAV_RGD_STATE=1.
+# Uses the unit's /tmp file names on the host, saved and put back.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 for JCAND in "${JDK8_HOME:-}" "$ROOT"/../rs7-sdcard/tools/jxe2jar/jvms/*/zulu-8.jdk/Contents/Home; do
@@ -204,6 +207,29 @@ public class TestMapper {
             throw new IllegalStateException("MT_HIGHWAY_OFF_RAMP_RIGHT failed: " + Arrays.toString(hwyR));
         }
 
+
+        /* Keep left / right: the car's own navigation draws the fork icon,
+         * [19,64] / [19,192], with no side-street rays (A6 C7.5 drive log). */
+        int[] keepR = ManeuverMapper.map(ManeuverMapper.MT_KEEP_RIGHT, 1000, 0, 0, false);
+        int[] keepL = ManeuverMapper.map(ManeuverMapper.MT_KEEP_LEFT, 1000, 0, 0, false);
+        if (keepR[0] != ManeuverMapper.FORK_2 || keepR[1] != ManeuverMapper.DIR_RIGHT
+                || keepL[0] != ManeuverMapper.FORK_2 || keepL[1] != ManeuverMapper.DIR_LEFT) {
+            throw new IllegalStateException("MT_KEEP_LEFT/RIGHT fork failed: "
+                    + Arrays.toString(keepL) + " " + Arrays.toString(keepR));
+        }
+        short[] rgiKeepR = ManeuverMapper.buildDdp2RgiStream(
+                keepR[0], keepR[1], ManeuverMapper.MT_KEEP_RIGHT, 0, 0, null, 1000, false, true);
+        if (!Arrays.equals(rgiKeepR, new short[] {19, 192})) {
+            throw new IllegalStateException("MT_KEEP_RIGHT RGI failed: " + Arrays.toString(rgiKeepR));
+        }
+        /* No rays even when the phone sends the junction (CarPlay can). */
+        short[] rgiKeepRays = ManeuverMapper.buildDdp2RgiStream(
+                keepR[0], keepR[1], ManeuverMapper.MT_KEEP_RIGHT, 0, 0, new int[] {-90}, 30, true, true);
+        if (!Arrays.equals(rgiKeepRays, new short[] {19, 192})) {
+            throw new IllegalStateException("MT_KEEP_RIGHT with junction RGI failed: " + Arrays.toString(rgiKeepRays));
+        }
+
+
         /* Roundabout LHT with side streets at -90 and +90, exiting straight (0 deg) */
         int[] rbtLht = ManeuverMapper.map(ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1, 0, -1, 1, true);
         if (rbtLht[0] != ManeuverMapper.ROUNDABOUT_TRS_LEFT || rbtLht[1] != ManeuverMapper.DIR_STRAIGHT) {
@@ -223,13 +249,48 @@ public class TestMapper {
             throw new IllegalStateException("ENTER_ROUNDABOUT fixed side streets failed");
         }
 
-        int bar = ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 150, true, 300);
-        if (bar != 50) {
-            throw new IllegalStateException("Bargraph expected 50, got " + bar);
+        /* Distance bar: the HUD draws bargraph / 200 as the distance still to
+         * go. The car's own navigation shows it from 200 m, full, and empties it
+         * toward the turn (A6 C7.5, #215): remaining metres, hidden above 200.
+         * On motorway turn-offs it starts at 300 m, so off-ramps and keep
+         * left/right scale 300 m to the full bar: metres * 2 / 3. */
+        int[][] bars = {
+            {ManeuverMapper.MT_LEFT_TURN, 150, 150},
+            {ManeuverMapper.MT_LEFT_TURN, 200, 200},
+            {ManeuverMapper.MT_LEFT_TURN, 201, -1},
+            {ManeuverMapper.MT_LEFT_TURN, 250, -1},
+            {ManeuverMapper.MT_LEFT_TURN, 450, -1},
+            {ManeuverMapper.MT_LEFT_TURN, 1, 1},
+            {ManeuverMapper.MT_LEFT_TURN, 0, 0},
+            {ManeuverMapper.MT_SLIGHT_RIGHT_TURN, 250, -1},
+            {ManeuverMapper.MT_OFF_RAMP, 120, 80},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 800, -1},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 301, -1},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 300, 200},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 150, 100},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_RIGHT, 0, 0},
+            {ManeuverMapper.MT_HIGHWAY_OFF_RAMP_LEFT, 250, 166},
+            {ManeuverMapper.MT_KEEP_RIGHT, 300, 200},
+            {ManeuverMapper.MT_KEEP_LEFT, 240, 160},
+            {ManeuverMapper.MT_KEEP_LEFT, 301, -1},
+            {ManeuverMapper.MT_FOLLOW_ROAD, 100, -1},
+            {ManeuverMapper.MT_NOT_SET, 100, -1},
+            /* Google Maps sends "start route" at 0 m when a route starts and
+             * after each reroute, sometimes for minutes: not a turn, no bar. */
+            {ManeuverMapper.MT_START_ROUTE, 0, -1},
+            {ManeuverMapper.MT_START_ROUTE, 150, -1},
+            {ManeuverMapper.MT_START_ROUTE_WITH_U_TURN, 150, 150},
+        };
+        for (int i = 0; i < bars.length; i++) {
+            int got = ManeuverMapper.computeBargraph(bars[i][0], bars[i][1], true);
+            if (got != bars[i][2]) {
+                throw new IllegalStateException("Bargraph mt=" + bars[i][0] + " dist=" + bars[i][1]
+                        + " expected " + bars[i][2] + ", got " + got);
+            }
         }
-        int barFar = ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 450, true, 500);
-        if (barFar != -1) {
-            throw new IllegalStateException("Bargraph expected -1, got " + barFar);
+        if (ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, 100, false) != -1
+                || ManeuverMapper.computeBargraph(ManeuverMapper.MT_LEFT_TURN, -5, true) != -1) {
+            throw new IllegalStateException("Bargraph shown without a distance");
         }
         System.out.println("RGD_JAVA_MAPPER_OK");
 
@@ -612,6 +673,41 @@ public class RunRgdTest {
         new FileOutputStream("/tmp/carplay_cluster.pid").close();
         writeFile("/tmp/mibr-carplay111.state", "streaming\n");
 
+        /* 0. Off by default: without GAL_NAV_RGD_STATE=1 in gal_dualscreen.conf
+         *    a complete active state file is left alone. */
+        String offState =
+                "seq=11\nactive=1\nroute_state=1\nmaneuver_type=2\ndist_m=150\ndist_present=1\nend=11\n";
+        writeFile("/tmp/clustermap-rgd.state", offState);
+        stepRgd.invoke(gk, new Object[] {new Long(1000L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Reader acted without GAL_NAV_RGD_STATE=1");
+        }
+        writeFile("/tmp/gal_dualscreen.conf", "#GAL_NAV_RGD_STATE=1\nGAL_NAV_RGD_STATE=0\n");
+        stepRgd.invoke(gk, new Object[] {new Long(12000L - 1000L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("Reader acted with GAL_NAV_RGD_STATE=0");
+        }
+        /* The shipped config is about 40 KB of comments, and an installed one
+         * has its settings near the end: the whole file must be read. */
+        StringBuffer bigConf = new StringBuffer(48000);
+        while (bigConf.length() < 40000) {
+            bigConf.append("# a comment line of the kind gal_dualscreen.conf is mostly made of\n");
+        }
+        bigConf.append("GAL_NAV_RGD_STATE=1\n");
+        writeFile("/tmp/gal_dualscreen.conf", bigConf.toString());
+        Method refreshCfg = gkCls.getDeclaredMethod("refreshRgdConfig", new Class[] {Long.TYPE, Boolean.TYPE});
+        refreshCfg.setAccessible(true);
+        refreshCfg.invoke(gk, new Object[] {new Long(12000L), Boolean.TRUE});
+        Field cfgOn = gkCls.getDeclaredField("cfgRgdEnabled");
+        cfgOn.setAccessible(true);
+        if (!cfgOn.getBoolean(gk)) {
+            throw new IllegalStateException("GAL_NAV_RGD_STATE=1 after 40 KB of comments was not read");
+        }
+        Field cfgRead = gkCls.getDeclaredField("lastConfigReadMs");
+        cfgRead.setAccessible(true);
+        cfgRead.setLong(gk, 0L);
+
+
         /* 1. Torn-file & incomplete-write cases:
          *    - empty file
          *    - valid file cut at EVERY byte 0 .. len-1 (including missing final '\n')
@@ -633,6 +729,11 @@ public class RunRgdTest {
         stepRgd.invoke(gk, new Object[] {new Long(10450L), Boolean.FALSE});
         if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
             throw new IllegalStateException("Torn state file (seq=12, end=13) was not ignored");
+        }
+        writeFile("/tmp/clustermap-rgd.state", complete12 + "dist_m=40\ndist_present=1\nend=11\n");
+        stepRgd.invoke(gk, new Object[] {new Long(10460L), Boolean.FALSE});
+        if (stateCls.getField("rgActiveCalls").getInt(null) != 0) {
+            throw new IllegalStateException("State file with end=<seq> not on the last line was accepted");
         }
 
         /* 2. Complete active state -> StockBridge path */
@@ -659,6 +760,22 @@ public class RunRgdTest {
         }
         if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
             throw new IllegalStateException("Direct DDP2 path was called while stock path succeeded");
+        }
+        Class drcCls = stock.loadClass("de.audi.tghu.navi.app.command.DSIResponseContainer");
+        Object drc = drcCls.getMethod("getInstance", new Class[0]).invoke(null, new Object[0]);
+        Object dtnm = drcCls.getField("lastDtnm").get(drc);
+        if (dtnm.getClass().getField("showBargraph").getBoolean(dtnm)
+                || dtnm.getClass().getField("distance").getInt(dtnm) != 250) {
+            throw new IllegalStateException("Bar shown at 250 m");
+        }
+        writeFile("/tmp/clustermap-rgd.state",
+                complete12.replace("seq=12", "seq=120").replace("end=12", "end=120").replace("dist_m=250", "dist_m=150"));
+        stepRgd.invoke(gk, new Object[] {new Long(10600L), Boolean.FALSE});
+        dtnm = drcCls.getField("lastDtnm").get(drc);
+        if (!dtnm.getClass().getField("showBargraph").getBoolean(dtnm)
+                || dtnm.getClass().getField("bargraph").getInt(dtnm) != 150) {
+            throw new IllegalStateException("Bar at 150 m expected 150, got "
+                    + dtnm.getClass().getField("bargraph").getInt(dtnm));
         }
 
         /* 3. Native nav clears ClusterService.rgActive -> GfxKeep re-asserts it */
@@ -716,6 +833,9 @@ public class RunRgdTest {
         Field fallbackField = gkCls.getDeclaredField("stockFallbackTriggered");
         fallbackField.setAccessible(true);
         fallbackField.setBoolean(gk, false);
+        writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\n");
+        refreshCfg.invoke(gk, new Object[] {new Long(34500L), Boolean.TRUE});
+        cfgRead.setLong(gk, 0L);
 
         /* 7. Mid-route USB cable yank + Android Auto 1-hour highway silence (no CarPlay files):
          *    While writer pid=4242 is alive in /proc, HUD stays active even 1 hour past lastModified;
@@ -767,6 +887,48 @@ public class RunRgdTest {
         stepRgd.invoke(gk, new Object[] {new Long(startWall + 3700500L), Boolean.FALSE}); /* +500 ms */
         if (csRgField.getBoolean(cs)) {
             throw new IllegalStateException("HUD stayed active after carplay_cluster.pid disappeared");
+        }
+
+        /* 8b. The Android Auto writer sends no pid= (gal outlives a session, so a
+         *     live gal pid would keep the last arrow after the phone is gone).
+         *     With no CarPlay session, an unchanged file is kept for
+         *     RGD_STALE_MS (3 min) and then cleared; the phone also goes quiet
+         *     while the car stands still, and the next write brings it back. */
+        new File("/tmp/mibr-carplay111.state").delete();
+        writeFile("/tmp/clustermap-rgd.state",
+                "writer=android_auto\n" + activeRightTurn.replace("seq=12", "seq=21").replace("end=12", "end=21"));
+        long aaWall = new File("/tmp/clustermap-rgd.state").lastModified();
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall + 500L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall + 170000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Android Auto route without pid= cleared before 3 min");
+        }
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall + 181000L), Boolean.FALSE});
+        if (csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Android Auto route without pid= kept after 3 min unchanged");
+        }
+        writeFile("/tmp/clustermap-rgd.state",
+                "writer=android_auto\n" + activeRightTurn.replace("seq=12", "seq=22").replace("end=12", "end=22"));
+        long aaWall2 = new File("/tmp/clustermap-rgd.state").lastModified();
+        stepRgd.invoke(gk, new Object[] {new Long(aaWall2 + 500L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Android Auto route did not come back on the next write");
+        }
+        writeFile("/tmp/mibr-carplay111.state", "streaming\n");
+
+        /* 9. GAL_NAV_RGD_STATE taken out of the config: the next read clears the
+         *    HUD, and an active file no longer starts it. */
+        new FileOutputStream("/tmp/carplay_cluster.pid").close();
+        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=20").replace("end=12", "end=20"));
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3800000L), Boolean.FALSE});
+        if (!csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("Route seq=20 did not start");
+        }
+        new File("/tmp/gal_dualscreen.conf").delete();
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3820000L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(startWall + 3820500L), Boolean.FALSE});
+        if (csRgField.getBoolean(cs)) {
+            throw new IllegalStateException("HUD stayed active after GAL_NAV_RGD_STATE was removed");
         }
 
         String logText = readLog();

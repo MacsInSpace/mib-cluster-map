@@ -7,6 +7,8 @@
 #   menu_switch.sh KEY VALUE WHEN "what it is, as a sentence"
 # WHEN: phone  = read by the player, counts from the next phone connection
 #       reboot = read by gal at its start, counts after a reboot
+#       now    = read again by the HMI as soon as it changes (wheel keys,
+#                media text)
 # Exit 0: switched. 3: nothing to change. Anything else: failed.
 HERE=`dirname "$0"`
 . "$HERE/lib_app_mount.sh"
@@ -24,12 +26,32 @@ case "$KEY=$VAL" in
     GAL_PLAYER_REASSERT=0|GAL_PLAYER_REASSERT=1) ;;
     GAL_PLAYER_STATS=0|GAL_PLAYER_STATS=1) ;;
     GAL_DUALSCREEN_ENABLE=0|GAL_DUALSCREEN_ENABLE=1) ;;
+    CLUSTERMAP_CARPLAY=0|CLUSTERMAP_CARPLAY=1) ;;
     GAL_SECONDARY_UI_THEME=0|GAL_SECONDARY_UI_THEME=1|GAL_SECONDARY_UI_THEME=2) ;;
-    *) echo "usage: $0 KEY VALUE phone|reboot \"what\"" >&2; exit 2 ;;
+    CLUSTERMAP_WHEEL_KEYS=0|CLUSTERMAP_WHEEL_KEYS=log|CLUSTERMAP_WHEEL_KEYS=remap) ;;
+    CLUSTERMAP_WHEEL_KEYS_NEXT=0|CLUSTERMAP_WHEEL_KEYS_NEXT=140001) ;;
+    CLUSTERMAP_WHEEL_KEYS_PREV=0|CLUSTERMAP_WHEEL_KEYS_PREV=40961) ;;
+    CLUSTERMAP_WHEEL_KEYS_DOUBLE_NEXT=0|CLUSTERMAP_WHEEL_KEYS_DOUBLE_NEXT=1) ;;
+    CLUSTERMAP_WHEEL_KEYS_DOUBLE_PREV=0|CLUSTERMAP_WHEEL_KEYS_DOUBLE_PREV=1) ;;
+    CLUSTERMAP_MEDIA_TEXT_TAB=0|CLUSTERMAP_MEDIA_TEXT_TAB=1) ;;
+    CLUSTERMAP_MEDIA_TEXT_ROWS=0|CLUSTERMAP_MEDIA_TEXT_ROWS=1) ;;
+    CLUSTERMAP_MEDIA_TEXT_HEADER=0|CLUSTERMAP_MEDIA_TEXT_HEADER=1) ;;
+    CLUSTERMAP_TEL_KEY=0|CLUSTERMAP_TEL_KEY=log|CLUSTERMAP_TEL_KEY=smartphone) ;;
+    CLUSTERMAP_TEL_KEY_LED=0|CLUSTERMAP_TEL_KEY_LED=1|CLUSTERMAP_TEL_KEY_LED=any) ;;
+    CLUSTERMAP_CALL_LOG=0|CLUSTERMAP_CALL_LOG=1) ;;
+    CLUSTERMAP_MEDIA_TEXT_CALL=0|CLUSTERMAP_MEDIA_TEXT_CALL=1) ;;
+    CLUSTERMAP_AUDIO_FIX=0|CLUSTERMAP_AUDIO_FIX=1) ;;
+    CLUSTERMAP_TEL_KEY_PLAY=0|CLUSTERMAP_TEL_KEY_PLAY=1) ;;
+    CLUSTERMAP_HEATER_KEY=0|CLUSTERMAP_HEATER_KEY=log|CLUSTERMAP_HEATER_KEY=toggle) ;;
+    CLUSTERMAP_HEATER_KEY_POPUP=0|CLUSTERMAP_HEATER_KEY_POPUP=1) ;;
+    CLUSTERMAP_CAR_KEY=0|CLUSTERMAP_CAR_KEY=log|CLUSTERMAP_CAR_KEY=lift) ;;
+    CLUSTERMAP_CAR_KEY_POPUP=0|CLUSTERMAP_CAR_KEY_POPUP=1) ;;
+    CLUSTERMAP_CAR_KEY_FLASH=0|CLUSTERMAP_CAR_KEY_FLASH=1) ;;
+    *) echo "usage: $0 KEY VALUE phone|reboot|now \"what\"" >&2; exit 2 ;;
 esac
 case "$WHEN" in
-    phone|reboot) ;;
-    *) echo "usage: $0 KEY VALUE phone|reboot \"what\"" >&2; exit 2 ;;
+    phone|reboot|now) ;;
+    *) echo "usage: $0 KEY VALUE phone|reboot|now \"what\"" >&2; exit 2 ;;
 esac
 
 if [ ! -r "$CONF" ]; then
@@ -70,6 +92,8 @@ sync
 echo "$WHAT."
 if [ "$WHEN" = reboot ]; then
     echo "Hold the power button for 10 seconds to reboot the unit."
+elif [ "$WHEN" = now ]; then
+    echo "Counts within a few seconds, no reboot needed."
 else
     echo "Reconnect the phone: unplug it and plug it in again."
 fi

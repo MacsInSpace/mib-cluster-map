@@ -1,0 +1,34 @@
+# The unit-script checks build_local.sh runs before it packs a card, on every
+# pull request, so a contributor sees what the head unit would refuse before
+# a build does: commands some units lack, shell shapes the unit's pdksh treats
+# differently, uncapped logs, and faults that reached a release once.
+name: Unit script checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gather the scripts the card carries
+        run: |
+          D="$RUNNER_TEMP/card"
+          mkdir -p "$D"
+          cp -R scripts greenmenu carplay swdl "$D/"
+          echo "CARD=$D" >> "$GITHUB_ENV"
+      - name: Commands some units lack (tools/check_scripts.py)
+        run: python3 tools/check_scripts.py "$CARD"
+      - name: The unit's shell (tools/unit_shell_lint.py)
+        run: python3 tools/unit_shell_lint.py "$CARD"
+      - name: Unit tool options (skipped without the private copies)
+        run: python3 tools/unit_tool_options.py "$CARD"
+      - name: Shell lint self-test
+        run: sh tests/unit_shell_lint_test.sh
+      - name: Regression guards (tests/regression_guards.sh)
+        run: sh tests/regression_guards.sh
+      - name: Firmware batch self-test (tests/fw_batch_test.py, fake gal files)
+        run: python3 -I tests/fw_batch_test.py

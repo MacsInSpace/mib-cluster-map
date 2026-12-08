@@ -12,6 +12,7 @@
 #include "focus_ctl.h"
 #include "firmware_profiles.h"
 #include "nav_translate.h"
+#include "nav_rgd.h"
 #include "video_insets_payload.h"
 
 #include <dlfcn.h>
@@ -190,6 +191,71 @@ static unsigned long g_channel_seen[256];
 static unsigned short g_channel_last_id[256];
 static unsigned char g_channel_traced[256];
 static char g_service_class[256][40];
+
+/*
+ * Android Auto turn guidance for the Audi HUD and cluster (#215,
+ * src/nav_rgd.c): every NavigationStatus message, as the receiver gets it,
+ * rewrites /tmp/clustermap-rgd.state for the cockpit's Java reader. So the
+ * file's age is the phone's: it stops changing when the phone does.
+ * GAL_NAV_RGD_STATE=1 turns it on; off by default.
+ *
+ * The CarPlay side writes the same file, so this only ever deletes a file
+ * it wrote itself: at the start of the next Android Auto session, and when
+ * gal exits.
+ */
+static nav_rgd g_rgd;
+static int g_rgd_enabled = -1;
+static int g_rgd_wrote;
+
+static int rgd_enabled(void)
+{
+    if (g_rgd_enabled < 0) {
+        const char *v = getenv("GAL_NAV_RGD_STATE");
+        g_rgd_enabled = (v != NULL && strcmp(v, "1") == 0) ? 1 : 0;
+        nav_rgd_reset(&g_rgd);
+        gal_hook_logf("event=nav.rgd enabled=%d path=%s", g_rgd_enabled, NAV_RGD_PATH);
+    }
+    return g_rgd_enabled;
+}
+
+static void rgd_forget(const char *why)
+{
+    nav_rgd_reset(&g_rgd);
+    if (!g_rgd_wrote) return;
+    g_rgd_wrote = 0;
+    gal_hook_logf("event=nav.rgd action=remove why=%s result=%d", why,
+                  nav_rgd_remove(NAV_RGD_PATH));
+}
+
+static void rgd_message(const unsigned char *m, unsigned n)
+{
+    static unsigned long changes, failures;
+    char text[2048];   /* the reader reads at most this much */
+    unsigned len;
+    int changed;
+    if (!rgd_enabled()) return;
+    changed = nav_rgd_feed(&g_rgd, m, n);
+    if (changed < 0) return;
+    len = nav_rgd_format(&g_rgd, text, sizeof text);
+    if (len >= sizeof text) return;
+    if (nav_rgd_write(NAV_RGD_PATH, text, len) != 0) {
+        if (++failures <= 5ul) gal_hook_logf("event=nav.rgd action=write result=failed n=%lu", failures);
+        return;
+    }
+    g_rgd_wrote = 1;
+    /* Every change for the first drives, then quiet: the log lives in RAM. */
+    if (changed && ++changes <= 300ul)
+        gal_hook_logf("event=nav.rgd seq=%u active=%d route_state=%d maneuver_type=%d angle=%d/%d side=%d dist=%u/%d road_len=%u",
+                      g_rgd.seq, g_rgd.active, g_rgd.route_state, g_rgd.maneuver_type,
+                      g_rgd.turn_angle, g_rgd.angle_present, g_rgd.driving_side,
+                      g_rgd.dist_m, g_rgd.dist_present, (unsigned)strlen(g_rgd.road));
+}
+
+void gal_nav_rgd_exit(void)
+{
+    rgd_forget("gal_exit");
+}
+
 typedef void (*unexpected_fn)(void *, unsigned char);
 static unexpected_fn g_send_unexpected;
 static unsigned long g_unexpected_total;
@@ -1076,6 +1142,8 @@ int _ZN11GalReceiver15registerServiceEP20ProtocolEndpointBase(void *receiver,
         (void)snprintf(g_service_class[id & 0xffu], sizeof g_service_class[0], "%s", name);
         gal_hook_logf("event=service.class service=%u vtable=0x%08x class=%s result=%d",
                       id, (unsigned)vt, name, result);
+        /* A new session: the last one's route is over. */
+        if (strstr(name, "NavigationStatus") != NULL) rgd_forget("new_session");
     }
     if (primary) {
         g_primary_sink = endpoint;
@@ -2709,6 +2777,17 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
         }
     }
     /*
+     * The status for the Audi HUD and cluster (GAL_NAV_RGD_STATE, see
+     * rgd_message) as the phone sent it: the translation below turns 1.7's
+     * REROUTING into ACTIVE, and the HUD file says "rerouting" (route_state 5).
+     */
+    if (g_rgd_enabled != 0 && g_channel_last_id[channel] == 0x8003u &&
+        strstr(g_service_class[channel], "NavigationStatus") != NULL) {
+        unsigned nb = 0u;
+        const unsigned char *m = (const unsigned char *)iobuffer_bytes(buffer, &nb);
+        if (m != NULL) rgd_message(m, nb);
+    }
+    /*
      * ...and translated into the old pair, so they are no longer lost
      * (src/nav_translate.c). Only messages a 1.6+ phone sends are changed,
      * so at the shipped 1.5 this does nothing. GAL_DUALSCREEN_NAV_TRANSLATE=0
@@ -2836,6 +2915,19 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
                           g_secondary_focus_mode,
                           g_channel_seen[(g_secondary_service_id + 1u) & 0xffu]);
         }
+    }
+    /*
+     * The turn and distance, after any translation above, for the Audi HUD
+     * and cluster (the status went before the translation). Before the
+     * hiding below, so the HUD still hears of the route when the Java side
+     * does not.
+     */
+    if (g_rgd_enabled != 0 &&
+        (g_channel_last_id[channel] == 0x8004u || g_channel_last_id[channel] == 0x8005u) &&
+        strstr(g_service_class[channel], "NavigationStatus") != NULL) {
+        unsigned nb = 0u;
+        const unsigned char *m = (const unsigned char *)iobuffer_bytes(buffer, &nb);
+        if (m != NULL) rgd_message(m, nb);
     }
     /*
      * GAL_FIX_HIDE_NAV_STATUS (default off). 0x8003 NavigationStatus on the

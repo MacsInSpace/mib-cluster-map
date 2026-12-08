@@ -35,9 +35,18 @@ Car support is a separate question: see
 | <a id="sharper-map"></a>Sharper map (whole frame, 720p, 1080p) | Larger cockpits | `CLUSTERMAP_FULL_FRAME`, `CLUSTERMAP_720P`, `CLUSTERMAP_1080P` | [FAQ](FAQ.md#hd-decoder) |
 | <a id="hw-decoder"></a>Hardware video decoder | On by itself on `P4521`, `K4525`, A3 8V; others after the check | Green menu `ClusterMapOptions` | #125 |
 | <a id="carplay-scale"></a>Smaller CarPlay text, more map | CarPlay cars | `CLUSTERMAP_CARPLAY_SCALE=130` | #146, discussion #193 |
+| <a id="carplay-switch"></a><a id="todo-carplay-switch"></a>Switch the CarPlay map off and on in the green menu (CarPlay itself stays) | All with the CarPlay map | ClusterMapOptions > 7 OFF / 8 ON: installs again, then reboot. Same as `CLUSTERMAP_CARPLAY=0` | #225 |
 | <a id="carplay-zoom"></a>Steering-wheel zoom of the CarPlay map | Audi A6/A7 C7.5 `K3663`, `K1006_2`; trial on `K3341` | On by itself; `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` on `K3341`. Both directions again since v1.2.14 | #156, #171, #128 |
+| <a id="wheel-keys"></a>Steering-wheel buttons as next / previous song (CarPlay) | Audi A6/A7 C7.5 `K3663` | On by default on `K3663` since v1.2.17 (shipped as `auto`; `0` or the green menu turns it off). Switch: green menu `ClusterMapWheelKeys` > 2, or `CLUSTERMAP_WHEEL_KEYS=remap`. Voice button = next (hold: fast-forward), nav-info button = previous (hold: rewind), double tap = the button's own job | #171 |
+| <a id="media-tab"></a>Song title in the cockpit's Media tab, rows without "Track:/Artist:/Album:" (CarPlay) | Audi A6/A7 C7.5 `K3663` | On by default on `K3663` since v1.2.17 (shipped as `auto`; `0` or the green menu turns it off). Switch: green menu `ClusterMapMediaText` > 2 (all), or each on its own; `CLUSTERMAP_MEDIA_TEXT_TAB=1`, `_ROWS=1`. Also hides the "Apple CarPlay" line (> 8, `CLUSTERMAP_MEDIA_TEXT_HEADER=1`) | #171 |
+| <a id="tel-key"></a>Console TEL button opens CarPlay / Android Auto, with the TEL light | Audi A6/A7 C7.5 `K3663` | On by default on `K3663` since v1.2.17 (shipped as `auto`; `0` or the green menu turns it off). Switch: green menu `ClusterMapTelKey` > 6 (all), or `CLUSTERMAP_TEL_KEY=smartphone` | #171, discussion #234 |
+| <a id="carplay-calls"></a>CarPlay calls: voice button answers / hangs up, nav-info refuses a ringing call; caller, number and call time on the cockpit | Audi A6/A7 C7.5 `K3663` | Off until you switch it on: green menu `ClusterMapCalls` > 2, or `CLUSTERMAP_CALL_LOG=1` (with the wheel keys on). Caller on the cockpit: `ClusterMapCalls` > 4, or `CLUSTERMAP_MEDIA_TEXT_CALL=1` | #171 |
+| <a id="carplay-audio"></a>CarPlay music back on the speakers when a call leaves it silent; TEL starts CarPlay's music | Audi A6/A7 C7.5 `K3663` | Off until you switch it on (both need CarPlay calls on): green menu `ClusterMapCalls` > 6, or `CLUSTERMAP_AUDIO_FIX=1`; `ClusterMapTelKey` > 8, or `CLUSTERMAP_TEL_KEY_PLAY=1` | #171 |
+| <a id="car-key"></a>Hold the console CAR button to raise / lower the car (air suspension lift mode), with a banner on the MMI and the CAR light flashing while the car moves | Audi A6/A7 C7.5 `K3663` with air suspension | Off until you switch it on: green menu `ClusterMapCarKey` > 2, or `CLUSTERMAP_CAR_KEY=lift`. A short press opens the Car menu as before | #171 |
+| <a id="heater-key"></a>Hold the console RADIO button to switch the auxiliary heater on / off, with a banner on the MMI | Audi A6/A7 C7.5 `K3663` with the auxiliary heater | Off until you switch it on: green menu `ClusterMapHeaterKey` > 2, or `CLUSTERMAP_HEATER_KEY=toggle`. A short press is RADIO as before | #171 |
 | <a id="view-insets"></a>Different insets per cockpit view | Cars with several views (A3 8V, SEAT large dials) | `GAL_SECONDARY_LARGE_INSETS`, `_SPORT_INSETS`, green menu `ClusterMapSupport` 7-9 | #183, #211 |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
+| <a id="yield"></a>Another app can borrow the cockpit map window while Android Auto runs | All with the focus controller | Off unless another app creates `/tmp/clustermap.yield`: [how](Development.md#yield-file) | |
 
 ## On the to-do list
 
@@ -50,8 +59,8 @@ Car support is a separate question: see
 | <a id="todo-k3342-music"></a>Android Auto track title with the turn-info build | VW `K3342` | Cover shows, title missing on one car | #65 |
 | <a id="todo-carplay-hud"></a>CarPlay turn arrows on the factory HUD and in the dials | VW, Audi | Leads in PR #180 | #179 |
 | <a id="todo-vw-wheel-zoom"></a>Steering-wheel roller zooms the CarPlay map | VW, SEAT, Skoda | Roller steps found in the SEAT `P4709` and VW `K3342` navigation; a logging test build comes first. Needs an iPhone owner per train to test | #19, discussion #186, discussion #193 |
-| <a id="todo-carplay-switch"></a>A green-menu switch for the CarPlay map (the map ON/OFF switch is for Android Auto) | All with the CarPlay map | Today: `CLUSTERMAP_CARPLAY=0` and install again | #225 |
 | <a id="todo-carplay-cover"></a>CarPlay cover art on the cockpit | All | The car's CarPlay service passes on title, artist and album only | #19, #162 |
+| <a id="todo-carplay-views"></a>CarPlay insets per cockpit view, like the Android Auto ones | All with the CarPlay map | Idea from SEAT `P4709` comparisons | discussion #241 |
 
 ## Being looked at
 
@@ -64,6 +73,10 @@ Asked recently; the answer is in the issue when there is one.
 | <a id="look-roller-presets"></a>Steering-wheel roller to step through map presets | #205 |
 | <a id="look-touchpad"></a>MMI touchpad as a cursor in Google Maps | #107 |
 | <a id="look-hud-next"></a>Next manoeuvre on the VW HUD before the last 200 m | discussion #229 |
+| <a id="look-hud-graphics"></a>Branching and side-street pictures on the VW HUD, as the car's own navigation draws them | #251 |
+| <a id="look-carplay-view-areas"></a>CarPlay map fitted to each cockpit view (Classic, Large, Sport) without restarting CarPlay: the iPhone switches between view areas when told which are next to each other (`adjacentViewAreas`, car-verified in 1mikew/mst2-altscreen-carplay and kamgurgul/mib2q-carplay) | #183, #211 |
+| <a id="look-turn-card"></a><a id="np-turn-card"></a>Hiding the app's own turn card on the cockpit map (a newer Android Auto has a setting for it; testing whether this unit can ask for it) | #219, #224, #235 |
+| <a id="look-guidance-extras"></a><a id="no-guidance-extras"></a>Lanes, arrival time and remaining distance in the car's own guidance (newer Android Auto sends them; other projects show them on MST2) | #119, #227 |
 
 ## Not possible
 
@@ -73,11 +86,10 @@ depend on the phone, the app or the car, not on this project.
 | Request | Why | Issues |
 |---|---|---|
 | <a id="np-speed-limit"></a>Speed limit from Google Maps or Waze | Android Auto doesn't send it to the car. The cockpit's own sign comes from the car's camera (VCDS coding) | #32, #132, #159 |
-| <a id="np-alerts"></a>Speed cameras, police, hazards, traffic bubbles | The apps leave them out of the cockpit picture | #57, #98, #133, discussion #199, discussion #202 |
-| <a id="np-waze-day"></a>Waze in day colours on the cockpit | Waze always draws it dark (reported to Waze) | #129, #20, discussion #199 |
+| <a id="np-alerts"></a>Speed cameras, police, hazards, traffic bubbles | The apps leave them out of the 800×480 cockpit picture; with a bigger picture Waze and Yanosik showed speed cameras on one car (#154), at the cost of decoding time and smaller text | #57, #98, #133, discussion #199, discussion #202 |
+| <a id="np-waze-day"></a>Waze in day colours on the cockpit | Waze before 5.28 always draws it dark. Waze 5.28 (beta) switches with the headlights on one VW so far: update Waze | #129, #20, discussion #199, #239 |
 | <a id="np-aa-zoom"></a>Zooming the Android Auto map | Android Auto has no zoom for the cockpit map | #63, #96, #116, #136 |
 | <a id="np-layers"></a>Satellite view, Google Maps' arrival time, Waze's second manoeuvre on the cockpit | The app chooses what the cockpit picture contains | #63, #154, #175, discussion #202 |
-| <a id="np-turn-card"></a>Hiding the app's own turn card on the map | Drawn by the app | #219 |
 | <a id="np-other-apps"></a>A map from Yanosik, Mapy.com, 2GIS, Yandex Navi | These apps send only their icon | #120, #167, #185 |
 | <a id="np-two-apps"></a>One app on the cockpit and another on the centre screen | Android Auto gives the cockpit to the navigation app in front | #107, #116 |
 | <a id="np-carplay-home"></a>CarPlay or Android Auto home screen or video on the cockpit | Only the map picture is sent there | discussion #135, #76 |
@@ -91,12 +103,11 @@ depend on the phone, the app or the car, not on this project.
 |---|---|---|
 | <a id="no-data-bar"></a>~~Speed, oil temperature or other car data drawn over the map~~ | | #187 |
 | <a id="no-rear-camera"></a>~~Rear camera or drive modes on the cockpit~~ | The camera is a hardware video layer on the centre screen | #147 |
+| <a id="no-waze-splits"></a>~~Keep left/right at motorway splits on the VW HUD with Waze~~ | Waze can send "straight" with no side at a split; exits already show their side ([why](FAQ.md#waze)) | #216 |
 | <a id="no-car-model"></a>~~3D car model, cockpit colours, other Audi coding~~ | See [Toprr's database](https://github.com/Toprr/audi-a6-a7-c7-mib2-high-diy-info-database-carplay-cockpit-overlay-vehicle-data-3d-car-model-kzb-mods) | #210 |
-| <a id="no-guidance-extras"></a>~~Arrival time, remaining distance and lanes in the car's own guidance~~ | Needs a guidance jar per firmware; maybe later | #119, #227 |
 | <a id="no-analogue-arrows"></a>~~CarPlay arrows on the small display between analogue dials~~ | No map window there; see chrzanowy/mhi2-aid-carplay | #46 |
 | <a id="no-overview"></a>~~Centre screen leaving route overview when the cockpit leaves map view~~ | Reopens with a Save logs from a current release | #48 |
 | <a id="no-other-platforms"></a>~~MIB2 Standard, Delphi, TechniSat, MIB3, MH2P~~ | Different platforms; see [the FAQ](FAQ.md#other-units) | #87, #88, #117, #138 |
 | <a id="no-tt"></a>~~Audi TT 8S `P5098`~~ | No map window to replace; Tristar10's audi-tt-8s-altscreen covers the US TT | #99 |
 | <a id="no-video"></a>~~Video on the driver's display~~ | | #76, #103 |
 | <a id="no-svm"></a>~~"Fix SVM" in the green menu~~ | This package changes no firmware or module versions, so it doesn't cause the fault; use [M.I.B.](https://github.com/Mr-MIBonk/M.I.B._More-Incredible-Bash)'s own fix | #214 |
-| <a id="no-tel-button"></a>~~MMI "TEL" button opening CarPlay~~ | Changes the car's own menus | discussion #234 |

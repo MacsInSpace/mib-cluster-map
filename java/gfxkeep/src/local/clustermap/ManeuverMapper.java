@@ -182,14 +182,21 @@ public final class ManeuverMapper {
                 direction = DIR_RIGHT;
                 break;
             case MT_SLIGHT_LEFT_TURN:
-            case MT_KEEP_LEFT:
                 mainElement = TURN;
                 direction = DIR_SLIGHT_LEFT;
                 break;
             case MT_SLIGHT_RIGHT_TURN:
-            case MT_KEEP_RIGHT:
                 mainElement = TURN;
                 direction = DIR_SLIGHT_RIGHT;
+                break;
+            /* The car's own navigation draws keep left / right as the fork icon. */
+            case MT_KEEP_LEFT:
+                mainElement = FORK_2;
+                direction = DIR_LEFT;
+                break;
+            case MT_KEEP_RIGHT:
+                mainElement = FORK_2;
+                direction = DIR_RIGHT;
                 break;
             case MT_SHARP_LEFT_TURN:
                 mainElement = TURN;
@@ -252,27 +259,38 @@ public final class ManeuverMapper {
         return new int[] { mainElement, direction };
     }
 
+    /** The HUD's distance bar is full at this value: it draws bargraph / 200. */
+    public static final int BAR_FULL_M = 200;
+
+    /** Where the bar starts on motorway turn-offs: off-ramps and keep left / right. */
+    public static final int BAR_FULL_MOTORWAY_M = 300;
+
     /**
-     * Compute distance bargraph percentage (0..100) or -1 if outside countdown window.
+     * The HUD distance bar for the next turn, or -1 to hide it. The HUD draws
+     * the value / 200 as the distance remaining. The car's own navigation shows
+     * the bar from 200 m (full) down to 0 on ordinary turns (A6 C7.5, #215), and
+     * from 300 m on motorway turn-offs, so off-ramps and keep left / right send
+     * the metres scaled by 200 / 300. A rising percentage made the bar fill up
+     * instead, and stop at half.
      */
-    public static int computeBargraph(int maneuverType, int distM, boolean distPresent, int stepDistM) {
+    public static int computeBargraph(int maneuverType, int distM, boolean distPresent) {
         if (!distPresent || distM < 0) {
             return -1;
         }
-        if (maneuverType == MT_NO_TURN || maneuverType == MT_FOLLOW_ROAD || maneuverType == MT_NOT_SET) {
+        if (maneuverType == MT_NO_TURN || maneuverType == MT_FOLLOW_ROAD || maneuverType == MT_NOT_SET
+                || maneuverType == MT_START_ROUTE) {
             return -1;
         }
-        int threshold = isHighwayManeuver(maneuverType) ? 1000 : 300;
-        if (stepDistM > 0 && stepDistM < threshold) {
-            threshold = stepDistM;
+        if (isMotorwayTurnOff(maneuverType)) {
+            return distM > BAR_FULL_MOTORWAY_M ? -1 : distM * BAR_FULL_M / BAR_FULL_MOTORWAY_M;
         }
-        if (threshold <= 0 || distM > threshold) {
-            return -1;
-        }
-        int pct = ((threshold - distM) * 100) / threshold;
-        if (pct < 0) pct = 0;
-        if (pct > 100) pct = 100;
-        return pct;
+        return distM > BAR_FULL_M ? -1 : distM;
+    }
+
+    private static boolean isMotorwayTurnOff(int maneuverType) {
+        return maneuverType == MT_OFF_RAMP
+                || maneuverType == MT_HIGHWAY_OFF_RAMP_LEFT || maneuverType == MT_HIGHWAY_OFF_RAMP_RIGHT
+                || maneuverType == MT_KEEP_LEFT || maneuverType == MT_KEEP_RIGHT;
     }
 
     /**
@@ -353,10 +371,10 @@ public final class ManeuverMapper {
                 || maneuverType == MT_U_TURN_AT_ROUNDABOUT
                 || (maneuverType >= MT_ROUNDABOUT_EXIT_1 && maneuverType <= MT_ROUNDABOUT_EXIT_19)) {
             if (maneuverType >= MT_ROUNDABOUT_EXIT_1 && maneuverType <= MT_ROUNDABOUT_EXIT_19) {
-                return "RND EX" + (maneuverType - MT_ROUNDABOUT_EXIT_1 + 1);
+                return new StringBuffer("RND EX").append(maneuverType - MT_ROUNDABOUT_EXIT_1 + 1).toString();
             }
             if (exitInfo != null && exitInfo.length() > 0 && exitInfo.length() <= 4) {
-                return "RND " + exitInfo;
+                return new StringBuffer("RND ").append(exitInfo).toString();
             }
             return "RND";
         }
@@ -406,16 +424,6 @@ public final class ManeuverMapper {
             return "R /";
         }
         return "^";
-    }
-
-    public static boolean isHighwayManeuver(int maneuverType) {
-        return maneuverType == MT_OFF_RAMP
-                || maneuverType == MT_ON_RAMP
-                || maneuverType == MT_HIGHWAY_OFF_RAMP_LEFT
-                || maneuverType == MT_HIGHWAY_OFF_RAMP_RIGHT
-                || maneuverType == MT_CHANGE_HIGHWAY
-                || maneuverType == MT_CHANGE_HIGHWAY_LEFT
-                || maneuverType == MT_CHANGE_HIGHWAY_RIGHT;
     }
 
     private static boolean hasDirectionalTurnAngle(int turnAngle) {

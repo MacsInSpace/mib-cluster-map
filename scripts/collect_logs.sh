@@ -138,7 +138,9 @@ cat $OUT/context_check.txt >> $OUT/dmdt_gs.txt 2>/dev/null
 mkdir -p $OUT/carplay
 cp /tmp/carplay_cluster.log /tmp/stream-player-carplay.log /tmp/altscreen111.log /tmp/altscreen111.log.1 \
    /tmp/mibr-carplay111.state /tmp/mibr-carplay111.heartbeat /tmp/mibr-alt111-gen2.status \
-   /tmp/clustermap-wheelzoom.log /tmp/clustermap-gfxstate.log /tmp/clustermap-rgd.log \
+   /tmp/clustermap-wheelzoom.log /tmp/clustermap-wheelkeys.log /tmp/clustermap-mediatext.log \
+   /tmp/clustermap-telkey.log /tmp/clustermap-carkey.log /tmp/clustermap-calllog.log \
+   /tmp/clustermap-heater.log /tmp/clustermap-gfxstate.log /tmp/clustermap-rgd.log \
    /tmp/clustermap-rgd.state /tmp/aacoverart.log /dev/shmem/iap2.log /etc/mm/iap2.cfg \
    /mnt/system/etc/scripts/startncm.sh /mnt/system/etc/scripts/stopncm.sh \
    /mnt/system/etc/usblauncher_otg.lua /ramdisk/pps/device/usb_ctrl1 \

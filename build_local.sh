@@ -134,14 +134,23 @@ build_java() {
   # tests/navasiazoom_check.sh the Chinese K1006_2's.
   "$ROOT/java/wheelzoom/build.sh" "$ROOT/build"
   "$ROOT/java/navasiazoom/build.sh" "$ROOT/build"
-  # The AU57x cockpit map view for the CarPlay map (java/gfxkeep):
-  # tests/gfxkeep_logic_test.sh runs it against stand-ins of the stock classes.
+  # The AU57x cockpit map view for the CarPlay map and the HUD turn arrows
+  # (java/gfxkeep): tests/gfxkeep_logic_test.sh and tests/rgd_bridge_test.sh
+  # run it against stand-ins of the stock classes.
   "$ROOT/java/gfxkeep/build.sh" "$ROOT/build"
   # The A3 8V Android Auto cover art (java/androidadio, #195), built against
   # stand-ins of the stock classes, so no firmware file is needed.
   "$ROOT/java/androidadio/build.sh" "$ROOT/build"
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
+  "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||
+    { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
+  # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
+  # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
+  for t in wheelzoom wheelkeys mediatext telkey carkey; do
+    LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" >/dev/null 2>&1 ||
+      { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; }
+  done
 }
 
 package() {
@@ -155,6 +164,9 @@ package() {
   cp "$ROOT/build/libdmdt_flush.so" "$D/lib/"
   mkdir -p "$D/hwcheck"
   cp "$ROOT/build/nvprobe" "$ROOT/tools/nvprobe/clip_800x480.h264" "$ROOT/tools/nvprobe/clip_800x480.expect" "$D/hwcheck/"
+  # The clip's size, so the green menu's check can tell a cut-short copy
+  # from a decoder that fails (#94: 44 of 62656 bytes reached the decoder).
+  wc -c < "$ROOT/tools/nvprobe/clip_800x480.h264" | tr -d ' ' > "$D/hwcheck/clip_800x480.size"
   mkdir -p "$D/carplay"
   cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
   if [ -f "$ROOT/build/ipod-drvr-iap2.so" ]; then cp "$ROOT/build/ipod-drvr-iap2.so" "$D/carplay/"; fi
@@ -213,6 +225,10 @@ package() {
   sh "$ROOT/tests/cluster_frame_test.sh" >/dev/null || { echo "REJECTED: tests/cluster_frame_test.sh failed"; exit 1; }
   cc -O1 -I "$ROOT/src" "$ROOT/tests/hd_frame_insets_test.c" -o "$ROOT/build/hd_frame_insets_test" &&
      "$ROOT/build/hd_frame_insets_test" >/dev/null || { echo "REJECTED: tests/hd_frame_insets_test.c failed"; exit 1; }
+  cc -O1 -I "$ROOT/src" "$ROOT/tests/nav_rgd_test.c" "$ROOT/src/nav_rgd.c" -o "$ROOT/build/nav_rgd_test" &&
+     "$ROOT/build/nav_rgd_test" >/dev/null || { echo "REJECTED: tests/nav_rgd_test.c failed"; exit 1; }
+  cc -O1 -I "$ROOT/src" -DFC_YIELD_TEST "$ROOT/tests/fc_yield_test.c" "$ROOT/src/fc_yield.c" -o "$ROOT/build/fc_yield_test" &&
+     "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
   # The iAP2 route-guidance proxy is only in the package when it was built

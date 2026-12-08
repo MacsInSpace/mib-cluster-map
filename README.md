@@ -16,6 +16,17 @@ Harman MIB2 / MIB2.5 High head unit ("Discover Pro").
 digital cluster; the list of firmware that works is in the FAQ:
 [Is my car supported?](docs/FAQ.md#your-car)
 
+Cars owners have run it on so far (the firmware train decides, not the
+model; the full list with trains is in the FAQ):
+
+| Make | Models |
+|---|---|
+| VW | Golf 7 / 7.5 (incl. GTE, R, Alltrack), Passat B8 (incl. GTE, Alltrack, R wagon), Tiguan, Arteon |
+| SEAT | Leon / Cupra (`P4708`, `P4709`) |
+| Skoda | Superb 3, Kodiaq (`P4526`, `P4523`) |
+| Audi | A4 B9, Q5 FY, A3/S3/RS3 8V, A6/A7/RS7 C7.5 (EU, US, China), Q2 |
+| Ported, waiting for a first car | Audi A6/A7 C7.5 Taiwan `P0011`, Audi Q7 4M China `K0730` |
+
 It installs from an SD card as a software update. No toolbox, laptop or
 command line is needed. The installer checks the unit and installs what fits
 it: the map, the arrows, or nothing. If nothing fits, it collects the files

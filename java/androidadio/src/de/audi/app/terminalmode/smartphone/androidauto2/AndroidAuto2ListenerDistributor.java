@@ -450,6 +450,8 @@ public class AndroidAuto2ListenerDistributor implements DSIAndroidAuto2Listener 
             sb.append(sdf.format(new java.util.Date()));
             sb.append(" AAListenerDistributor: ");
             sb.append(msg);
+            java.io.File capped = new java.io.File("/tmp/aacoverart.log"); // RAM: 64 KB at most
+            if (capped.length() > 65536L) capped.delete();
             java.io.FileWriter fw = new java.io.FileWriter("/tmp/aacoverart.log", true);
             java.io.PrintWriter pw = new java.io.PrintWriter(fw);
             pw.println(sb.toString());

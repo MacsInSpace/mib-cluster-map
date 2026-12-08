@@ -46,6 +46,53 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
     if sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar; then
         if [ -f /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_reverse ]; then echo "  steering-wheel zoom: loaded, reversed"; else echo "  steering-wheel zoom: loaded"; fi
         if [ -r /tmp/clustermap-wheelzoom.log ]; then tail -2 /tmp/clustermap-wheelzoom.log | sed 's/^/    /'; fi
+        WK=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$WK" in
+            remap) echo "  wheel keys: on (ClusterMapWheelKeys > 1 for details)" ;;
+            log) echo "  wheel keys: log only (ClusterMapWheelKeys > 1 for details)" ;;
+            *) echo "  wheel keys: off" ;;
+        esac
+        # Media screen: each feature's own line, else the older single line.
+        MT=`sed -n 's/^CLUSTERMAP_MEDIA_TEXT=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        MON=""
+        for MF in TAB ROWS HEADER; do
+            MV=`sed -n "s/^CLUSTERMAP_MEDIA_TEXT_$MF=\([0-9]*\).*/\1/p" /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+            if [ -z "$MV" ]; then
+                # the old single line, else off (the default)
+                case "$MT:$MF" in layout:*|tab:TAB) MV=1 ;; esac
+            fi
+            if [ "$MV" = 1 ]; then
+                case "$MF" in TAB) MON="$MON title-in-tab" ;; ROWS) MON="$MON plain-rows" ;; *) MON="$MON no-CarPlay-line" ;; esac
+            fi
+        done
+        if [ -n "$MON" ]; then
+            echo "  media screen:$MON (ClusterMapMediaText > 1 for details)"
+        else
+            echo "  media screen: stock"
+        fi
+        TK=`sed -n 's/^CLUSTERMAP_TEL_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$TK" in
+            smartphone) echo "  TEL key: opens CarPlay / Android Auto (ClusterMapTelKey > 1 for details)" ;;
+            log) echo "  TEL key: log only (ClusterMapTelKey > 1 for details)" ;;
+            *) echo "  TEL key: stock" ;;
+        esac
+        CL=`sed -n 's/^CLUSTERMAP_CALL_LOG=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$CL" in
+            1) echo "  CarPlay calls: ON (ClusterMapCalls > 1 for details)" ;;
+            *) echo "  CarPlay calls: stock" ;;
+        esac
+        HK=`sed -n 's/^CLUSTERMAP_HEATER_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$HK" in
+            toggle) echo "  RADIO key: hold for the auxiliary heater (ClusterMapHeaterKey > 1 for details)" ;;
+            log) echo "  RADIO key: log only (ClusterMapHeaterKey > 1 for details)" ;;
+            *) echo "  RADIO key: stock" ;;
+        esac
+        CK=`sed -n 's/^CLUSTERMAP_CAR_KEY=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        case "$CK" in
+            lift) echo "  CAR key: hold to raise / lower the car (ClusterMapCarKey > 1 for details)" ;;
+            log) echo "  CAR key: log only (ClusterMapCarKey > 1 for details)" ;;
+            *) echo "  CAR key: stock" ;;
+        esac
     elif sh "$PKG/lsd_jar.sh" loaded ClusterMapNavAsiaZoom.jar; then
         if [ -r /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id ]; then echo "  steering-wheel zoom: loaded, roller id `cat /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_id`"
         else echo "  steering-wheel zoom: loaded, log only (no roller id set)"; fi
@@ -54,6 +101,9 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
     fi
     if sh "$PKG/lsd_jar.sh" loaded ClusterMapGfxKeep.jar; then
         echo "  cockpit map view: loaded (the nav tab goes to map view while the CarPlay map is up)"
+        if grep -q '^GAL_NAV_RGD_STATE=1' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null; then
+            echo "  HUD turn arrows: on (Android Auto, GAL_NAV_RGD_STATE=1)"
+        fi
         if [ -r /tmp/clustermap-gfxstate.log ]; then grep -v 'graphics state=1$' /tmp/clustermap-gfxstate.log | tail -3 | sed 's/^/    /'; fi
     fi
 else
@@ -63,6 +113,8 @@ else
     a=
     if [ -n "$ap" ]; then a=`wc -c < "$ap" 2>/dev/null | sed 's/ //g'`; fi
     if [ "$a" = 703688 ] || [ "$a" = 694088 ]; then echo "CarPlay map: not installed (this unit's CarPlay library is supported)"
+    elif [ -n "$a" ] && { train_has "$PKG/profiles.conf" "$TRAIN" "carplay$a" || carplay_checked "$PKG/profiles.conf" "$TRAIN" "$a"; }; then
+        echo "CarPlay map: not installed (this unit's CarPlay library, $a bytes, is accepted on $TRAIN)"
     elif [ -n "$a" ]; then echo "CarPlay map: not installed (CarPlay library $a bytes; tested: 703688 and 694088. Another build needs CLUSTERMAP_CARPLAY_TRIAL, see Install)"
     else echo "CarPlay map: not installed (no CarPlay library found on this unit)"; fi
 fi
