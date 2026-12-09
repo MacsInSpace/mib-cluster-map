@@ -24,6 +24,7 @@ Car support is a separate question: see
 | <a id="aa-map"></a>Android Auto map on the cockpit | Supported trains | On by itself | |
 | <a id="carplay-map"></a>CarPlay map on the cockpit | [CarPlay cars](FAQ.md#carplay-cars) | On by itself where the iPhone library is known | |
 | <a id="map-off"></a>Cockpit map off/on without uninstalling | All | Green menu `ClusterMapOptions` > Cluster map OFF / ON, or `GAL_DUALSCREEN_ENABLE=0` | #101 |
+| <a id="carplay-recenter"></a>CarPlay map recentred after it appears (test, not car-tested here) | CarPlay cars | `CLUSTERMAP_CARPLAY_RECENTER=1` | #290 |
 | <a id="carplay-off"></a>CarPlay stays stock (for a wireless adapter) | All | `CLUSTERMAP_CARPLAY=0` | #196, #207 |
 | <a id="keep-map-on-route"></a>The map stays when a route starts | Most trains by itself | `CLUSTERMAP_ADD_NAVIGNORE=1` elsewhere | [FAQ](FAQ.md#map-goes-on-route) |
 | <a id="day-night"></a>Day/night following the headlights, or forced | All (Waze stays dark) | `GAL_SECONDARY_UI_THEME`, green menu `ClusterMapPicture` | #16 |
