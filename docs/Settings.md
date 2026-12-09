@@ -224,10 +224,13 @@ exactly 455 rows. Remove the `#` from both lines. Tested on an Audi A3 8V
 <details>
 <summary><code>GAL_PLAYER_WINDOW</code>: the cockpit window's size (shipped: off)</summary>
 
-Only if `update_result.txt` says the cluster map window was not listed and
-the installer guessed wrong. It assumes 1010×376 on SEAT and Skoda and
-800×480 on VW, but some VW cockpits are 1010×376 (#52). Example:
-`GAL_PLAYER_WINDOW=1010x376`.
+Set, it wins over the size the display manager lists for the cockpit map
+(window 33); `update_result.txt` then shows both. Only if the cluster map
+window was not listed and the installer guessed wrong, or the listed size
+gives no map. It assumes 1010×376 on SEAT and Skoda and 800×480 on VW, but
+some VW cockpits are 1010×376 (#52). The Q7 4M `K0730` lists 1440×455 but
+needs 1440×542; the installer uses that by itself from v1.2.19 (#290).
+Example: `GAL_PLAYER_WINDOW=1010x376`.
 
 </details>
 
@@ -453,6 +456,18 @@ from an A6: `40,80,140,127` (#200).
 - `SPEEDLIMIT`, `COMPASS`, `ETA`: `yes` or `no`.
 
 Unset, the iPhone decides.
+
+</details>
+
+<details>
+<summary><code>CLUSTERMAP_CARPLAY_RECENTER</code>: a CarPlay map that stays off-centre (shipped: off)</summary>
+
+`1` sends the iPhone a second view and then the first again, a second after
+the CarPlay map appears on the cockpit. On the MHI2Q units that centres a
+map that stayed off-centre since connecting (progist1,
+kamgurgul/mib2q-carplay#100). It does not cover a shift later in the drive.
+Not car-tested on these units yet (#290); the log shows `gen2 recenter`
+lines. Install again after changing it.
 
 </details>
 

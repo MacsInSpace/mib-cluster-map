@@ -146,7 +146,10 @@ A new feature ships **off** (its line commented out in
 `config/gal_dualscreen.conf`), however well it works on your car. When a
 second car on the same firmware train has run it, it can become that
 train's default through a word in `config/profiles.conf`. A change for one
-car must not change anything for the others (guard 4).
+car must not change anything for the others (guard 4). The words that change
+a default (`hwdecode`, `hd1080`, `aacover`, `makewindow`) are pinned to their
+trains in `tests/regression_guards.sh`: adding a train to one needs that
+train's car test.
 
 ### 8. Java add-ons
 

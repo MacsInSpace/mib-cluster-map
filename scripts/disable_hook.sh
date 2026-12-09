@@ -219,6 +219,7 @@ if [ -d "$PRELOAD_WRITE_DIR" ] || [ -f "$APP_MOUNT/eso/lib/libdmdt_flush.so" ] |
         rm -f "$APP_MOUNT/eso/lib/libdmdt_flush.so" 2>/dev/null || true
         # The CarPlay map's safe area, read only by its hook.
         rm -f "$APP_MOUNT/root/mibr-carplay111-safearea.conf" 2>/dev/null || true
+        rm -f "$APP_MOUNT/root/mibr-carplay111-recenter.enabled" 2>/dev/null || true
         rm -f "$APP_MOUNT/root/mibr-carplay111-nav-query.enabled" "$APP_MOUNT/root/mibr-carplay111-nav."* 2>/dev/null || true
         # The older cluster renderer the install switched off (enable_hook.sh):
         # back as it was, started again by its own startup line at the next boot.

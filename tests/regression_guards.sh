@@ -79,6 +79,15 @@ grep -q '^#CLUSTERMAP_AU37X_COVER=1$' config/gal_dualscreen.conf && ! grep -q '^
 grep -q '^PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-AAcoverart_hook.jar}$' scripts/lsd_jar.sh ||
     bad "lsd_jar.sh may edit an AU37x lsd.sh for the cover-art jar only"
 grep -q 'AAcoverart_hook.jar' build_local.sh || bad "build_local.sh does not pack AAcoverart_hook.jar"
+# #290: a make line's window beats the display manager only on a train an
+# owner drove with that window (K0730 xmjava); everywhere else the display
+# manager's window 33 stays first, and an owner's GAL_PLAYER_WINDOW beats both.
+[ "`grep '^train ' config/profiles.conf | grep ' makewindow' | awk '{print $2}'`" = MHI2_CN_AUG22_K0730 ] ||
+    bad "makewindow is only for MHI2_CN_AUG22_K0730 until another car tests it (#290)"
+grep -q 'train_has "$PROFILES" "$TRAIN" makewindow' scripts/enable_hook.sh ||
+    bad "enable_hook.sh no longer reads the makewindow word (#290)"
+awk '/^MAP_SET=/,/^fi$/' scripts/enable_hook.sh | grep -q '^if \[ -n "\$MAP_SET" \]; then$' ||
+    bad "an owner's GAL_PLAYER_WINDOW no longer wins over the display manager (#290)"
 
 # 5. Every script the menu names has to exist, and so does whatever those
 #    scripts call from the package's scripts folder (a menu entry whose
