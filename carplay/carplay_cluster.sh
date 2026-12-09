@@ -23,6 +23,8 @@ PIDFILE=/tmp/carplay_cluster.pid
 PLAYER_LOG=/tmp/stream-player-carplay.log
 PLAYER_PID=
 PLAYER_START=0
+CURRENT_DIR=`dirname "$0"`
+CARD_SD=`cat "$CURRENT_DIR/carplay_sd_root" 2>/dev/null`
 
 log() { echo "carplay_cluster $*"; }
 
@@ -69,15 +71,15 @@ cleanup() {
 trap cleanup 0
 trap 'exit 0' 1 2 15
 
-# Mirror live RAM logs to the SD card (if inserted in sda0/sdb0) every 15s so
-# drive diagnostics are preserved even if the car is turned off without running
-# Green Menu -> Save logs to SD.
+# Mirror live RAM logs to the SD card every 15s so drive diagnostics are
+# preserved even if the car is turned off without running Green Menu -> Save logs
+# to SD.  $CARD_SD is set at startup from the path the installer recorded.
 # Run in a background subshell and skip if savelogs.sh/collect_logs.sh is running
 # so we never block dio_manager teardown or race with Green Menu log collection.
 SYNC_TICK=0
 sync_live_logs_now() {
     [ -f /tmp/clustermap-savelogs.lock ] && return
-    for SD in /fs/sda0 /fs/sdb0; do
+    for SD in $CARD_SD; do
         if [ -d "$SD/ClusterMap" ]; then
             mount -uw "$SD" 2>/dev/null
             mkdir -p "$SD/ClusterMap/live_logs" 2>/dev/null
