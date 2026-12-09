@@ -69,16 +69,18 @@ public class VCViewWatcher {
         boolean largeFound = false;
         boolean large = false;
 
-        if (listenerLargeMapField == null) listenerLargeMapField =
-            findField(combiListener.getClass(), "largeMapView");
-        if (listenerLargeMapField != null) {
-            try {
-                Object value = listenerLargeMapField.get(combiListener);
-                if (value instanceof Boolean) {
-                    large = ((Boolean)value).booleanValue();
-                    largeFound = true;
-                }
-            } catch (Throwable t) {}
+        if (combiListener != null) {
+            if (listenerLargeMapField == null) listenerLargeMapField =
+                findField(combiListener.getClass(), "largeMapView");
+            if (listenerLargeMapField != null) {
+                try {
+                    Object value = listenerLargeMapField.get(combiListener);
+                    if (value instanceof Boolean) {
+                        large = ((Boolean)value).booleanValue();
+                        largeFound = true;
+                    }
+                } catch (Throwable t) {}
+            }
         }
 
         if (combiNavi != null) {
@@ -276,6 +278,14 @@ public class VCViewWatcher {
             if (!loggedCombiListener) {
                 loggedCombiListener = true;
                 debugLog("discovery: CombiBAPListener found");
+            }
+        }
+        if (name.indexOf("AppConnectorNavi") >= 0) {
+            Field moduleFsgField = findField(obj.getClass(), "moduleFsg");
+            if (moduleFsgField != null) {
+                try {
+                    discoverObject(moduleFsgField.get(obj));
+                } catch (Throwable t) {}
             }
         }
         if (name.indexOf("CombiModuleNavi") >= 0 ||
