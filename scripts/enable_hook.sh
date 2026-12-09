@@ -2082,19 +2082,17 @@ fi
 # (preserved beside it as ipod-drvr-iap2.stock.so) that advertises iAP2
 # RouteGuidanceDisplayComponent (0x5200..0x5204) and writes active maneuver
 # updates to /tmp/clustermap-rgd.state for ClusterMapGfxKeep.jar to forward to
-# the AU57x HUD and cluster. CLUSTERMAP_CARPLAY_RGD=0 turns it off and puts the
-# stock driver back.
+# the AU57x HUD and cluster. Off by default; CLUSTERMAP_CARPLAY_RGD=1 turns it
+# on. 0 or absent restores the stock driver.
 RGD_CONF=`sed -n 's/^CLUSTERMAP_CARPLAY_RGD=\([a-z0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 IAP2_DLL=$APP_MOUNT/armle/lib/dll/ipod-drvr-iap2.so
 IAP2_STOCK=$APP_MOUNT/armle/lib/dll/ipod-drvr-iap2.stock.so
 IAP2_SRC=$CARD_ROOT/carplay/ipod-drvr-iap2.so
-IAP2_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_rgd_added
+IAP2_MARKER=$APP_MOUNT/eso/hmi/lsd/.aacluster_rgd_added
 RGD_WHY=
-if [ "$RGD_CONF" = 0 ]; then
-    RGD_WHY="turned off (CLUSTERMAP_CARPLAY_RGD=0)"
-elif [ -n "$GK_WHY" ]; then
-    RGD_WHY="$GK_WHY"
+if [ "$RGD_CONF" != 1 ]; then
+    RGD_WHY="off by default (CLUSTERMAP_CARPLAY_RGD=1 turns it on)"
 elif [ ! -r "$IAP2_SRC" ]; then
     RGD_WHY="its file is not in this package"
 elif [ ! -r "$IAP2_DLL" ] && [ ! -r "$IAP2_STOCK" ]; then
@@ -2110,6 +2108,7 @@ if [ -z "$RGD_WHY" ]; then
                  [ "`file_size "$IAP2_DLL"`" = "`file_size "$IAP2_STOCK.new"`" ] &&
                  chmod 755 "$IAP2_STOCK.new" 2>/dev/null &&
                  mv "$IAP2_STOCK.new" "$IAP2_STOCK" 2>/dev/null; then
+                cp "$IAP2_STOCK" "$BACKUP_DIR/ipod-drvr-iap2.so.original" 2>/dev/null || true
                 echo "Saved untouched iAP2 driver: $IAP2_STOCK"
             else
                 rm -f "$IAP2_STOCK.new" 2>/dev/null || true

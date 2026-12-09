@@ -208,7 +208,7 @@ if [ -d "$PRELOAD_WRITE_DIR" ] || [ -f "$APP_MOUNT/eso/lib/libdmdt_flush.so" ] |
             if cp "$IAP2_STOCK" "$IAP2_DLL.restore" 2>/dev/null &&
                chmod 755 "$IAP2_DLL.restore" 2>/dev/null &&
                mv "$IAP2_DLL.restore" "$IAP2_DLL" 2>/dev/null; then
-                rm -f "$IAP2_STOCK" /mnt/app/eso/hmi/lsd/.aacluster_rgd_added 2>/dev/null || true
+                rm -f "$IAP2_STOCK" "$APP_MOUNT/eso/hmi/lsd/.aacluster_rgd_added" 2>/dev/null || true
                 echo "  put back: $IAP2_DLL (untouched iAP2 driver)"
             else
                 rm -f "$IAP2_DLL.restore" 2>/dev/null || true
