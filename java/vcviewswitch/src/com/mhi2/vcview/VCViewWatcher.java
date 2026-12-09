@@ -17,26 +17,33 @@ public class VCViewWatcher {
     private static Object combiNavi;
     private static Object viewSizeManager;
     private static Object bapStatus;
-    private static Object bapStatusContainer;
+    private static Object viewSizeManagerOwner;
+    private static Class appClass;
     private static Field listenerLargeMapField;
     private static Field viewSizeManagerField;
+    private static Field bapContainerField;
     private static Field bapLargeMapField;
+    private static Field bapStatusLargeMapField;
     private static Method bapPropertyMethod;
     private static Method bapStatusMethod;
     private static Method sportMethod;
     private static Object[] bapFct54Args = new Object[]{new Integer(54)};
     private static Timer timer;
+    private static boolean loggedClusterService;
+    private static boolean loggedCombiListener;
+    private static boolean loggedCombiNavi;
+    private static boolean loggedViewSizeManager;
 
-    public static synchronized void setAppClass(Class cls) {}
+    public static synchronized void setAppClass(Class cls) {
+        appClass = cls;
+    }
 
     public static synchronized void setBundleContext(Object bc) {
         bundleContext = bc;
     }
 
     public static synchronized void setServiceObject(Object obj) {
-        if (obj != null && "de.audi.tghu.navi.app.cluster.ClusterService".equals(obj.getClass().getName())) {
-            clusterService = obj;
-        }
+        discoverObject(obj);
     }
 
     public static synchronized void start() {
@@ -54,9 +61,10 @@ public class VCViewWatcher {
         pollView();
     }
 
-    private static void pollView() {
-        if (combiListener == null || combiNavi == null) discoverObjects();
-        if (combiListener == null) return;
+    private static synchronized void pollView() {
+        if (clusterService == null || combiListener == null || combiNavi == null ||
+            viewSizeManager == null) discoverObjects();
+        if (combiListener == null && combiNavi == null) return;
 
         boolean largeFound = false;
         boolean large = false;
@@ -78,34 +86,39 @@ public class VCViewWatcher {
                 if (bapPropertyMethod == null) {
                     bapPropertyMethod = combiNavi.getClass().getMethod(
                         "getBAPFunctionPropertyFSG", new Class[]{int.class});
+                    bapPropertyMethod.setAccessible(true);
                 }
                 if (bapStatusMethod == null && bapPropertyMethod != null) {
                     Object property = bapPropertyMethod.invoke(combiNavi, bapFct54Args);
                     if (property != null) {
                         bapStatusMethod = property.getClass().getMethod("getLastStatus", new Class[0]);
-                        bapStatus = bapStatusMethod.invoke(property, new Object[0]);
+                        bapStatusMethod.setAccessible(true);
                     }
-                } else if (bapPropertyMethod != null) {
+                }
+                if (bapPropertyMethod != null && bapStatusMethod != null) {
                     Object property = bapPropertyMethod.invoke(combiNavi, bapFct54Args);
                     if (property != null) {
                         bapStatus = bapStatusMethod.invoke(property, new Object[0]);
                     }
                 }
                 if (bapStatus != null) {
-                    if (bapLargeMapField == null) {
-                        bapLargeMapField = findNestedField(bapStatus, "asg_Hmi_State", "largeMapView");
-                        if (bapLargeMapField == null) {
-                            bapLargeMapField = findField(bapStatus.getClass(), "largeMapView");
-                        }
-                        if (bapLargeMapField != null) {
-                            Field nestedOwner = findField(bapStatus.getClass(), "asg_Hmi_State");
-                            if (nestedOwner == null) bapStatusContainer = null;
-                        }
+                    if (bapContainerField == null) {
+                        bapContainerField = findField(bapStatus.getClass(), "asg_Hmi_State");
                     }
-                    if (bapLargeMapField != null) {
-                        Object owner = bapStatus;
-                        if (bapStatusContainer != null) owner = bapStatusContainer;
-                        Object value = bapLargeMapField.get(owner);
+                    Object container = bapContainerField != null ?
+                        bapContainerField.get(bapStatus) : bapStatus;
+                    if (container != null && container != bapStatus) {
+                        if (bapLargeMapField == null) {
+                            bapLargeMapField = findField(container.getClass(), "largeMapView");
+                        }
+                    } else if (bapStatusLargeMapField == null) {
+                        bapStatusLargeMapField = findField(bapStatus.getClass(), "largeMapView");
+                    }
+                    Field activeLargeField = container != null && container != bapStatus ?
+                        bapLargeMapField : bapStatusLargeMapField;
+                    Object largeOwner = container != null ? container : bapStatus;
+                    if (activeLargeField != null) {
+                        Object value = activeLargeField.get(largeOwner);
                         if (value instanceof Boolean) {
                             large = ((Boolean)value).booleanValue();
                             largeFound = true;
@@ -121,22 +134,7 @@ public class VCViewWatcher {
             return;
         }
 
-        if (viewSizeManager == null) {
-            if (viewSizeManagerField == null) {
-                viewSizeManagerField = findField(combiListener.getClass(), "viewSizeManagerFPK");
-                if (viewSizeManagerField == null && clusterService != null) {
-                    viewSizeManagerField = findField(clusterService.getClass(), "viewSizeManagerFPK");
-                }
-            }
-            if (viewSizeManagerField != null) {
-                try {
-                    viewSizeManager = viewSizeManagerField.get(combiListener);
-                    if (viewSizeManager == null && clusterService != null) {
-                        viewSizeManager = viewSizeManagerField.get(clusterService);
-                    }
-                } catch (Throwable t) {}
-            }
-        }
+        resolveViewSizeManager();
 
         if (viewSizeManager != null) {
             try {
@@ -152,7 +150,7 @@ public class VCViewWatcher {
                 }
             } catch (Throwable t) {}
         }
-        writeGalView("classic");
+        return;
     }
 
     private static void discoverObjects() {
@@ -160,11 +158,11 @@ public class VCViewWatcher {
         Vector next = new Vector();
         Vector visited = new Vector();
         if (clusterService != null) current.addElement(clusterService);
-        if (bundleContext != null) current.addElement(bundleContext);
         if (combiListener != null) current.addElement(combiListener);
         if (combiNavi != null) current.addElement(combiNavi);
 
-        scanBundleContext();
+        resolveBundleContext();
+        scanBundleContext(current);
 
         int depth = 0;
         while (!current.isEmpty() && depth < 8) {
@@ -181,14 +179,7 @@ public class VCViewWatcher {
                 if (seen) continue;
                 visited.addElement(obj);
 
-                String name = obj.getClass().getName();
-                if ("de.audi.tghu.navi.app.cluster.CombiBAPListener".equals(name)) {
-                    combiListener = obj;
-                }
-                if (name.indexOf("CombiModuleNavi") >= 0 ||
-                    name.indexOf("CombiBAPServiceNavi") >= 0) {
-                    if (combiNavi == null) combiNavi = obj;
-                }
+                discoverObject(obj);
                 walkFields(obj, next);
             }
             current = next;
@@ -196,16 +187,10 @@ public class VCViewWatcher {
             depth++;
         }
 
-        if (combiListener == null && clusterService != null) {
-            combiListener = findNamedObject(clusterService, "CombiBAPListener");
-        }
-        if (combiNavi == null && clusterService != null) {
-            combiNavi = findNamedObject(clusterService, "CombiModuleNavi");
-            if (combiNavi == null) combiNavi = findNamedObject(clusterService, "CombiBAPServiceNavi");
-        }
+        resolveViewSizeManager();
     }
 
-    private static void scanBundleContext() {
+    private static void scanBundleContext(Vector current) {
         if (bundleContext == null) return;
         try {
             Method getRefs = bundleContext.getClass().getMethod(
@@ -217,29 +202,174 @@ public class VCViewWatcher {
                 "getService", new Class[]{Class.forName("org.osgi.framework.ServiceReference")});
             Method unget = bundleContext.getClass().getMethod(
                 "ungetService", new Class[]{Class.forName("org.osgi.framework.ServiceReference")});
+            Vector services = new Vector();
+            Vector serviceRefs = new Vector();
             for (int i = 0; i < refs.length; i++) {
                 Object ref = refs[i];
                 if (ref == null) continue;
                 Object service = getService.invoke(bundleContext,
                     new Object[]{ref});
                 if (service != null) {
-                    String name = service.getClass().getName();
-                    if ("de.audi.tghu.navi.app.cluster.CombiBAPListener".equals(name)) {
-                        combiListener = service;
-                    }
-                    if (name.indexOf("CombiModuleNavi") >= 0 ||
-                        name.indexOf("CombiBAPServiceNavi") >= 0) {
-                        if (combiNavi == null) combiNavi = service;
-                    }
-                    if (combiListener != service && combiNavi != service &&
-                        !"de.audi.tghu.navi.app.cluster.ClusterService".equals(name)) {
-                        unget.invoke(bundleContext, new Object[]{ref});
-                    }
-                } else {
-                    unget.invoke(bundleContext, new Object[]{ref});
+                    services.addElement(service);
+                    serviceRefs.addElement(ref);
+                    current.addElement(service);
+                }
+            }
+            discoverServices(current);
+            for (int i = 0; i < services.size(); i++) {
+                Object service = services.elementAt(i);
+                if (!isTargetService(service)) {
+                    unget.invoke(bundleContext, new Object[]{serviceRefs.elementAt(i)});
                 }
             }
         } catch (Throwable t) {}
+    }
+
+    private static void discoverServices(Vector services) {
+        Vector next = new Vector();
+        Vector visited = new Vector();
+        int depth = 0;
+        while (!services.isEmpty() && depth < 8) {
+            for (int i = 0; i < services.size(); i++) {
+                Object obj = services.elementAt(i);
+                if (obj == null) continue;
+                boolean seen = false;
+                for (int j = 0; j < visited.size(); j++) {
+                    if (visited.elementAt(j) == obj) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (seen) continue;
+                visited.addElement(obj);
+                discoverObject(obj);
+                walkFields(obj, next);
+            }
+            services = next;
+            next = new Vector();
+            depth++;
+        }
+    }
+
+    private static boolean isTargetService(Object service) {
+        if (service == null) return false;
+        String name = service.getClass().getName();
+        return "de.audi.tghu.navi.app.cluster.ClusterService".equals(name) ||
+            "de.audi.tghu.navi.app.cluster.CombiBAPListener".equals(name) ||
+            name.indexOf("CombiModuleNavi") >= 0 ||
+            name.indexOf("CombiBAPServiceNavi") >= 0 ||
+            name.indexOf("AppConnectorNavi") >= 0;
+    }
+
+    private static void discoverObject(Object obj) {
+        if (obj == null) return;
+        String name = obj.getClass().getName();
+        if ("de.audi.tghu.navi.app.cluster.ClusterService".equals(name)) {
+            clusterService = obj;
+            if (!loggedClusterService) {
+                loggedClusterService = true;
+                debugLog("discovery: ClusterService found");
+            }
+        }
+        if ("de.audi.tghu.navi.app.cluster.CombiBAPListener".equals(name)) {
+            combiListener = obj;
+            if (!loggedCombiListener) {
+                loggedCombiListener = true;
+                debugLog("discovery: CombiBAPListener found");
+            }
+        }
+        if (name.indexOf("CombiModuleNavi") >= 0 ||
+            name.indexOf("CombiBAPServiceNavi") >= 0) {
+            if (combiNavi == null || combiNavi != obj) {
+                combiNavi = obj;
+                bapPropertyMethod = null;
+                bapStatusMethod = null;
+                bapContainerField = null;
+                bapLargeMapField = null;
+                bapStatusLargeMapField = null;
+                bapStatus = null;
+            }
+            if (!loggedCombiNavi) {
+                loggedCombiNavi = true;
+                debugLog("discovery: CombiModuleNavi found");
+            }
+        }
+    }
+
+    private static void resolveBundleContext() {
+        if (bundleContext != null || appClass == null) return;
+        try {
+            Class framework = Class.forName("org.osgi.framework.FrameworkUtil");
+            Method getBundle = framework.getMethod("getBundle", new Class[]{Class.class});
+            Object bundle = getBundle.invoke(null, new Object[]{appClass});
+            if (bundle != null) {
+                Method getContext = bundle.getClass().getMethod("getBundleContext", new Class[0]);
+                bundleContext = getContext.invoke(bundle, new Object[0]);
+                if (bundleContext != null) debugLog("discovery: BundleContext found through FrameworkUtil");
+            }
+        } catch (Throwable t) {}
+    }
+
+    private static void resolveViewSizeManager() {
+        if (viewSizeManager != null) return;
+        Object[] roots = new Object[]{combiListener, clusterService, combiNavi};
+        for (int i = 0; i < roots.length; i++) {
+            Object root = roots[i];
+            if (root == null) continue;
+            Object[] result = findFieldValue(root, "viewSizeManagerFPK");
+            if (result != null) {
+                viewSizeManagerOwner = result[0];
+                viewSizeManagerField = (Field)result[1];
+                try {
+                    viewSizeManager = viewSizeManagerField.get(viewSizeManagerOwner);
+                } catch (Throwable t) {
+                    viewSizeManager = null;
+                }
+                if (viewSizeManager != null) {
+                    if (!loggedViewSizeManager) {
+                        loggedViewSizeManager = true;
+                        debugLog("discovery: viewSizeManagerFPK found");
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    private static Object[] findFieldValue(Object start, String fieldName) {
+        Vector current = new Vector();
+        Vector next = new Vector();
+        Vector visited = new Vector();
+        current.addElement(start);
+        int depth = 0;
+        while (!current.isEmpty() && depth < 8) {
+            for (int i = 0; i < current.size(); i++) {
+                Object obj = current.elementAt(i);
+                if (obj == null) continue;
+                if (obj.getClass().getName().startsWith("java.")) continue;
+                boolean seen = false;
+                for (int j = 0; j < visited.size(); j++) {
+                    if (visited.elementAt(j) == obj) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (seen) continue;
+                visited.addElement(obj);
+                Field field = findField(obj.getClass(), fieldName);
+                if (field != null) {
+                    try {
+                        Object value = field.get(obj);
+                        if (value != null) return new Object[]{obj, field};
+                    } catch (Throwable t) {}
+                }
+                walkFields(obj, next);
+            }
+            current = next;
+            next = new Vector();
+            depth++;
+        }
+        return null;
     }
 
     private static Object findNamedObject(Object start, String marker) {
@@ -253,6 +383,7 @@ public class VCViewWatcher {
             for (int i = 0; i < current.size(); i++) {
                 Object obj = current.elementAt(i);
                 if (obj == null) continue;
+                if (obj.getClass().getName().startsWith("java.")) continue;
                 boolean seen = false;
                 for (int j = 0; j < visited.size(); j++) {
                     if (visited.elementAt(j) == obj) {
@@ -300,19 +431,6 @@ public class VCViewWatcher {
             cls = cls.getSuperclass();
         }
         return null;
-    }
-
-    private static Field findNestedField(Object owner, String containerName, String leafName) {
-        if (owner == null) return null;
-        Field container = findField(owner.getClass(), containerName);
-        if (container == null) return null;
-        try {
-            bapStatusContainer = container.get(owner);
-            if (bapStatusContainer == null) return null;
-            return findField(bapStatusContainer.getClass(), leafName);
-        } catch (Throwable t) {
-            return null;
-        }
     }
 
     private static void writeGalView(String view) {

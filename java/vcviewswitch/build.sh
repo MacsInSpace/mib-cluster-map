@@ -32,7 +32,7 @@ find "$CLASSES" -name '*.class' -print | sort | while IFS= read -r f; do
     v=$(javap -v "$f" | sed -n 's/^ *major version: //p')
     [ "$v" = 46 ] || { echo "ERROR: $f is class version $v, not 46"; exit 1; }
     bad=$(javap -c -p -v "$f" |
-        grep -E 'StackMapTable|StringBuilder|invokedynamic|InvokeDynamic|MethodHandle|java/lang/Integer\.valueOf|java/lang/Boolean\.valueOf|BootstrapMethods' || true)
+        grep -E 'StackMapTable|StringBuilder|invokedynamic|InvokeDynamic|MethodHandle|java/lang/(Boolean|Byte|Character|Double|Float|Integer|Long|Short)\.valueOf|BootstrapMethods' || true)
     [ -z "$bad" ] || { echo "ERROR: $f has unsupported bytecode:"; echo "$bad" | sort -u; exit 1; }
 done
 
