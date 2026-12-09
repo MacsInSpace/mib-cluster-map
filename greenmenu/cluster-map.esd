@@ -295,6 +295,62 @@ script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_header_off.sh"
     label   "9. Hide the Apple CarPlay line OFF"
 
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_format_artist_title.sh"
+    label   "10. Track title in the tab as Artist - Title"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_format_title.sh"
+    label   "11. Track title in the tab alone (default)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_radio_on.sh"
+    label   "12. Radio tab: Station: Artist - Title ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_radio_off.sh"
+    label   "13. Radio tab OFF (station name)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_scroll_off.sh"
+    label   "14. Long texts do not scroll (default)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_scroll_once.sh"
+    label   "15. Long texts scroll once per new text"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_scroll_loop.sh"
+    label   "16. Long texts scroll again and again"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_width_wider.sh"
+    label   "17. Tab holds 4 characters more (scrolling)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_width_narrower.sh"
+    label   "18. Tab holds 4 characters fewer (scrolling)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_step_word.sh"
+    label   "19. Long texts move a word at a time"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_step_char.sh"
+    label   "20. Long texts move a character at a time"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_icon_next.sh"
+    label   "21. Media tab icon: next (media, player, note, none)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_case_on.sh"
+    label   "22. Capitals to title case ON (The War on Drugs)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/mediatext_case_off.sh"
+    label   "23. Capitals to title case OFF (as the station sends)"
+
 ###########################################################################################
 screen ClusterMapTelKey ClusterMap
 
