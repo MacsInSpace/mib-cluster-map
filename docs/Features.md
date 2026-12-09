@@ -47,6 +47,7 @@ Car support is a separate question: see
 | <a id="heater-key"></a>Hold the console RADIO button to switch the auxiliary heater on / off, with a banner on the MMI | Audi A6/A7 C7.5 `K3663` with the auxiliary heater | Off until you switch it on: green menu `ClusterMapHeaterKey` > 2, or `CLUSTERMAP_HEATER_KEY=toggle`. A short press is RADIO as before | #171 |
 | <a id="view-insets"></a>Different insets per cockpit view | Cars with several views (A3 8V, SEAT large dials) | `GAL_SECONDARY_LARGE_INSETS`, `_SPORT_INSETS`, green menu `ClusterMapSupport` 7-9 | #183, #211 |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
+| <a id="vc-layouts"></a>Android Auto map on the Audi TT Virtual Cockpit (NAV screen) | Audi TT 8S `P5098`, one car so far | Off: `GAL_VC_LAYOUTS` and [its settings](Settings.md) | #99 |
 | <a id="yield"></a>Another app can borrow the cockpit map window while Android Auto runs | All with the focus controller | Off unless another app creates `/tmp/clustermap.yield`: [how](Development.md#yield-file) | |
 
 ## On the to-do list

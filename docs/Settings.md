@@ -283,6 +283,16 @@ On Skoda, output 1 reports as 0×0.
 </details>
 
 <details>
+<summary><code>GAL_PLAYER_NVSS_DIRECT</code>: Android Auto's own screen gives up with <code>hw</code> (shipped: on, line off)</summary>
+
+With `GAL_PLAYER_DECODER=hw` the player can draw straight to the cockpit.
+On an Audi TT 8S (#99) that held the decoder Android Auto's own screen
+needs, and that screen closed after a few seconds. `0` decodes into memory
+instead (about 25 fps there, with `GAL_PLAYER_HW_HD=1` for 1080p).
+
+</details>
+
+<details>
 <summary><code>GAL_ACK_EVERY_FRAME</code>: cockpit map lagging the centre screen (shipped: <code>auto</code>)</summary>
 
 If the cockpit map runs a second or more behind (most with 720p), `1` makes
@@ -535,6 +545,35 @@ Bluetooth addresses.
 A line we give you in an issue when your firmware's Android Auto program
 isn't recognised yet. Paste it exactly, starting at the beginning of the
 line with no `#`. See [Development](Development.md#adding-a-firmware).
+
+</details>
+
+<details>
+<summary><code>GAL_FOCUS_WAIT_KOMBI</code>: a car without the cockpit map window (shipped: on, line off)</summary>
+
+The map is held back until the cockpit's own map window (33) is up. An Audi
+TT 8S has no window 33, so the log stays at
+`event=focus.hold_wait reason=kombi_not_ready` and nothing shows (#99).
+`0` skips the wait. Leave it off on any other car.
+
+</details>
+
+<details>
+<summary><code>GAL_VC_LAYOUTS</code>: the map in more than one context (shipped: off)</summary>
+
+For a car whose own map is in more than one context. Entries are separated
+by `/`, each `context:windows to show:windows to put back`. The player, the
+hook and the uninstaller all read it. On an Audi TT 8S (`P5098`, #99) the
+map goes on the MMI's NAV screen, which is the cockpit:
+
+```
+GAL_VC_CONTEXT=10
+GAL_VC_LAYOUTS=10:16,3:16,19/89:20,16,3:20,16,19
+GAL_FOCUS_WAIT_KOMBI=0
+```
+
+10 is NAV, 89 is NAV with an Audi route (window 20, the Audi turn arrow,
+stays).
 
 </details>
 
