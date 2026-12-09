@@ -25,6 +25,7 @@ PLAYER_PID=
 PLAYER_START=0
 CURRENT_DIR=`dirname "$0"`
 CARD_SD=`cat "$CURRENT_DIR/carplay_sd_root" 2>/dev/null`
+LIVE_LOGS=`sed -n 's/^CLUSTERMAP_LIVE_LOGS=\([01]\)[ 	]*$/\1/p' "$CURRENT_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 
 log() { echo "carplay_cluster $*"; }
 
@@ -78,6 +79,7 @@ trap 'exit 0' 1 2 15
 # so we never block dio_manager teardown or race with Green Menu log collection.
 SYNC_TICK=0
 sync_live_logs_now() {
+    [ "$LIVE_LOGS" = 1 ] || return
     [ -f /tmp/clustermap-savelogs.lock ] && return
     for SD in $CARD_SD; do
         if [ -d "$SD/ClusterMap" ]; then
@@ -88,6 +90,7 @@ sync_live_logs_now() {
                /tmp/mibr-carplay111.state /tmp/altscreen111.log /tmp/mibr-alt111-gen2.status \
                /tmp/clustermap-pidin-exit.txt /tmp/clustermap-pidin-after.txt \
                /dev/shmem/iap2.log "$SD/ClusterMap/live_logs/" 2>/dev/null
+            mount -ur "$SD" 2>/dev/null
             break
         fi
     done
