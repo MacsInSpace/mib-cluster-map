@@ -2707,7 +2707,8 @@ static void gen2_control_release(void)
      * and if this teardown is a full-session disconnect (or kConnectionErr = -6753
      * where the USB/NCM cable was unplugged), the HTTP socket to the iPhone is
      * already dead and waiting 500 ms for stopUI blocks dio_manager's shutdown
-     * thread past smartphone_integrator's TIMEOUT_SHUTDOWN watchdog!
+     * thread past smartphone_integrator's TIMEOUT_SHUTDOWN watchdog (visible in
+     * sloginfo.txt), causing the reconnection failure on cable unplug (#180).
      */
     if(s && client >= 0){
         unsigned waitn;
