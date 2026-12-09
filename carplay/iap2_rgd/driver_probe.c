@@ -10,12 +10,16 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <sys/stat.h>
 
 #ifndef RGD_STOCK_DRIVER
 #define RGD_STOCK_DRIVER "/mnt/app/armle/lib/dll/ipod-drvr-iap2.stock.so"
 #endif
 #ifndef RGD_PROBE_LOG
 #define RGD_PROBE_LOG "/tmp/clustermap-rgd.log"
+#endif
+#ifndef RGD_LOG_MAX
+#define RGD_LOG_MAX 65536
 #endif
 
 #if UINTPTR_MAX == UINT32_MAX
@@ -33,7 +37,10 @@ extern void rgd_install(void *, uintptr_t *);
 #endif
 
 static void note(const char *s) {
-    int saved = errno, fd = open(RGD_PROBE_LOG, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    int saved = errno, fd;
+    struct stat st;
+    int trunc = stat(RGD_PROBE_LOG, &st) == 0 && st.st_size > RGD_LOG_MAX;
+    fd = open(RGD_PROBE_LOG, O_WRONLY | O_CREAT | (trunc ? O_TRUNC : O_APPEND), 0644);
     if (fd >= 0) {
         write(fd, s, strlen(s));
         write(fd, "\n", 1);

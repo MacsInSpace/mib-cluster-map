@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <sys/stat.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <time.h>
@@ -24,6 +25,9 @@
 #endif
 #ifndef RGD_LOG
 #define RGD_LOG "/tmp/clustermap-rgd.log"
+#endif
+#ifndef RGD_LOG_MAX
+#define RGD_LOG_MAX 65536
 #endif
 #ifndef RGD_STATE_FILE
 #define RGD_STATE_FILE "/tmp/clustermap-rgd.state"
@@ -73,8 +77,11 @@ static void log_line(const char *line) {
     int saved = errno, fd;
     char prefix[40];
     int length;
+    struct stat st;
+    int trunc;
     if (events++ >= 8000) { errno = saved; return; }
-    fd = open(RGD_LOG, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    trunc = stat(RGD_LOG, &st) == 0 && st.st_size > RGD_LOG_MAX;
+    fd = open(RGD_LOG, O_WRONLY | O_CREAT | (trunc ? O_TRUNC : O_APPEND), 0644);
     if (fd >= 0) {
         length = snprintf(prefix, sizeof(prefix), "pid=%ld ", (long)getpid());
         write(fd, prefix, (size_t)length);
