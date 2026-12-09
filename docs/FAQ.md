@@ -553,7 +553,8 @@ the CarPlay map: Ottocast (Otto) Mini Pico (#58, #111), Carlinkit 5.0
 CA525-M2, a Junyong M2 and a Fenhang C2C (#228). On A6/A7 C7.5 `K3663` (#258, #269): Carlinkit Mini Ultra 3 (2026),
 Ottocast Mini 3.0 and Ottocast Mini Pico 3 work, and an Ottocast Air2 Pro after
 its firmware update (before it, the centre picture was stretched, as with a
-Monster adapter in #269: update the adapter first). Reported not working:
+Monster adapter in #269: update the adapter first). On a Golf `P4521`, the Ottocast Mini Dot Express 2-in-1 works
+wirelessly with both CarPlay and Android Auto (reported by email). Reported not working:
 TrolinkTek 4 (#207), a Hycago / smartBox (#266: the iPhone is never asked for
 the cockpit stream, in all three of its start modes), and an unbranded adapter that reaches the iPhone over
 Bluetooth only (#228): the ones that work connect to the iPhone over Wi-Fi.
