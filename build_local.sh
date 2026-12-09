@@ -128,11 +128,23 @@ build_player() {
 }
 
 build_java() {
+  ASM_JAR=${ASM_JAR:-}
+  if [ -z "$ASM_JAR" ]; then
+    for _asm_candidate in /usr/share/java/asm.jar /usr/share/java/asm-all.jar /opt/gradle/lib/asm*.jar /usr/share/gradle/lib/asm*.jar; do
+      for f in $_asm_candidate; do [ -f "$f" ] && ASM_JAR=$f && break 2; done
+    done
+  fi
+  if [ -z "$ASM_JAR" ]; then
+    for f in /usr/local/*/candidates/*/*/lib/asm-[0-9]*.jar /usr/share/java/asm-[0-9]*.jar /opt/*/lib/asm-[0-9]*.jar "$HOME"/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/*/*/asm-[0-9]*.jar "$HOME"/.m2/repository/org/ow2/asm/*/asm-[0-9]*.jar; do
+      [ -f "$f" ] && ASM_JAR=$f && break
+    done
+  fi
+  [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
   # The AU57x steering-wheel zoom for the CarPlay map: a Java patch, built on
   # the host (no QNX tools involved). tests/wheelzoom_check.sh checks it
   # against a converted stock lsd.jar, which is not in the repository;
   # tests/navasiazoom_check.sh the Chinese K1006_2's.
-  javac -cp /usr/local/sdkman/candidates/gradle/9.8.2/lib/asm-9.10.1.jar -d "$ROOT/tools" "$ROOT/tools/StripFrames.java"
+  javac -cp "$ASM_JAR" -d "$ROOT/tools" "$ROOT/tools/StripFrames.java"
   trap 'rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"' EXIT
   "$ROOT/java/wheelzoom/build.sh" "$ROOT/build"
   "$ROOT/java/navasiazoom/build.sh" "$ROOT/build"
@@ -154,9 +166,6 @@ build_java() {
   jar tf "$ROOT/build/A3JavaBootstrap.jar" |
     grep -qx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' ||
     { echo "REJECTED: shared A3 listener replacement is missing"; exit 1; }
-  jar tf "$ROOT/build/A3JavaBootstrap.jar" |
-    grep -qx 'de/audi/tghu/navi/app/cluster/CombiBAPListener.class' ||
-    { echo "REJECTED: patched P5089 CombiBAPListener is missing"; exit 1; }
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
   "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||

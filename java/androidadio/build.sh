@@ -21,8 +21,21 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 command -v javac >/dev/null && command -v jar >/dev/null && command -v javap >/dev/null || {
     echo "ERROR: javac, jar and javap are needed for the cover-art jar (any JDK 8 or newer)"; exit 1; }
+ASM_JAR=${ASM_JAR:-}
+if [ -z "$ASM_JAR" ]; then
+  for _asm_candidate in /usr/share/java/asm.jar /usr/share/java/asm-all.jar /opt/gradle/lib/asm*.jar /usr/share/gradle/lib/asm*.jar; do
+    for f in $_asm_candidate; do [ -f "$f" ] && ASM_JAR=$f && break 2; done
+  done
+fi
+if [ -z "$ASM_JAR" ]; then
+  for f in /usr/local/*/candidates/*/*/lib/asm-[0-9]*.jar /usr/share/java/asm-[0-9]*.jar /opt/*/lib/asm-[0-9]*.jar "$HOME"/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/*/*/asm-[0-9]*.jar "$HOME"/.m2/repository/org/ow2/asm/*/asm-[0-9]*.jar; do
+    [ -f "$f" ] && ASM_JAR=$f && break
+  done
+fi
+[ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
+javac --class-path "$ASM_JAR" -d "$T" "$ROOT/tools/StripFrames.java"
 mkdir -p "$T/classes"
 OURS=('com/mhi2/androidadio/AAJavaBridge.class'
       'com/mhi2/androidadio/AAManeuverProvider.class'
@@ -40,7 +53,7 @@ made=$(cd "$T/classes" && find . -name '*.class' | sed 's|^\./||' | while read -
 want=$(printf '%s\n' "${OURS[@]}" | sort)
 [ "$made" = "$want" ] || { echo "ERROR: built classes differ from the list in build.sh:"; diff <(echo "$want") <(echo "$made") || true; exit 1; }
 for c in "${OURS[@]}"; do
-    java -cp /usr/local/sdkman/candidates/gradle/9.8.2/lib/asm-9.10.1.jar:"$ROOT/tools" StripFrames "$T/classes/$c"
+    java -cp "$ASM_JAR:$T" StripFrames "$T/classes/$c"
 done
 for c in "${OURS[@]}"; do
     f="$T/classes/$c"
