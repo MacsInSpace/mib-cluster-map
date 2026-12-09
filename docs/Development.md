@@ -244,6 +244,43 @@ crop-and-enlarge in the player is possible but was not built.
 
 ## Adding a firmware
 
+**From a VW/Audi update package (no car needed):** the programs are inside
+images. `tools/qnx6.py <app.img> get /eso/bin/apps/gal out` reads the
+application image (`MMX2/app/<n>/default/app.img`, QNX6: gal, the receiver,
+`libairplay.so`). `tools/qnx_ifs.py <mifs-stage2.img> get /ifs/lsd.jxe out`
+reads the boot image, unpacking its LZOZ chunks (LZO1Z, `tools/lzoz.py`)
+first. Keep the package and everything taken from it out of the repository.
+
+**Many firmwares at once (no car needed):** `tools/fw_batch.py` reads folders and
+archives of firmware files (unpacked update packages, porting folders, unit dumps),
+finds every `gal`, and sorts each build against `config/profiles.conf` with the same
+test the hook makes (the three fingerprint addresses and the constructor's first word):
+
+```sh
+python3 -I tools/fw_batch.py ~/fw_out ~/firmwares/   # keep both outside the repo
+```
+
+- **SUPPORTED:** the same gal build as a profile. The train works as that profile
+  today; add a `train` line (words from a train on the same profile) and a car run
+  confirms it.
+- **NEW BUILD:** runs `find_profile.py` (needs `capstone`) and writes its proposal to
+  `~/fw_out/proposals/`. Continue with step 2 below.
+- **NOT A FIT:** a fingerprint symbol is missing or gal is not a fixed-address
+  executable: the hook cannot use it.
+
+QNX images it cannot read inside are listed under "needs unpacking". Its self-test
+(`tests/fw_batch_test.py`) uses fake gal files and runs in CI. Never commit firmware
+files or the output folder.
+
+**CarPlay:** `tools/carplay_check.py <libairplay.so> [reference]` (needs
+`capstone`) checks a CarPlay library build against what the hook relies on:
+every symbol it resolves, the prologues of the five functions it patches, and
+`SetSecurityInfo` calling `AES_CBCFrame_Init` within its first 0x100 bytes.
+A build that passes on a train's own package gets a `carplay` line in
+`config/profiles.conf`; a car run moves it to a `carplay<size>` train word.
+
+**One firmware, by hand:**
+
 Two people are usually involved: an owner with the car, who collects the
 files ([Install guide](Install.md#getting-your-unit-added)), and a porter who
 can read ARM disassembly.

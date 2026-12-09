@@ -13,6 +13,21 @@ train_has()
     return 1
 }
 
+# carplay_checked <profiles.conf> <train> <size>: a "carplay" line says this
+# train's CarPlay library of <size> bytes was checked against its firmware
+# package (tools/carplay_check.py). Not a "train" line: it does not make the
+# train listed, so the defaults of unlisted trains stay.
+carplay_checked()
+{
+    while read -r KEY SUB SIZE REST; do
+        [ "$KEY" = carplay ] && [ "$SIZE" = "$3" ] || continue
+        case "$2" in
+            *$SUB*) return 0 ;;
+        esac
+    done < "$1"
+    return 1
+}
+
 # train_listed <profiles.conf> <train>: some "train" line matches this train.
 train_listed()
 {

@@ -200,6 +200,47 @@ static int run_helper(const char *path, char *argv[], char *envp[], int timeout_
     return status >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+/*
+ * GAL_VC_LAYOUTS (the player documents it): put every listed context back to
+ * its stock windows. Returns how many dc runs succeeded, or -1 when the key
+ * is not set (or not valid) and the single GAL_VC_CONTEXT restore applies.
+ */
+static int restore_layouts_sync(char *envp[])
+{
+    const char *spec = getenv("GAL_VC_LAYOUTS");
+    char buf[160];
+    char *save = NULL;
+    char *entry;
+    int done = 0;
+
+    if (spec == NULL || *spec == '\0' || strlen(spec) >= sizeof buf ||
+        strspn(spec, "0123456789,:/") != strlen(spec))
+        return -1;
+    memcpy(buf, spec, strlen(spec) + 1u);
+    for (entry = strtok_r(buf, "/", &save); entry != NULL; entry = strtok_r(NULL, "/", &save)) {
+        char *argv[12];
+        char *save_w = NULL;
+        char *show = strchr(entry, ':');
+        char *stock;
+        char *w;
+        unsigned n = 0u;
+
+        if (show == NULL) continue;
+        *show++ = '\0';
+        stock = strchr(show, ':');
+        if (stock == NULL) continue;
+        *stock++ = '\0';
+        argv[n++] = (char *)"dmdt";
+        argv[n++] = (char *)"dc";
+        argv[n++] = entry;
+        for (w = strtok_r(stock, ",", &save_w); w != NULL && n < 11u; w = strtok_r(NULL, ",", &save_w))
+            argv[n++] = w;
+        argv[n] = NULL;
+        if (run_helper(DMDT_PATH, argv, envp, 1500) == 0) ++done;
+    }
+    return done;
+}
+
 /* fix=orphan_restore: put the stock Kombi map back, with a clean environment. */
 static void restore_display_sync(const char *reason)
 {
@@ -212,14 +253,16 @@ static void restore_display_sync(const char *reason)
     char *sc[] = { (char *)"dmdt", (char *)"sc", display, context, NULL };
     int rc_dc;
     int rc_sc;
+    int rc_layouts;
 
     (void)snprintf(context, sizeof context, "%u", cfg->context_id);
     (void)snprintf(displayable, sizeof displayable, "%u", cfg->restore_displayable_id);
     (void)snprintf(display, sizeof display, "%u", cfg->vc_display);
-    rc_dc = run_helper(DMDT_PATH, dc, envp, 1500);
+    rc_layouts = restore_layouts_sync(envp);
+    rc_dc = rc_layouts < 0 ? run_helper(DMDT_PATH, dc, envp, 1500) : 0;
     rc_sc = run_helper(DMDT_PATH, sc, envp, 1500);
-    gal_hook_logf("event=player.display_restore reason=%s dc=%d sc=%d fix=orphan_restore",
-                  reason, rc_dc, rc_sc);
+    gal_hook_logf("event=player.display_restore reason=%s dc=%d layouts=%d sc=%d fix=orphan_restore",
+                  reason, rc_dc, rc_layouts, rc_sc);
 }
 
 typedef struct restore_request {
@@ -562,6 +605,8 @@ void vc_player_stop_wait(int grace_ms)
 #ifdef __QNX__
         if (hook_fix_enabled(HOOK_FIX_ORPHAN_RESTORE))
             restore_display_async("player_sigkill");
+        else if (getenv("GAL_VC_LAYOUTS") != NULL)
+            restore_display_sync("player_sigkill");
         else {
             const gal_secondary_config *cfg = gal_hook_config();
             char cmd[320];

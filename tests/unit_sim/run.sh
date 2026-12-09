@@ -41,7 +41,7 @@ one() {
     else e=$(echo "$edit" | tr , ' '); tag="$train.$win.$(echo "$edit" | cksum | cut -c1-5)"; fi
     D=$OUT/$tag; rm -rf "$D"; mkdir -p "$D"
     docker run --rm --platform linux/amd64 -v "$U":/unit:ro -v "$CARD":/card:ro -v "$OUT/sim":/sim:ro \
-        -v "$D":/out -e CONF_EDIT="$e" $IMG \
+        -v "$D":/out -e CONF_EDIT="$e" -e SIM_WIN="$win" $IMG \
         sh -c "sh /sim/make_unit.sh '$train' '$win' && sh /sim/scenarios.sh" > "$D/log.txt" 2>&1 || :
     grep -q SCENARIOS-DONE "$D/log.txt" || echo "RESULT harness FAIL did-not-finish" >> "$D/log.txt"
     grep '^CODE ' "$D/log.txt" | tr '\n' ' ' > "$D/codes.txt"

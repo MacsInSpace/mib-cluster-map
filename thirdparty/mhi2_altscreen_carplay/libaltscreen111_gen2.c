@@ -252,6 +252,16 @@ static int g_auto_show = 0;
 static int g_viewareas = 1;
 static const char *g_viewareas_marker = "/mnt/app/root/mibr-carplay111-viewareas.enabled";
 static const char *g_safearea_config_path = "/mnt/app/root/mibr-carplay111-safearea.conf";
+/*
+ * mib-cluster-map (#290, CLUSTERMAP_CARPLAY_RECENTER=1, off by default): a
+ * second ViewArea, the same size with the SafeArea 2 px to one side, and one
+ * updateViewArea to it and back shortly after the cluster UI is shown. On an
+ * MHI2Q a VIEW press that sends the phone such a pair centres a map that
+ * stayed off-centre since connect; the timed pair is progist1's idea in
+ * kamgurgul/mib2q-carplay#100 (GPL-3.0). Without the marker nothing changes.
+ */
+static const char *g_recenter_marker = "/mnt/app/root/mibr-carplay111-recenter.enabled";
+static volatile int g2_recenter_areas = 1;   /* ViewAreas in the last /info */
 static const char *g_autoshow_disable_marker = "/mnt/app/root/mibr-carplay111-autoshow.disabled";
 static const char *g_url_map_marker = "/mnt/app/root/mibr-carplay111-url-map.enabled";
 static const char *g_url_mode_path = "/tmp/mibr-alt111-url-mode";
@@ -2022,6 +2032,33 @@ static void add_reference_viewarea(CFMutableDictionaryRef alt)
     p_CFRelease(k); k=NULL;
 
     p_CFArrayAppendValue(areas,view);
+    if(access(g_recenter_marker,F_OK)==0){
+        CFMutableDictionaryRef view2=dict_new(), safe2=dict_new();
+        int x2=safe_x+safe_w+2<=g_width?safe_x+2:(safe_x>=2?safe_x-2:safe_x);
+        if(view2&&safe2&&x2!=safe_x){
+            set_i64(view2,"widthPixels",g_width);
+            set_i64(view2,"heightPixels",g_height);
+            set_i64(view2,"originXPixels",0);
+            set_i64(view2,"originYPixels",0);
+            set_i64(safe2,"widthPixels",safe_w);
+            set_i64(safe2,"heightPixels",safe_h);
+            set_i64(safe2,"originXPixels",x2);
+            set_i64(safe2,"originYPixels",safe_y);
+            set_false(view2,"drawUIOutsideSafeArea");
+            set_false(view2,"viewAreaTransitionControl");
+            k=s_cf("safeArea");
+            p_CFDictionarySetValue(view2,k,safe2);
+            p_CFRelease(k); k=NULL;
+            p_CFArrayAppendValue(areas,view2);
+            g2_recenter_areas=2;
+            logf_u2("GEN2 recenter: second ViewArea safe=%dx%d@%d,%d",safe_w,safe_h,x2,safe_y);
+        }else{
+            g2_recenter_areas=1;
+            logf_u2("GEN2 recenter: no room for a second ViewArea; off");
+        }
+        if(view2)p_CFRelease(view2);
+        if(safe2)p_CFRelease(safe2);
+    }else g2_recenter_areas=1;
     k=s_cf("viewAreas");
     p_CFDictionarySetValue(alt,k,areas);
     p_CFRelease(k); k=NULL;
@@ -3040,9 +3077,41 @@ static void gen2_process_wheel_zoom(void)
     }
 }
 
+/* mib-cluster-map: see g_recenter_marker. Runs in the command loop. */
+static void gen2_process_recenter(void)
+{
+    static unsigned was_shown=0;
+    static int step=0;               /* 0 idle, 1 waiting to send 1, 2 waiting to send 0 */
+    static uint64_t due=0;
+    unsigned shown;
+    uint64_t now;
+
+    if(g2_recenter_areas<2){ was_shown=0; step=0; return; }
+    pthread_mutex_lock(&g2_core_lock);
+    shown=g2_control.shown_ack;
+    pthread_mutex_unlock(&g2_core_lock);
+    now=monotonic_ms();
+    if(!shown){
+        if(step) logf_u2("gen2 recenter: cancelled, the cluster UI went away");
+        was_shown=0; step=0; return;
+    }
+    if(!was_shown){ was_shown=1; step=1; due=now+1000; logf_u2("gen2 recenter: in 1000 ms"); return; }
+    if(!step || now<due) return;
+    if(step==1){
+        gen2_dispatch_diag_command("updateViewArea",command_update_view(1));
+        logf_u2("gen2 recenter: -> ViewArea 1");
+        step=2; due=now+700;
+    }else{
+        gen2_dispatch_diag_command("updateViewArea",command_update_view(0));
+        logf_u2("gen2 recenter: back -> ViewArea 0");
+        step=0;
+    }
+}
+
 static void gen2_process_diag_markers(void)
 {
     gen2_process_wheel_zoom();
+    gen2_process_recenter();
     /* mib-cluster-map: once the iPhone has the cluster UI up, see g2_night_mode. */
     if(g2_night_send && g2_night_mode>=0){
         unsigned shown;
