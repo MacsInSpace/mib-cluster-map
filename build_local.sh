@@ -61,6 +61,9 @@ build_hook() {
     $P-gcc -O1 -Wall -Wextra tools/nvprobe/nvprobe.c -o build/nvprobe
     $P-strip -s build/nvprobe
   '
+  # iAP2 route-guidance proxy for the AU57x CarPlay HUD (uses host clang +
+  # the QNX linker from the qnx-sdp Docker image; self-contained build script).
+  "$ROOT/carplay/iap2_rgd/build.sh" "$ROOT/build"
 }
 
 build_player() {
@@ -169,7 +172,7 @@ package() {
   wc -c < "$ROOT/tools/nvprobe/clip_800x480.h264" | tr -d ' ' > "$D/hwcheck/clip_800x480.size"
   mkdir -p "$D/carplay"
   cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
-  if [ -f "$ROOT/build/ipod-drvr-iap2.so" ]; then cp "$ROOT/build/ipod-drvr-iap2.so" "$D/carplay/"; fi
+  cp "$ROOT/build/ipod-drvr-iap2.so" "$D/carplay/"
   cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$D/carplay/"
   cp "$ROOT/thirdparty/mhi2_altscreen_carplay/LICENSE" "$D/carplay/mhi2_altscreen_carplay.LICENSE"
   # The install scripts treat their own folder as the package root.
@@ -231,10 +234,7 @@ package() {
      "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
-  # The iAP2 route-guidance proxy is only in the package when it was built
-  # (carplay/iap2_rgd/build.sh), so it is listed only when it is there.
-  SUMMED="libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar"
-  if [ -f "$D/carplay/ipod-drvr-iap2.so" ]; then SUMMED="$SUMMED carplay/ipod-drvr-iap2.so"; fi
+  SUMMED="libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ipod-drvr-iap2.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar"
   (cd "$D" && shasum -a 256 $SUMMED > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
