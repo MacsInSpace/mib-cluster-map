@@ -176,7 +176,7 @@ grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
 #     must start over past a cap; a new one is listed here with how it is
 #     capped, or this fails.
 LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log carplay_cluster.log stream-player-carplay.log clustermap-rgd.log"
-for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
+for L in `grep -rhoE --exclude-dir=build '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
     case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
         *" $L "*) ;;
         *) bad "/tmp/$L has no size cap listed in regression_guards.sh (#66 review)" ;;
