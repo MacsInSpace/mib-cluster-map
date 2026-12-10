@@ -58,10 +58,13 @@ the logs from a first drive). These install without a trial line:
   (Porsche cockpit window and settings not known yet: shipped defaults).
 - CarPlay: those Audi trains and `P5089`, A6/A7 `K2570`, `K2589`, US `AU62x`
   `K2569`, `K2588`, A4 B9 `P3241`, US A6/A7 `K3324_1`; SEAT `P3302`; Skoda
-  `K3333`, `K3343`; VW `P3301`; US A4 B9 `K3345`, `K3347` (the iPhone's
-  route is hidden from the car there, as on VW `K3342`); Chinese VW `P0627`;
+  `K3333`, `K3343`; VW `P3301`; A4 B9 `K3346`, US A4 B9 `K3345`, `K3347` (the
+  iPhone's route is hidden from the car there, as on VW `K3342`); Chinese VW `P0627`;
   Porsche `K5126`, `K5137`, `K4196`, US `K5136`, `K5186`. Not the `K21xx`
   trains, whose CarPlay library is laid out differently.
+  On the Audi cockpits with a 1440×455 window (A4 B9, A3, Q2, TT) CarPlay
+  starts from v1.2.20: before it, the iPhone ended the session at once
+  because the size was odd (#301).
 - Same Android Auto program and CarPlay library as a car-tested train, so
   both install as they are: SEAT `P4517`, `K4522`; Skoda `P4518`; US A3
   `P4219`; Chinese VW `P0841`; Porsche `K4185`, `K4224`, Chinese Porsche
@@ -658,6 +661,11 @@ CarPlay map shows ([Features](Features.md#todo-vw-wheel-zoom), discussion
 #186). Some apps (Waze, some
 Chinese apps) don't follow the zoom at all.
 
+**The roller zooms only when the car's own map would** (an A7, #171): the
+cockpit has to show the navigation tab when the iPhone connects (on another
+tab the roller stays with the trip computer), and the car needs a GPS
+position; without one even the Audi map doesn't zoom.
+
 **Through a wireless CarPlay adapter the roller zoom often does nothing**,
 while it works with a cable on the same car (Ottocast Mini, #267; Carlinkit
 5.0, #269). The zoom steps are sent either way; the adapter doesn't pass
@@ -687,6 +695,14 @@ the same picture in every view, laid out for one set of insets (#192,
 pick the view from the green menu (`ClusterMapSupport` > 7, 8 or 9): see
 [Settings](Settings.md#2-android-auto-map-size-and-position). Following the
 cockpit's own view button is being worked on (#183, #205).
+
+**CarPlay, the car off centre during a route**: the iPhone keeps a column
+free for its turn card. With the card at the top
+(`CLUSTERMAP_CARPLAY_CARD_POSITION=top`, SEAT's default) it keeps nothing
+free at the sides, and Google Maps puts the car in the middle (#19; seen the
+same way on Audi MH2p cars). `left` or `right` centres the car in the space
+beside the card. `CLUSTERMAP_CARPLAY_RECENTER=1` is a test for a map that
+stays off centre from the start (#290).
 
 </details>
 

@@ -22,10 +22,9 @@ model; the full list with trains is in the FAQ):
 | Make | Models |
 |---|---|
 | VW | Golf 7 / 7.5 (incl. GTE, R, Alltrack), Passat B8 (incl. GTE, Alltrack, R wagon), Tiguan, Arteon |
-| SEAT | Leon / Cupra (`P4708`, `P4709`) |
+| SEAT | Leon / Cupra (`P4708`, `P4709`), Tarraco |
 | Skoda | Superb 3, Kodiaq (`P4526`, `P4523`) |
-| Audi | A4 B9, Q5 FY, A3/S3/RS3 8V, A6/A7/RS7 C7.5 (EU, US, China), Q2 |
-| Ported, waiting for a first car | Audi A6/A7 C7.5 Taiwan `P0011`, Audi Q7 4M China `K0730` |
+| Audi | A4 B9, Q5 FY, A3/S3/RS3 8V, A6/A7/RS7 C7.5 (EU, US, China, Korea, Taiwan), Q2, Q7 4M (China) |
 
 It installs from an SD card as a software update. No toolbox, laptop or
 command line is needed. The installer checks the unit and installs what fits
