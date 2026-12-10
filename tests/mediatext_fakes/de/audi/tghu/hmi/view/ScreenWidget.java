@@ -15,7 +15,8 @@ public class ScreenWidget extends AbstractWidget implements de.audi.atip.hmi.vie
     public void setReplacementWidgets(int[] ids, AbstractWidget[][] w) { this.replacementIDs = ids; this.replacementWidgets = w; }
     public void setViews(int[] ids, HMIView[][] v) { this.viewModelIDs = ids; this.views = v; }
 
-    /* A model update, as ScreenWidget.propagateModelUpdateEvent routes it. */
+    /* A model update, as ScreenWidget.propagateModelUpdateEvent routes it,
+     * then the repaint CombiScreen.processModelUpdateEvent asks for. */
     public void modelUpdate(int model) {
         for (int i = 0; i < this.viewModelIDs.length; i++) {
             if (this.viewModelIDs[i] == model) {
@@ -28,5 +29,6 @@ public class ScreenWidget extends AbstractWidget implements de.audi.atip.hmi.vie
                 for (int j = 0; j < w.length; j++) ((AbstractLabelWidget) w[j]).processTextReplacementUpdateEvent();
             }
         }
+        triggerRepaint();
     }
 }

@@ -682,16 +682,25 @@ MAP_SIZE=`( cd /eso && LD_PRELOAD="$PRELOAD_WRITE_DIR/libdmdt_flush.so" \
     $1 == 33 {
         for (i = 2; i < NF; i++) if ($i == "x") { print $(i - 1) "x" $(i + 1); exit }
     }'`
-# A GAL_PLAYER_WINDOW line in the card's settings is used only when the
-# display manager does not list the window (#19: a SEAT that never reported
-# its 1010x376, with its own map on the cockpit at every install).
+# A GAL_PLAYER_WINDOW line in the card's settings wins over the display
+# manager: the owner set it (#19: a SEAT that never reported its 1010x376;
+# #290: a Q7 K0730 whose window 33 is listed as 1440x455 while the map only
+# shows in a 1440x542 window). On a train whose "train" line says makewindow,
+# the profile's "make" window wins over the display manager too (K0730).
+MAP_DM=$MAP_SIZE
 MAP_SET=`sed -n 's/^GAL_PLAYER_WINDOW=\([0-9]*x[0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 MAP_FROM="display manager"
 MAP_GUESSED=
-if [ -z "$MAP_SIZE" ] && [ -n "$MAP_SET" ]; then
+if [ -n "$MAP_SET" ]; then
     MAP_SIZE=$MAP_SET
     MAP_FROM="GAL_PLAYER_WINDOW in gal_dualscreen.conf"
+elif [ -n "$CAR_WINDOW" ] && train_has "$PROFILES" "$TRAIN" makewindow; then
+    MAP_SIZE=$CAR_WINDOW
+    MAP_FROM="usual size on $TRAIN (profiles.conf)"
+fi
+if [ -n "$MAP_DM" ] && [ "$MAP_DM" != "$MAP_SIZE" ]; then
+    echo "  (the display manager lists window 33 as $MAP_DM)"
 fi
 # The window the player found on this cockpit at an earlier start
 # (window_fix.sh saves it; #95: a Tiguan's 1010x376 never listed at install).
@@ -1164,6 +1173,20 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
     fi
 else
     rm -f "$CARPLAY_SAFEAREA" 2>/dev/null || true
+fi
+
+# CLUSTERMAP_CARPLAY_RECENTER=1 (#290, off by default, not car-tested on an
+# MHI2 yet): a second ViewArea and one updateViewArea to it and back a second
+# after the cluster map appears, for a CarPlay map that stays off-centre.
+CARPLAY_RECENTER=$APP_MOUNT/root/mibr-carplay111-recenter.enabled
+rm -f "$CARPLAY_RECENTER" 2>/dev/null || true
+if [ "$CARPLAY_OK" -eq 1 ] &&
+   [ "`sed -n 's/^CLUSTERMAP_CARPLAY_RECENTER=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`" = 1 ]; then
+    if : > "$CARPLAY_RECENTER" 2>/dev/null; then
+        echo "CarPlay map: recentring after start on (CLUSTERMAP_CARPLAY_RECENTER=1)"
+    else
+        echo "CarPlay map: could not turn recentring on; left off"
+    fi
 fi
 
 # What the iPhone draws on the cluster, from gal_dualscreen.conf. harman-f's

@@ -54,16 +54,26 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
         esac
         # Media screen: each feature's own line, else the older single line.
         MT=`sed -n 's/^CLUSTERMAP_MEDIA_TEXT=\([a-z0-9]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        MFMT=`sed -n 's/^CLUSTERMAP_MEDIA_TEXT_FORMAT=\([a-z_]*\).*/\1/p' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
         MON=""
-        for MF in TAB ROWS HEADER; do
-            MV=`sed -n "s/^CLUSTERMAP_MEDIA_TEXT_$MF=\([0-9]*\).*/\1/p" /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
+        for MF in TAB ROWS HEADER RADIO; do
+            MV=`sed -n "s/^CLUSTERMAP_MEDIA_TEXT_$MF=\([a-z0-9]*\).*/\1/p" /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null | sed -n '1p'`
             if [ -z "$MV" ]; then
                 # the old single line, else off (the default)
-                case "$MT:$MF" in layout:*|tab:TAB) MV=1 ;; esac
+                case "$MT:$MF" in layout:TAB|layout:ROWS|layout:HEADER|tab:TAB) MV=1 ;; esac
             fi
-            if [ "$MV" = 1 ]; then
-                case "$MF" in TAB) MON="$MON title-in-tab" ;; ROWS) MON="$MON plain-rows" ;; *) MON="$MON no-CarPlay-line" ;; esac
-            fi
+            case "$MF:$MV" in
+                TAB:1)
+                    if [ "$MFMT" = artist_title ]; then
+                        MON="$MON artist-title-in-tab"
+                    else
+                        MON="$MON title-in-tab"
+                    fi
+                    ;;
+                ROWS:1) MON="$MON plain-rows" ;;
+                HEADER:1) MON="$MON no-CarPlay-line" ;;
+                RADIO:1) MON="$MON radio-artist-title" ;;
+            esac
         done
         if [ -n "$MON" ]; then
             echo "  media screen:$MON (ClusterMapMediaText > 1 for details)"

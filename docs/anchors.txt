@@ -66,6 +66,7 @@ np-waze-day
 older-firmware
 other-units
 primary-dpi
+radio-tab
 rear-camera
 retrofit
 send-logs
