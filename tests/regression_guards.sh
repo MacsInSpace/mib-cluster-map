@@ -88,6 +88,11 @@ grep -q 'train_has "$PROFILES" "$TRAIN" makewindow' scripts/enable_hook.sh ||
     bad "enable_hook.sh no longer reads the makewindow word (#290)"
 awk '/^MAP_SET=/,/^fi$/' scripts/enable_hook.sh | grep -q '^if \[ -n "\$MAP_SET" \]; then$' ||
     bad "an owner's GAL_PLAYER_WINDOW no longer wins over the display manager (#290)"
+# The CarPlay frame is offered at even sizes: an odd one (1440x455) made the
+# iPhone end every session at once (#157, #277, #301).
+grep -q '^CP_H=`expr \$CP_H / 2 \\\* 2`$' scripts/enable_hook.sh &&
+grep -q '^CP_W=`expr \$CP_W / 2 \\\* 2`$' scripts/enable_hook.sh ||
+    bad "enable_hook.sh no longer rounds the CarPlay frame to even sizes (#301)"
 
 # 5. Every script the menu names has to exist, and so does whatever those
 #    scripts call from the package's scripts folder (a menu entry whose

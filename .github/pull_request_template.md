@@ -13,4 +13,5 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 - [ ] No addresses, caller names, phone numbers or VINs in logs or commits (rule 6)
 - [ ] Off by default (rule 7)
 - [ ] No firmware files or classes taken from them; no build output (rule 9)
+- [ ] Any frame size offered to a phone is even (rule 12)
 - [ ] `sh tests/regression_guards.sh`, both linters and `./build_local.sh simtest` pass

@@ -81,6 +81,16 @@ fi
 if [ -z "$WANT_WIN" ]; then res install.window PASS "not listed: $GOT_WIN"
 elif [ "$GOT_WIN" = "$WANT_WIN" ]; then res install.window PASS "$GOT_WIN"
 else res install.window FAIL "window $GOT_WIN (want $WANT_WIN)"; fi
+# CarPlay's frame is even (#301: an odd 455 made the iPhone end every session).
+SIJ=/mnt/system/etc/eso/production/smartphone_integrator.json
+CPWH="`sed -n 's/.*ALTSCREEN111_WIDTH=\([0-9]*\).*/\1/p' $SIJ | head -1` `sed -n 's/.*ALTSCREEN111_HEIGHT=\([0-9]*\).*/\1/p' $SIJ | head -1`"
+if [ "$CPWH" = " " ]; then CPWH=; fi
+if [ -z "$CPWH" ]; then res install.carplay_even PASS "no CarPlay map here"
+else
+    set -- $CPWH
+    if [ `expr $1 % 2` = 0 ] && [ `expr $2 % 2` = 0 ]; then res install.carplay_even PASS "${1}x$2"
+    else res install.carplay_even FAIL "CarPlay frame ${1}x$2 is odd"; fi
+fi
 snap /tmp/snap1
 
 # 3. every file the install added is replaced by the next install (the stale

@@ -1105,6 +1105,18 @@ if [ "$CP_FRAME" -gt 100 ]; then
     CP_W=`expr $MAP_W \* $CP_FRAME / 200 \* 2`
     CP_H=`expr $MAP_H \* $CP_FRAME / 200 \* 2`
 fi
+# The window itself can be odd (the Audi 1440x455): the iPhone ends every
+# session about 80 ms after it is offered an odd-sized display, before any
+# picture (Q2 P3243 #157, A4 P0623 #277, A4 K3345 #301; every even size
+# streamed). Offer the even size below it; the player stretches the frame
+# into the window, one pixel row is not visible.
+CP_W=`expr $CP_W / 2 \* 2`
+CP_H=`expr $CP_H / 2 \* 2`
+if [ "$CP_W" != "$MAP_W" ] || [ "$CP_H" != "$MAP_H" ]; then
+    if [ "$CARPLAY_OK" -eq 1 ] && [ "$CP_FRAME" -le 100 ]; then
+        echo "CarPlay map: frame ${CP_W}x${CP_H}, the even size for the ${MAP_W}x${MAP_H} window"
+    fi
+fi
 # CLUSTERMAP_CARPLAY_ZOOM=<percent>, 50 to 200: the cockpit display's
 # zoomFactor, as RandomGenerated543's SEAT port sends it (70 there). Unset:
 # not sent, as before.
