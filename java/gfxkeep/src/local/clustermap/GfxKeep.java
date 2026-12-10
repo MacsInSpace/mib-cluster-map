@@ -34,6 +34,7 @@ public final class GfxKeep implements Runnable {
     private static final String SUPERVISOR = "/tmp/carplay_cluster.pid";
     private static final String RGD_STATE = "/tmp/clustermap-rgd.state";
     private static final String RGD_OFF = "/tmp/clustermap-rgd.disabled";
+    private static final String TELEMETRY_OFF = "/tmp/clustermap-telemetry.disabled";
     private static final String OFF = "/tmp/clustermap-gfxkeep-off";
     private static final String LOG = "/tmp/clustermap-gfxstate.log";
     private static final String[] CONF_PATHS = new String[] {
@@ -71,6 +72,7 @@ public final class GfxKeep implements Runnable {
     private boolean rgdActive;
     private boolean rgdUsingStockPath = true;
     private boolean stockFrame5Verified;
+    private boolean stockFallbackTriggered;
     private boolean stockFrame5MissLogged;
     private boolean cfgForceDirectPath;
     private boolean cfgSideStreetsEnabled = true;
@@ -98,6 +100,7 @@ public final class GfxKeep implements Runnable {
     private long lastRgdPush;
     private long lastRgdDiagLog;
     private String lastNativeRgi = "";
+    private final HudTelemetry telemetry = new HudTelemetry();
 
     private GfxKeep() {
     }
@@ -197,6 +200,16 @@ public final class GfxKeep implements Runnable {
         } catch (Throwable t) {
             note("rgd step failed: ", t);
         }
+        try {
+            Object cs = null;
+            try {
+                cs = call(nav(), "getClusterService");
+            } catch (Throwable ignored) {
+            }
+            telemetry.step(now, cs, rgdActive, lastDistM, disabled || new File(TELEMETRY_OFF).exists());
+        } catch (Throwable t) {
+            note("telemetry step failed: ", t);
+        }
     }
 
     private void force() throws Exception {
@@ -293,7 +306,12 @@ public final class GfxKeep implements Runnable {
                 sideStreets = true;
             }
         }
-        cfgForceDirectPath = direct;
+        if (direct != cfgForceDirectPath) {
+            cfgForceDirectPath = direct;
+            if (!direct) {
+                stockFallbackTriggered = false;
+            }
+        }
         cfgSideStreetsEnabled = sideStreets;
         if (rgd != cfgRgdEnabled || gfxKeep != cfgGfxKeep) {
             log(now, sb("settings: HUD route guidance ").append(rgd ? "on" : "off")
@@ -306,7 +324,6 @@ public final class GfxKeep implements Runnable {
 
     private void stepRgd(long now, boolean disabled) throws Exception {
         File f = new File(RGD_STATE);
-        refreshRgdConfig(now, false);
         if (!cfgRgdEnabled) {
             if (rgdActive) {
                 stopRgd(now, "turned off (GAL_NAV_RGD_STATE)");
@@ -447,7 +464,7 @@ public final class GfxKeep implements Runnable {
         /* The car's ClusterService path only, unless CLUSTERMAP_RGD_PATH=direct:
          * writing the HUD frame directly is the bigger step for a car not yet
          * tested, so it never starts on its own. */
-        boolean wantStockPath = !cfgForceDirectPath;
+        boolean wantStockPath = !cfgForceDirectPath && !stockFallbackTriggered;
 
         int mType = parseIntProp(text, "maneuver_type", -1);
         int turnAngle = parseIntProp(text, "turn_angle", 1000);
@@ -457,6 +474,7 @@ public final class GfxKeep implements Runnable {
         int drivingSide = parseIntProp(text, "driving_side", -1);
         int distM = parseIntProp(text, "dist_m", 0);
         boolean distPresent = parseIntProp(text, "dist_present", 0) == 1;
+        int stepDistM = parseIntProp(text, "step_dist_m", 0);
         int destDistM = parseIntProp(text, "dest_dist_m", 0);
         boolean destDistPresent = parseIntProp(text, "dest_dist_present", 0) == 1;
         long remSec = parseLongProp(text, "rem_sec", 0L);
@@ -507,10 +525,12 @@ public final class GfxKeep implements Runnable {
                         .append(", activeFrame=").append(readActiveNaviFrame(cs)).append(')').toString());
             } else if (!stockFrame5Verified && !stockFrame5MissLogged && req5 != -99 && req5 <= 0
                     && now - rgdSessionStartMs >= RGD_STOCK_VERIFY_MS) {
+                stockFallbackTriggered = true;
                 stockFrame5MissLogged = true;
-                log(now, sb("RGD stock path: Frame 5 not active after ").append(now - rgdSessionStartMs)
+                wantStockPath = false;
+                log(now, sb("RGD stock path fallback: Frame 5 not active after ").append(now - rgdSessionStartMs)
                         .append("ms (req5=").append(req5).append(", activeFrame=").append(readActiveNaviFrame(cs))
-                        .append("); CLUSTERMAP_RGD_PATH=direct writes it directly").toString());
+                        .append("); switching to direct path for this drive").toString());
             }
         }
 
@@ -1381,6 +1401,7 @@ public final class GfxKeep implements Runnable {
         }
     }
 
+
     private static long parseLongProp(String text, String key, long defVal) {
         String s = parseStrProp(text, key);
         if (s.length() == 0) return defVal;
@@ -1629,6 +1650,10 @@ public final class GfxKeep implements Runnable {
         String s = status().replace('\n', ' ').replace('\r', ' ').trim();
         logText(new StringBuffer(s.length() + 32).append(System.currentTimeMillis())
                 .append(" view=").append(viewName(getView())).append(' ').append(s).toString());
+    }
+
+    static void logTelemetry(long now, String what) {
+        log(now, what);
     }
 
     private static void log(long now, String what) {

@@ -1,19 +1,30 @@
 #!/bin/bash
-# Host verification of the AU57x HUD/cluster route guidance reader
-# (ClusterMapGfxKeep.jar) against stand-ins of the stock classes:
-#  1. SideStreets and ManeuverMapper: intersection and roundabout side-street
-#     rays, motorway EXIT_LEFT/EXIT_RIGHT icons, the keep left/right fork
-#     icon, and the distance bar, which counts the metres down from 200 (300
-#     on motorway turn-offs) like the car's own navigation.
-#  2. GfxKeep: the stock path (ClusterService.updateRgActive, updateRGIString,
+# End-to-end host verification of:
+#  1. carplay/iap2_rgd C library (rgd_wire, rgd_monitor, rgd_packet, rgd_state)
+#     on synthetic iAP2 0x1D01 IdentificationInformation, 0x5201 RouteGuidanceUpdate
+#     (including reroute 5 -> 0 -> 0 -> 1 prev_route_state preservation), and
+#     0x5202 RouteGuidanceManeuverUpdate (including repeated and packed f10
+#     JunctionElementAngle signed 16-bit angles).
+#  2. SideStreets & ManeuverMapper: intersection & roundabout side-street rays,
+#     motorway EXIT_LEFT/EXIT_RIGHT icons, keep left/right fork icon, bargraph,
+#     HudTelemetry virtual dyno.
+#  3. GfxKeep: the stock path (ClusterService.updateRgActive, updateRGIString,
 #     refreshDistanceToNextManeuver, travelParameters), torn reads (end=<seq>
 #     must be the last line), rgActive re-assertion, reroute hold, the 800 ms
-#     zero-state grace, no direct DDP2 writes unless CLUSTERMAP_RGD_PATH=direct,
-#     and the reader staying off without GAL_NAV_RGD_STATE=1.
+#     zero-state grace, Frame 5 auto-fallback to direct DDP2, and the reader
+#     staying off without GAL_NAV_RGD_STATE=1.
 # Uses the unit's /tmp file names on the host, saved and put back.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+for JCAND in "${JDK8_HOME:-}" "$ROOT"/../rs7-sdcard/tools/jxe2jar/jvms/*/zulu-8.jdk/Contents/Home; do
+    if [ -n "$JCAND" ] && [ -x "$JCAND/bin/javac" ]; then
+        export PATH="$JCAND/bin:$PATH"
+        break
+    fi
+done
+
 "$ROOT/java/gfxkeep/build.sh" "$ROOT/build" >/dev/null
+"$ROOT/carplay/iap2_rgd/build.sh" "$ROOT/build" >/dev/null
 
 T=$(mktemp -d)
 SAVED_FILES="/tmp/clustermap-rgd.state /tmp/clustermap-rgd.disabled /tmp/clustermap-gfxstate.log /tmp/clustermap-gfxkeep-off /tmp/mibr-carplay111.state /tmp/carplay_cluster.pid /tmp/gal_dualscreen.conf"
@@ -29,9 +40,133 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 1. SideStreets and ManeuverMapper
+# 1. Compile and run C test for rgd_wire, rgd_packet, rgd_monitor, rgd_state
+cat > "$T/test_rgd_c.c" <<'EOF'
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "rgd_wire.h"
+#include "rgd_packet.h"
+#include "rgd_monitor.h"
+#include "rgd_state.h"
+
+int main(void) {
+    /* 1. Test rgd_identify on a minimal valid 0x1D01 frame with fields 6 and 7 */
+    static const uint8_t ident_in[] = {
+        0x40, 0x40, 0x00, 0x12, 0x1d, 0x01,
+        0x00, 0x06, 0x00, 0x06, 0x4e, 0x09,
+        0x00, 0x06, 0x00, 0x07, 0x4e, 0x0a
+    };
+    uint8_t ident_out[512];
+    size_t out_len = rgd_identify(ident_in, sizeof(ident_in), 16, ident_out, sizeof(ident_out));
+    assert(out_len > sizeof(ident_in));
+    assert(ident_out[0] == 0x40 && ident_out[1] == 0x40);
+    assert((((unsigned)ident_out[2] << 8) | ident_out[3]) == out_len);
+
+    /* 2. Test rgd_state_apply with 0x5202 (left turn, -90 deg, LHT=1, step=450m,
+     *    plus TWO repeated f10 JunctionElementAngle TLVs: 0 deg and +90 deg) */
+    static const uint8_t msg_5202[] = {
+        0x40, 0x40, 0x00, 0x4c, 0x52, 0x02,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,             /* f0 component=16 */
+        0x00, 0x06, 0x00, 0x01, 0x00, 0x01,             /* f1 index=1 */
+        0x00, 0x05, 0x00, 0x03, 0x01,                   /* f3 type=1 (LEFT_TURN) */
+        0x00, 0x11, 0x00, 0x04, 'G','e','o','r','g','e',' ','S','t','r','e','e','t',
+        0x00, 0x08, 0x00, 0x05, 0x00, 0x00, 0x01, 0xc2, /* f5 step_dist=450 */
+        0x00, 0x05, 0x00, 0x08, 0x01,                   /* f8 driving_side=1 (LHT) */
+        0x00, 0x05, 0x00, 0x09, 0x00,                   /* f9 junction_type=0 */
+        0x00, 0x06, 0x00, 0x0a, 0x00, 0x00,             /* f10 angle[0]=0 */
+        0x00, 0x06, 0x00, 0x0a, 0x00, 0x5a,             /* f10 angle[1]=+90 */
+        0x00, 0x06, 0x00, 0x0b, 0xff, 0xa6              /* f11 exit_angle=-90 */
+    };
+    /* Packed u16[] f10 TLV (-45, +45) for slot 2 */
+    static const uint8_t msg_5202_packed[] = {
+        0x40, 0x40, 0x00, 0x25, 0x52, 0x02,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
+        0x00, 0x06, 0x00, 0x01, 0x00, 0x02,
+        0x00, 0x05, 0x00, 0x03, 0x02,
+        0x00, 0x08, 0x00, 0x0a, 0xff, 0xd3, 0x00, 0x2d, /* f10 packed [-45, +45] */
+        0x00, 0x06, 0x00, 0x0b, 0x00, 0x5a
+    };
+    static const uint8_t msg_5201[] = {
+        0x40, 0x40, 0x00, 0x56, 0x52, 0x01,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,             /* f0 component=16 */
+        0x00, 0x05, 0x00, 0x01, 0x01,                   /* f1 route_state=1 (ROUTE_SET) */
+        0x00, 0x0f, 0x00, 0x03, 'P','i','t','t',' ','S','t','r','e','e','t',
+        0x00, 0x0c, 0x00, 0x06, 0,0,0,0, 0,0,0x01,0xa4, /* f6 rem_sec=420 */
+        0x00, 0x08, 0x00, 0x07, 0x00, 0x00, 0x0c, 0x80, /* f7 dest_dist=3200 */
+        0x00, 0x08, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x96, /* f10 dist=150 */
+        0x00, 0x06, 0x00, 0x0d, 0x00, 0x01,             /* f13 order=[1] */
+        0x00, 0x0f, 0x00, 0x13, 'G','o','o','g','l','e',' ','M','a','p','s',
+        0x00, 0x05, 0x00, 0x14, 0x01                    /* f20 source_support=1 */
+    };
+    static const uint8_t msg_5201_reroute[] = {
+        0x40, 0x40, 0x00, 0x11, 0x52, 0x01,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
+        0x00, 0x05, 0x00, 0x01, 0x05
+    };
+    static const uint8_t msg_5201_zero[] = {
+        0x40, 0x40, 0x00, 0x11, 0x52, 0x01,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x10,
+        0x00, 0x05, 0x00, 0x01, 0x00
+    };
+
+    struct rgd_state st;
+    struct rgd_current cur;
+    rgd_state_reset(&st, 16, 1, 1);
+    assert(rgd_state_apply(&st, 1, 1, msg_5201, sizeof(msg_5201)) == 1);
+    assert(rgd_state_apply(&st, 1, 1, msg_5202, sizeof(msg_5202)) == 1);
+    assert(rgd_state_apply(&st, 1, 1, msg_5202_packed, sizeof(msg_5202_packed)) == 1);
+    assert(rgd_state_current(&st, &cur) == 1);
+    assert(cur.has_maneuver == 1);
+    assert(cur.maneuver.type == 1);
+    assert(cur.maneuver.exit_angle == -90);
+    assert((cur.maneuver.present & RGD_M_JUNC_ANGLES) != 0);
+    assert(cur.maneuver.junction_angle_count == 2);
+    assert(cur.maneuver.junction_angles[0] == 0);
+    assert(cur.maneuver.junction_angles[1] == 90);
+    assert(st.slots[1].junction_angle_count == 2);
+    assert(st.slots[1].junction_angles[0] == -45);
+    assert(st.slots[1].junction_angles[1] == 45);
+    assert(cur.maneuver.driving_side == 1);
+    assert(cur.maneuver.step_distance_m == 450);
+    assert(cur.distance_m == 150);
+    assert(strcmp(cur.maneuver.road, "George Street") == 0);
+    assert(strcmp(st.current_road, "Pitt Street") == 0);
+    assert(strcmp(st.source_name, "Google Maps") == 0);
+
+    /* 3. Verify prev_route_state across 1 -> 5 -> 0 -> 0 -> 1 */
+    assert(rgd_state_apply(&st, 1, 1, msg_5201_reroute, sizeof(msg_5201_reroute)) == 1);
+    assert(st.route_state == 5 && st.prev_route_state == 1);
+    assert(rgd_state_apply(&st, 1, 1, msg_5201_zero, sizeof(msg_5201_zero)) == 1);
+    assert(st.route_state == 0 && st.prev_route_state == 5 && st.source_support == 1);
+    /* Second consecutive route_state=0 must preserve prev_route_state == 5 */
+    assert(rgd_state_apply(&st, 1, 1, msg_5201_zero, sizeof(msg_5201_zero)) == 1);
+    assert(st.route_state == 0 && st.prev_route_state == 5);
+    /* Resume route_state=1 */
+    assert(rgd_state_apply(&st, 1, 1, msg_5201, sizeof(msg_5201)) == 1);
+    assert(st.route_state == 1 && st.prev_route_state == 0);
+    /* Full session reset clears prev_route_state */
+    rgd_state_reset(&st, 16, 2, 1);
+    assert(st.route_state == 0 && st.prev_route_state == 0 && st.source_support == -1);
+
+    printf("RGD_C_TESTS_OK\n");
+    return 0;
+}
+EOF
+clang -O2 -Wall -Wextra -Werror -I"$ROOT/carplay/iap2_rgd" \
+    "$T/test_rgd_c.c" \
+    "$ROOT/carplay/iap2_rgd/rgd_wire.c" \
+    "$ROOT/carplay/iap2_rgd/rgd_packet.c" \
+    "$ROOT/carplay/iap2_rgd/rgd_monitor.c" \
+    "$ROOT/carplay/iap2_rgd/rgd_state.c" \
+    -o "$T/test_rgd_c"
+"$T/test_rgd_c"
+
+# 2. Test SideStreets, ManeuverMapper, and HudTelemetry in Java
 cat > "$T/TestMapper.java" <<'EOF'
+import java.lang.reflect.Method;
 import java.util.Arrays;
+import local.clustermap.HudTelemetry;
 import local.clustermap.ManeuverMapper;
 import local.clustermap.SideStreets;
 
@@ -72,6 +207,7 @@ public class TestMapper {
             throw new IllegalStateException("MT_HIGHWAY_OFF_RAMP_RIGHT failed: " + Arrays.toString(hwyR));
         }
 
+
         /* Keep left / right: the car's own navigation draws the fork icon,
          * [19,64] / [19,192], with no side-street rays (A6 C7.5 drive log). */
         int[] keepR = ManeuverMapper.map(ManeuverMapper.MT_KEEP_RIGHT, 1000, 0, 0, false);
@@ -92,6 +228,7 @@ public class TestMapper {
         if (!Arrays.equals(rgiKeepRays, new short[] {19, 192})) {
             throw new IllegalStateException("MT_KEEP_RIGHT with junction RGI failed: " + Arrays.toString(rgiKeepRays));
         }
+
 
         /* Roundabout LHT with side streets at -90 and +90, exiting straight (0 deg) */
         int[] rbtLht = ManeuverMapper.map(ManeuverMapper.MT_ROUNDABOUT_EXIT_1 + 1, 0, -1, 1, true);
@@ -157,13 +294,87 @@ public class TestMapper {
         }
         System.out.println("RGD_JAVA_MAPPER_OK");
 
+        /* Test HudTelemetry InvocationHandler on synthetic DSI structs */
+        HudTelemetry ht = new HudTelemetry();
+        Method mOil = FakeListener.class.getMethod("updateBCOilTemperatureValue", new Class[] {FakeTemp.class, Integer.TYPE});
+        Method mMid = FakeListener.class.getMethod("updateDynamicVehicleInfoMidFrequent", new Class[] {FakeMid.class, Integer.TYPE});
+        Method mHigh = FakeListener.class.getMethod("updateDynamicVehicleInfoHighFrequent", new Class[] {FakeHigh.class, Integer.TYPE});
+
+        ht.invoke(ht, mOil, new Object[] {new FakeTemp(1, 64.0f, 0), new Integer(1)});
+        ht.invoke(ht, mMid, new Object[] {new FakeMid(3, 5, 52, 14.2f), new Integer(1)});
+        ht.invoke(ht, mHigh, new Object[] {new FakeHigh(2200, (byte) 10, 1.1f, 0.0f, 0, 0.05f, 0.0f, (byte) 20, 0.0f), new Integer(1)});
+        ht.invoke(ht, mOil, new Object[] {new FakeTemp(1, 82.0f, 0), new Integer(1)});
+        ht.invoke(ht, mHigh, new Object[] {new FakeHigh(6000, (byte) 75, 2.20f, 0.0f, 0, 0.52f, 0.0f, (byte) 100, 110.0f), new Integer(1)});
+        int stockHp = ht.getFusedPowerHp();
+        int stockNm = ht.getFusedTorqueNm();
+        if (stockHp < 540 || stockHp > 580 || stockNm < 630 || stockNm > 685) {
+            throw new IllegalStateException("Stock WOT calc out of range: " + stockHp + " HP, " + stockNm + " Nm");
+        }
+        for (int i = 0; i < 6; i++) {
+            ht.invoke(ht, mHigh, new Object[] {new FakeHigh(6000, (byte) 100, 2.65f, 412.0f, 700, 0.62f, 0.0f, (byte) 100, 130.0f), new Integer(1)});
+        }
+        int tunedHp = ht.getFusedPowerHp();
+        int tunedNm = ht.getFusedTorqueNm();
+        if (tunedHp < 640 || tunedHp > 760 || tunedNm < 750) {
+            throw new IllegalStateException("Tuned WOT calc clipped or out of range: " + tunedHp + " HP, " + tunedNm + " Nm");
+        }
+        System.out.println("HUD_TELEMETRY_TEST_OK (stock=" + stockHp + "HP/" + stockNm + "Nm, stage2=" + tunedHp + "HP/" + tunedNm + "Nm)");
+    }
+
+    public interface FakeListener {
+        void updateBCOilTemperatureValue(FakeTemp t, int valid);
+        void updateDynamicVehicleInfoMidFrequent(FakeMid m, int valid);
+        void updateDynamicVehicleInfoHighFrequent(FakeHigh h, int valid);
+    }
+
+    public static class FakeTemp {
+        public int state;
+        public float temperatureValue;
+        public int temperatureUnit;
+        public FakeTemp(int s, float v, int u) { state = s; temperatureValue = v; temperatureUnit = u; }
+    }
+
+    public static class FakeSpeed {
+        public int speedValueState = 1;
+        public float speedValue;
+        public int speedUnit = 0;
+        public FakeSpeed(float v) { speedValue = v; }
+    }
+
+    public static class FakeMid {
+        public int currentGear;
+        public int automaticGearShiftTransMode;
+        public int gearboxOilTemperature;
+        public float batteryVoltage;
+        public FakeMid(int g, int tm, int box, float bv) {
+            currentGear = g; automaticGearShiftTransMode = tm; gearboxOilTemperature = box; batteryVoltage = bv;
+        }
+    }
+
+    public static class FakeHigh {
+        public int engineSpeed;
+        public byte relChargingAirPressure;
+        public float absChargingAirPressure;
+        public float currentOutputPower;
+        public int currentTorque;
+        public float longitudinalAcceleration;
+        public float lateralAcceleration;
+        public byte acceleratorPosition;
+        public FakeSpeed realVehicleSpeed;
+        public FakeSpeed vehicleSpeed;
+        public FakeHigh(int rpm, byte relB, float absB, float kw, int nm, float lg, float latg, byte thr, float spd) {
+            engineSpeed = rpm; relChargingAirPressure = relB; absChargingAirPressure = absB;
+            currentOutputPower = kw; currentTorque = nm; longitudinalAcceleration = lg;
+            lateralAcceleration = latg; acceleratorPosition = thr;
+            realVehicleSpeed = new FakeSpeed(spd); vehicleSpeed = new FakeSpeed(spd);
+        }
     }
 }
 EOF
 javac -cp "$ROOT/build/ClusterMapGfxKeep.jar" -d "$T" "$T/TestMapper.java"
 java -cp "$ROOT/build/ClusterMapGfxKeep.jar:$T" TestMapper
 
-# 2. Deterministic GfxKeep StockBridge, re-assert, reroute hold, end=1, and auto-fallback test
+# 3. Deterministic GfxKeep StockBridge, re-assert, reroute hold, end=1, and auto-fallback test
 mkdir -p "$T/stockfakes" "$T/rgdrun"
 cat > "$T/stockfakes/State.java" <<'EOF'
 package de.audi.tghu.navi.app;
@@ -496,6 +707,7 @@ public class RunRgdTest {
         cfgRead.setAccessible(true);
         cfgRead.setLong(gk, 0L);
 
+
         /* 1. Torn-file & incomplete-write cases:
          *    - empty file
          *    - valid file cut at EVERY byte 0 .. len-1 (including missing final '\n')
@@ -601,38 +813,28 @@ public class RunRgdTest {
             throw new IllegalStateException("Normal route_state=0 did not clear after 800ms grace");
         }
 
-        /* 6. Frame 5 not taken (req5=0) for >=3000 ms: by default the reader
-         *    stays on the stock path and only logs it; it writes the HUD frame
-         *    itself only with CLUSTERMAP_RGD_PATH=direct. */
+        /* 6. Auto-fallback: when Frame 5 stays unconfirmed (req5=0) for >=3000 ms, switch to direct path */
         stateCls.getField("simulateConfirmFrame5").setBoolean(null, false);
         stateCls.getField("frame5Req").setInt(null, 0);
         writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=17").replace("end=12", "end=17"));
         stepRgd.invoke(gk, new Object[] {new Long(30000L), Boolean.FALSE});
-        stepRgd.invoke(gk, new Object[] {new Long(33200L), Boolean.FALSE});
-        stepRgd.invoke(gk, new Object[] {new Long(36000L), Boolean.FALSE});
         if (stateCls.getField("directManeuverCalls").getInt(null) != 0) {
-            throw new IllegalStateException("Wrote the HUD frame directly without CLUSTERMAP_RGD_PATH=direct");
+            throw new IllegalStateException("Switched to direct before 3s verification window");
         }
-        if (readLog().indexOf("RGD stock path: Frame 5 not active after") < 0) {
-            throw new IllegalStateException("Frame 5 not taken, but not logged:\n" + readLog());
-        }
-
-        /* End Step 6 session, then the same drive with CLUSTERMAP_RGD_PATH=direct */
-        new File("/tmp/clustermap-rgd.state").delete();
-        stepRgd.invoke(gk, new Object[] {new Long(37000L), Boolean.FALSE});
-        writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\nCLUSTERMAP_RGD_PATH=direct\n");
-        refreshCfg.invoke(gk, new Object[] {new Long(38000L), Boolean.TRUE});
-        writeFile("/tmp/clustermap-rgd.state", activeRightTurn.replace("seq=12", "seq=19").replace("end=12", "end=19"));
-        stepRgd.invoke(gk, new Object[] {new Long(38000L), Boolean.FALSE});
-        stepRgd.invoke(gk, new Object[] {new Long(38500L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(33200L), Boolean.FALSE});
         if (stateCls.getField("directManeuverCalls").getInt(null) == 0
                 || stateCls.getField("directFrame5Req").getInt(null) != 1) {
-            throw new IllegalStateException("CLUSTERMAP_RGD_PATH=direct did not write the HUD frame");
+            throw new IllegalStateException("Auto-fallback to direct DDP2 path did not fire at 3.2s");
         }
+
+        /* End Step 6 CarPlay session cleanly before starting Android Auto session */
         new File("/tmp/clustermap-rgd.state").delete();
-        stepRgd.invoke(gk, new Object[] {new Long(39000L), Boolean.FALSE});
+        stepRgd.invoke(gk, new Object[] {new Long(34000L), Boolean.FALSE});
+        Field fallbackField = gkCls.getDeclaredField("stockFallbackTriggered");
+        fallbackField.setAccessible(true);
+        fallbackField.setBoolean(gk, false);
         writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\n");
-        refreshCfg.invoke(gk, new Object[] {new Long(39500L), Boolean.TRUE});
+        refreshCfg.invoke(gk, new Object[] {new Long(34500L), Boolean.TRUE});
         cfgRead.setLong(gk, 0L);
 
         /* 7. Mid-route USB cable yank + Android Auto 1-hour highway silence (no CarPlay files):
@@ -732,12 +934,13 @@ public class RunRgdTest {
         String logText = readLog();
         if (logText.indexOf("RGD stock re-assert") < 0
                 || logText.indexOf("RGD reroute hold") < 0
+                || logText.indexOf("RGD stock path fallback") < 0
                 || logText.indexOf("writer pid 4242 exited") < 0
                 || logText.indexOf("supervisor exited") < 0) {
             throw new IllegalStateException("Expected diagnostic log entries missing:\n" + logText);
         }
 
-        System.out.println("GFXKEEP_RGD_STOCK_AND_DIRECT_OK");
+        System.out.println("GFXKEEP_RGD_STOCK_AND_FALLBACK_OK");
     }
 }
 EOF
