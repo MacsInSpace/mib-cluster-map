@@ -308,7 +308,7 @@ public final class HudTelemetry implements InvocationHandler {
         if (viewOptionsLogged || vo == null) return;
         viewOptionsLogged = true;
         try {
-            GfxKeep.logTelemetry(System.currentTimeMillis(), "HudTelemetry HighFreqViewOptions=" + vo.toString());
+            GfxKeep.logTelemetry(System.currentTimeMillis(), new StringBuffer("HudTelemetry HighFreqViewOptions=").append(vo.toString()).toString());
         } catch (Throwable ignored) {
         }
     }
@@ -317,7 +317,7 @@ public final class HudTelemetry implements InvocationHandler {
         if (midViewOptionsLogged || vo == null) return;
         midViewOptionsLogged = true;
         try {
-            GfxKeep.logTelemetry(System.currentTimeMillis(), "HudTelemetry MidFreqViewOptions=" + vo.toString());
+            GfxKeep.logTelemetry(System.currentTimeMillis(), new StringBuffer("HudTelemetry MidFreqViewOptions=").append(vo.toString()).toString());
         } catch (Throwable ignored) {
         }
     }
@@ -326,7 +326,7 @@ public final class HudTelemetry implements InvocationHandler {
         if (bcViewOptionsLogged || vo == null) return;
         bcViewOptionsLogged = true;
         try {
-            GfxKeep.logTelemetry(System.currentTimeMillis(), "HudTelemetry BCViewOptions=" + vo.toString());
+            GfxKeep.logTelemetry(System.currentTimeMillis(), new StringBuffer("HudTelemetry BCViewOptions=").append(vo.toString()).toString());
         } catch (Throwable ignored) {
         }
     }
@@ -335,7 +335,7 @@ public final class HudTelemetry implements InvocationHandler {
         if (dcViewOptionsLogged || vo == null) return;
         dcViewOptionsLogged = true;
         try {
-            GfxKeep.logTelemetry(System.currentTimeMillis(), "HudTelemetry DCViewOptions=" + vo.toString());
+            GfxKeep.logTelemetry(System.currentTimeMillis(), new StringBuffer("HudTelemetry DCViewOptions=").append(vo.toString()).toString());
         } catch (Throwable ignored) {
         }
     }
@@ -740,7 +740,10 @@ public final class HudTelemetry implements InvocationHandler {
         else if (transMode == 4 || transMode == 1) prefix = "D";
         else if (gear > 0) prefix = "G";
         if (gear > 0 && gear <= 8) {
-            return prefix + gear;
+            StringBuffer sb = new StringBuffer();
+            sb.append(prefix);
+            sb.append(gear);
+            return sb.toString();
         }
         return prefix;
     }
@@ -816,7 +819,7 @@ public final class HudTelemetry implements InvocationHandler {
                         }
                     }
                 } catch (Throwable t) {
-                    GfxKeep.logTelemetry(now, "HudTelemetry DSICarVehicleStates bind note: " + t);
+                    GfxKeep.logTelemetry(now, new StringBuffer("HudTelemetry DSICarVehicleStates bind note: ").append(t).toString());
                 }
             }
 
@@ -854,7 +857,7 @@ public final class HudTelemetry implements InvocationHandler {
                         GfxKeep.logTelemetry(now, "HudTelemetry: bound DSICarKombi (attrs 4,30,31,63,64,65,82)");
                     }
                 } catch (Throwable t) {
-                    GfxKeep.logTelemetry(now, "HudTelemetry DSICarKombi bind note: " + t);
+                    GfxKeep.logTelemetry(now, new StringBuffer("HudTelemetry DSICarKombi bind note: ").append(t).toString());
                 }
             }
         } catch (Throwable ignored) {
@@ -878,12 +881,21 @@ public final class HudTelemetry implements InvocationHandler {
         if (centis < 0) centis = 0;
         int sec = centis / 100;
         int rem = centis % 100;
-        return sec + "." + (rem < 10 ? "0" : "") + rem;
+        StringBuffer sb = new StringBuffer();
+        sb.append(sec);
+        sb.append('.');
+        if (rem < 10) sb.append('0');
+        sb.append(rem);
+        return sb.toString();
     }
 
     private static String format1Dec(float v) {
         if (v < 0.0f) return "0.0";
         int t10 = (int) (v * 10.0f + 0.5f);
-        return (t10 / 10) + "." + (t10 % 10);
+        StringBuffer sb = new StringBuffer();
+        sb.append(t10 / 10);
+        sb.append('.');
+        sb.append(t10 % 10);
+        return sb.toString();
     }
 }
