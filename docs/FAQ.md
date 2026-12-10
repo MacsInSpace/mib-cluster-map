@@ -62,7 +62,7 @@ the logs from a first drive). These install without a trial line:
   iPhone's route is hidden from the car there, as on VW `K3342`); Chinese VW `P0627`;
   Porsche `K5126`, `K5137`, `K4196`, US `K5136`, `K5186`. Not the `K21xx`
   trains, whose CarPlay library is laid out differently.
-  On the Audi cockpits with a 1440×455 window (A4 B9, A3, Q2, TT) CarPlay
+  On the Audi cockpits with a 1440×455 window (A4 B9, Q5 FY, A3, Q2) CarPlay
   starts from v1.2.20: before it, the iPhone ended the session at once
   because the size was odd (#301).
 - Same Android Auto program and CarPlay library as a car-tested train, so
