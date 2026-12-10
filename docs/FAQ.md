@@ -826,6 +826,8 @@ In `gal_dualscreen.conf`, then install again and plug the iPhone in again:
 
 Yes, once after installing: **Forget This Car** in the iPhone's CarPlay
 settings, then plug it in again, so it learns about the cockpit display.
+on the phone: 
+Settings - General - CarPlay - > - forget this car
 
 </details>
 
