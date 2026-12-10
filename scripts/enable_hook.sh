@@ -1050,7 +1050,7 @@ else
         chmod 755 "$PRELOAD_WRITE_DIR/libcarplay_cluster.so.new" "$PRELOAD_WRITE_DIR/carplay_cluster.sh" && \
         mv "$PRELOAD_WRITE_DIR/libcarplay_cluster.so.new" "$PRELOAD_WRITE_DIR/libcarplay_cluster.so" && CARPLAY_OK=1
     if [ "$CARPLAY_OK" -eq 1 ]; then
-        printf '%s\n' "${CARD_ROOT%/*}" > "$PRELOAD_WRITE_DIR/carplay_sd_root"
+        echo "${CARD_ROOT%/*}" > "$PRELOAD_WRITE_DIR/carplay_sd_root"
         echo "Installed the CarPlay map files to: $PRELOAD_WRITE_DIR"
         if [ "$AIRPLAY_BY_TRAIN" -eq 1 ]; then
             echo "CarPlay map: this unit's CarPlay library ($AIRPLAY_NOW bytes) is car-tested on $TRAIN."
