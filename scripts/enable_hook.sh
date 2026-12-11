@@ -2112,13 +2112,10 @@ else
 fi
 
 # ---- Java interface: Android Auto cover art on the A3 8V cockpit (#195) ----
-# AAcoverart_hook.jar (kashavsehra, java/androidadio) takes the place of the
-# stock AndroidAuto2ListenerDistributor: it passes every Android Auto event
-# on as before, and also sends the playing track's cover art, title, artist,
-# album and playback time to the cockpit's media tab. AU37x lsd.sh loads
-# lsd.jxe's own class first, so lsd_jar.sh also puts this one jar on the
-# Java launch line (-Xbootclasspath/p:), with lsd.sh checked and kept as
-# lsd.sh.before_AAcoverart_hook.jar; remove puts that line back.
+# AAcoverart_hook.jar (kashavsehra, java/androidadio) contains the optional
+# cover-art bridge and providers. A3JavaBootstrap.jar is the single listener
+# replacement shared with the separate view-sync module. AU37x lsd.sh loads
+# lsd.jxe's own class first, so only that bootstrap is prepended.
 # Added when the owner asks for it (CLUSTERMAP_AU37X_COVER=1; car-tested on
 # one A3 so far, so off by default), where profiles.conf says "aacover" AND
 # lsd.jxe is the build it was checked against. touch /tmp/aa_debug for a log
@@ -2128,6 +2125,7 @@ AC=`sed -n 's/^CLUSTERMAP_AU37X_COVER=\([a-z0-9]*\)[ 	]*$/\1/p' \
 AC_JAR=AAcoverart_hook.jar
 AC_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_aacover_added
 AC_WHY=
+AC_ACTIVE=0
 if [ "$AC" != 1 ]; then
     AC_WHY="off (CLUSTERMAP_AU37X_COVER=1 turns it on)"
 elif ! train_has "$PROFILES" "$TRAIN" aacover; then
@@ -2139,6 +2137,7 @@ elif [ ! -r "$CARD_ROOT/carplay/$AC_JAR" ] || [ ! -r "$LSD_SH" ] || [ ! -r "$CAR
 fi
 if [ -z "$AC_WHY" ]; then
     if sh "$CARD_ROOT/lsd_jar.sh" add $AC_JAR "$CARD_ROOT/carplay/$AC_JAR"; then
+        AC_ACTIVE=1
         if mount -uw /mnt/app 2>/dev/null; then
             : > "$AC_MARKER"
             mount -ur /mnt/app 2>/dev/null || true
@@ -2159,6 +2158,89 @@ else
         *_AU37x_*) echo "Android Auto cover art: not installed, $AC_WHY." ;;
     esac
 fi
+
+# ---- Java interface: Virtual Cockpit VIEW button sync on A3 8V (AU37x) -----
+# VCViewSwitch.jar (kashavsehra, java/vcviewswitch) detects Virtual Cockpit view
+# changes (Classic, Large, Sport) via BAP FctID 54 / ClusterService and writes
+# the active view to /tmp/gal_view so the hook switches per-view insets
+# automatically. Completely independent of CLUSTERMAP_AU37X_COVER.
+VS=`sed -n 's/^CLUSTERMAP_VC_VIEW_SYNC=\([a-z0-9]*\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+VS_JAR=VCViewSwitch.jar
+VS_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_vcviewsync_added
+VS_WHY=
+VS_ACTIVE=0
+if [ "$VS" != 1 ]; then
+    VS_WHY="off (CLUSTERMAP_VC_VIEW_SYNC=1 turns it on)"
+elif ! train_has "$PROFILES" "$TRAIN" vcviewsync; then
+    VS_WHY="not made for $TRAIN"
+elif [ "`file_size /ifs/lsd.jxe`" != 60645336 ]; then
+    VS_WHY="this unit's interface (lsd.jxe, `file_size /ifs/lsd.jxe` bytes) is not the 60645336-byte build it was made for"
+elif [ ! -r "$CARD_ROOT/carplay/$VS_JAR" ] || [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then
+    VS_WHY="its files are not in this package"
+fi
+if [ -z "$VS_WHY" ]; then
+    if sh "$CARD_ROOT/lsd_jar.sh" add $VS_JAR "$CARD_ROOT/carplay/$VS_JAR"; then
+        VS_ACTIVE=1
+        if mount -uw /mnt/app 2>/dev/null; then
+            : > "$VS_MARKER"
+            mount -ur /mnt/app 2>/dev/null || true
+        fi
+        echo "Virtual Cockpit view sync: on; steering-wheel VIEW button switches per-view insets automatically (after a reboot)."
+        if ! grep -q '^GAL_SECONDARY_LARGE_INSETS=' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null &&
+           ! grep -q '^GAL_SECONDARY_SPORT_INSETS=' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null; then
+            echo "NOTE: CLUSTERMAP_VC_VIEW_SYNC=1 is on, but GAL_SECONDARY_LARGE_INSETS and"
+            echo "      GAL_SECONDARY_SPORT_INSETS are still commented out in gal_dualscreen.conf."
+            echo "      Uncomment them so the hook applies per-view insets when the view changes."
+        fi
+    else
+
+        echo "WARNING: could not add $VS_JAR; lsd.sh is unchanged." >&2
+    fi
+elif [ -f "$VS_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $VS_JAR; then
+    if sh "$CARD_ROOT/lsd_jar.sh" remove $VS_JAR; then
+        if mount -uw /mnt/app 2>/dev/null; then rm -f "$VS_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
+        echo "Virtual Cockpit view sync: removed, $VS_WHY."
+    else
+        echo "WARNING: could not remove $VS_JAR; lsd.sh is unchanged." >&2
+    fi
+else
+    case "$TRAIN" in
+        *_AU37x_*) echo "Virtual Cockpit view sync: not installed, $VS_WHY." ;;
+    esac
+fi
+
+# Both optional modules use the same listener replacement, but their feature
+# jars and settings remain independent. Keep the bootstrap while either
+# module is active (or while a failed removal left its marker behind).
+A3_JAR=A3JavaBootstrap.jar
+A3_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_a3java_added
+A3_ACTIVE=0
+if [ "$AC_ACTIVE" -eq 1 ] || [ "$VS_ACTIVE" -eq 1 ] ||
+   [ -f "$AC_MARKER" ] || [ -f "$VS_MARKER" ]; then
+    A3_ACTIVE=1
+fi
+if [ "$A3_ACTIVE" -eq 1 ]; then
+    if sh "$CARD_ROOT/lsd_jar.sh" add $A3_JAR "$CARD_ROOT/carplay/$A3_JAR"; then
+        if mount -uw /mnt/app 2>/dev/null; then
+            : > "$A3_MARKER"
+            mount -ur /mnt/app 2>/dev/null || true
+        fi
+    else
+        echo "WARNING: could not add $A3_JAR; optional A3 Java features may not start." >&2
+    fi
+elif [ -f "$A3_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $A3_JAR; then
+    if sh "$CARD_ROOT/lsd_jar.sh" remove $A3_JAR; then
+        if mount -uw /mnt/app 2>/dev/null; then
+            rm -f "$A3_MARKER"
+            mount -ur /mnt/app 2>/dev/null || true
+        fi
+    else
+        echo "WARNING: could not remove $A3_JAR; lsd.sh is unchanged." >&2
+    fi
+fi
+
+
 
 # ---- CarPlay map: keep it when the iPhone starts a route --------------------
 # CLUSTERMAP_CARPLAY_HIDE_NAV=1: the CarPlay hook does not pass on to the car

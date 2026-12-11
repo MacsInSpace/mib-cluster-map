@@ -16,4 +16,3 @@ javac --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
     -d "$T" "$ROOT/tools/WheelZoomCheck.java" "$ROOT/tools/GfxKeepCheck.java"
 java -Xverify:all --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
     -cp "$T" GfxKeepCheck "$ROOT/build/ClusterMapGfxKeep.jar" "$1"
-

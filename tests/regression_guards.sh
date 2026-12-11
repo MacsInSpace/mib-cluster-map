@@ -70,15 +70,20 @@ for t in `cat tests/hwdecode.allow`; do
     grep "^train $t " config/profiles.conf | grep -q ' hwdecode' || bad "tests/hwdecode.allow lists $t, which has no hwdecode word"
 done
 grep -q 'strcmp(val, "hw") == 0' player/opengl_gpu.cc || bad "the player must read anything but hw (auto too) as software"
-# #195: the A3 cover art ships off, only on the train it was made for, and
-# only its own jar may edit lsd.sh on AU37x (never NavActiveIgnore).
+# #195: A3 cover art ships off and only on its tested train. Cover art and
+# view sync use separate modules and share one lsd.sh bootstrap replacement.
 grep -q '^#CLUSTERMAP_AU37X_COVER=1$' config/gal_dualscreen.conf && ! grep -q '^CLUSTERMAP_AU37X_COVER=' config/gal_dualscreen.conf ||
     bad "config/gal_dualscreen.conf must ship CLUSTERMAP_AU37X_COVER commented out"
+grep -q '^#CLUSTERMAP_VC_VIEW_SYNC=1$' config/gal_dualscreen.conf && ! grep -q '^CLUSTERMAP_VC_VIEW_SYNC=' config/gal_dualscreen.conf ||
+    bad "config/gal_dualscreen.conf must ship CLUSTERMAP_VC_VIEW_SYNC commented out"
 [ "`grep '^train ' config/profiles.conf | grep ' aacover' | awk '{print $2}'`" = MHI2_ER_AU37x_P5089 ] ||
     bad "aacover is only for MHI2_ER_AU37x_P5089 until another car tests it"
-grep -q '^PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-AAcoverart_hook.jar}$' scripts/lsd_jar.sh ||
-    bad "lsd_jar.sh may edit an AU37x lsd.sh for the cover-art jar only"
+[ "`grep '^train ' config/profiles.conf | grep ' vcviewsync' | awk '{print $2}'`" = MHI2_ER_AU37x_P5089 ] ||
+    bad "vcviewsync is only for MHI2_ER_AU37x_P5089 until another car tests it"
+grep -q '^PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-A3JavaBootstrap.jar}$' scripts/lsd_jar.sh ||
+    bad "only the shared A3 bootstrap may edit an AU37x lsd.sh"
 grep -q 'AAcoverart_hook.jar' build_local.sh || bad "build_local.sh does not pack AAcoverart_hook.jar"
+grep -q 'A3JavaBootstrap.jar' build_local.sh || bad "build_local.sh does not pack A3JavaBootstrap.jar"
 # #290: a make line's window beats the display manager only on a train an
 # owner drove with that window (K0730 xmjava); everywhere else the display
 # manager's window 33 stays first, and an owner's GAL_PLAYER_WINDOW beats both.
@@ -180,7 +185,7 @@ grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
 # 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
 #     must start over past a cap; a new one is listed here with how it is
 #     capped, or this fails.
-LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log carplay_cluster.log stream-player-carplay.log"
+LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log"
 for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
     case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
         *" $L "*) ;;
@@ -191,7 +196,7 @@ grep -q 'GAL_HOOK_LOG_MAX_MB_DEFAULT' src/gal_hook.c || bad "the hook log lost i
 grep -q 'PLAYER_LOG_MAX_BYTES' src/vc_player_mgr.c || bad "the player log lost its cap"
 grep -q 'O_TRUNC : O_APPEND' carplay/carplay_launcher.c || bad "carplay_cluster.log lost its cap"
 grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carplay.log lost its cap"
-[ `grep -rl 'capped.length() > 65536L' java/androidadio/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
+[ `grep -rl 'capped.length() > 65536L' java/androidadio/src java/a3bootstrap/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
 grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
 for J in WheelZoom CarKey TelKey MediaText WheelKeys CallLog HeaterKey; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
 #grep -q 'LOG_MAX = ' java/wheelzoom/src/local/clustermap/WheelZoom.java || bad "clustermap-wheelzoom.log lost its cap"
