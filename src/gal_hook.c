@@ -88,13 +88,13 @@ static int g_aap_minor_overridden;
 static int g_cluster_input;
 static int g_log_fd = -1;
 
-static int parse_hex_payload(const char *value, unsigned char *out, unsigned *out_len)
+static int parse_hex_payload(const char *value, unsigned char *out, size_t capacity, unsigned *out_len)
 {
     unsigned n = 0;
     while (value != NULL && value[0] != '\0') {
         unsigned v;
         char a = value[0], b = value[1];
-        if (b == '\0' || sscanf(value, "%2x", &v) != 1 || n >= 15u) return 0;
+        if (b == '\0' || sscanf(value, "%2x", &v) != 1 || n >= capacity) return 0;
         if (!((a >= '0' && a <= '9') || (a >= 'a' && a <= 'f') || (a >= 'A' && a <= 'F')) ||
             !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F'))) return 0;
         out[n++] = (unsigned char)v;
@@ -403,7 +403,8 @@ static void load_environment(void)
     if (value != NULL) g_config.ui_theme = (unsigned)strtoul(value, NULL, 0);
     value = getenv("GAL_SECONDARY_UI_CONFIG_HEX");
     if (value != NULL && !parse_hex_payload(value, g_config.ui_config_payload,
-                                             &g_config.ui_config_payload_len)) {
+                                              sizeof g_config.ui_config_payload,
+                                              &g_config.ui_config_payload_len)) {
         gal_hook_logf("event=config.ui_payload result=invalid value=%s", value);
     }
 }

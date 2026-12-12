@@ -666,7 +666,9 @@ static void apply_video_config_insets(void *vconf, const gal_secondary_config *c
         }
     }
 
-    if (hd_mode && payload_len > 15u) {
+    /* A full UiConfig cannot fit in GAL's 15-byte inline string. Use the
+     * existing serialized discovery path for long overrides at 800x480 too. */
+    if (payload_len > 15u) {
         g_ui_config_deferred_to_wire = 1;
         gal_hook_logf("event=video.insets result=deferred_to_wire tag=%s top=%u bottom=%u left=%u right=%u ui_theme=%u len=%zu",
                       context_tag, top, bottom, left, right, ui_theme, payload_len);
@@ -3015,7 +3017,8 @@ static queue_outgoing_fn g_queue_outgoing;
 /*
  * MessageRouter::queueOutgoing(this, channel, data, len)
  *
- * Only for the older receiver: Controller::sendServiceDiscoveryResponse
+ * For the older receiver or a UiConfig that does not fit inline:
+ * Controller::sendServiceDiscoveryResponse
  * serialises the response (marshallProto, message id 6) and hands it here
  * through the PLT (0x5cf48 in libautoreceiver_qnx.so.1), then frees its own
  * buffer -- queueOutgoing copies it into frames. So the rewritten copy is

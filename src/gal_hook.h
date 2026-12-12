@@ -29,7 +29,7 @@ typedef struct gal_secondary_config {
     unsigned insets_right;
     unsigned ui_theme;
     unsigned ui_config_payload_len;
-    unsigned char ui_config_payload[16];
+    unsigned char ui_config_payload[24];
     /* Margins inside the coded frame that the phone leaves empty; the player
      * crops them off. High-resolution modes leave cockpit-window pixels. */
     unsigned margin_width;

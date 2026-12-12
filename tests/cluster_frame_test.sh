@@ -25,6 +25,11 @@ trap 'rm -f "$TMP" "$TMP.new" "$TEST_BIN"' 0 1 2 15
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror \
     "$ROOT/tests/hd_frame_insets_test.c" -o "$TEST_BIN"
 "$TEST_BIN"
+if [ "$(uname -s)" = Linux ]; then
+    "${CC:-cc}" -D_GNU_SOURCE -O1 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+        "$ROOT/tests/explicit_ui_config_test.c" -o "$TEST_BIN"
+    "$TEST_BIN"
+fi
 {
     echo "GAL_PLAYER_WINDOW=800x480"
     echo "GAL_SECONDARY_WIDTH=800"
