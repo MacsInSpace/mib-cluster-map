@@ -135,9 +135,11 @@ build_java() {
     done
   fi
   if [ -z "$ASM_JAR" ]; then
-    for f in /usr/local/*/candidates/*/*/lib/asm-[0-9]*.jar /usr/share/java/asm-[0-9]*.jar /opt/*/lib/asm-[0-9]*.jar "$HOME"/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/*/*/asm-[0-9]*.jar "$HOME"/.m2/repository/org/ow2/asm/*/asm-[0-9]*.jar; do
-      [ -f "$f" ] && ASM_JAR=$f && break
-    done
+    # The newest one: StripFrames needs ASM 9 or later, and a Gradle cache
+    # can hold an old asm-6.0.jar beside a new one.
+    ASM_JAR=$(for f in /usr/local/*/candidates/*/*/lib/asm-[0-9]*.jar /usr/share/java/asm-[0-9]*.jar /opt/*/lib/asm-[0-9]*.jar "$HOME"/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/*/*/asm-[0-9]*.jar "$HOME"/.m2/repository/org/ow2/asm/*/asm-[0-9]*.jar; do
+      if [ -f "$f" ]; then echo "${f##*/asm-} $f"; fi
+    done | sort -V | tail -1 | cut -d' ' -f2-)
   fi
   [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
   # The AU57x steering-wheel zoom for the CarPlay map: a Java patch, built on
