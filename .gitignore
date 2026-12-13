@@ -3,8 +3,10 @@
 *.a
 *.so
 *.d
+*.class
 stream-player
 libgal_hook.so
+*.jar
 
 # Package & temporary directories
 dist/
@@ -13,6 +15,9 @@ bin/
 lib/
 backups/
 logs/
+TRANSFER/
+Transfer/
+transfer/
 *.log
 *.tmp
 *.h264

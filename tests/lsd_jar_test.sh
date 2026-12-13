@@ -106,9 +106,59 @@ au37x > "$T/au37x.sh"
 # NOT -Xbootclasspath/p: on VMOPTIONS before $J9 (which -Xbootclasspath:$BOOTCLASSPATH would overwrite).
 want37x="    \$J9 \$VMOPTIONS -Xbootclasspath:\$BOOTCLASSPATH -Xbootclasspath/p:$T/au37x/eso/hmi/lsd/jars/Test.jar -jxe:\$LSD_DIR/lsd.jxe &"
 want37x_upgrade="    \$J9 \$VMOPTIONS -Xbootclasspath:\$BOOTCLASSPATH -Xbootclasspath/p:$T/au37x-upgrade/eso/hmi/lsd/jars/Test.jar -jxe:\$LSD_DIR/lsd.jxe &"
-# The prepend is only for the cover-art jar; Test.jar stands in for it here.
+# Test.jar stands in for the one shared bootstrap here.
 export LSD_JAR_TEST_PREPEND=Test.jar
 cycle au37x "$T/au37x.sh" "$want37x"
+
+# The shared AU37x bootstrap prepend stays unique across repeated installs,
+# and duplicate exact tokens left by older installs are repaired on add.
+export LSD_JAR_TEST_PREPEND=A3JavaBootstrap.jar
+app="$T/au37x-bootstrap"
+lsd="$app/eso/hmi/lsd/lsd.sh"
+mkdir -p "$app/eso/hmi/lsd/jars"
+cp "$T/au37x.sh" "$lsd"
+run() { LSD_JAR_TEST_APP="$app" sh "$ROOT/scripts/lsd_jar.sh" "$@"; }
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x bootstrap: first add failed: $(cat "$T/out")"
+cp "$lsd" "$T/au37x-bootstrap.added"
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x bootstrap: second add failed: $(cat "$T/out")"
+cmp -s "$lsd" "$T/au37x-bootstrap.added" &&
+    ok "au37x bootstrap: repeated add changes nothing" ||
+    bad "au37x bootstrap: repeated add changed lsd.sh"
+bootstrap_token="-Xbootclasspath/p:$app/eso/hmi/lsd/jars/A3JavaBootstrap.jar"
+awk -v token="$bootstrap_token" '
+    /\$J9 / {
+        n = split($0, fields, /[ \t]+/)
+        count = 0
+        for (i = 1; i <= n; i++) if (fields[i] == token) count++
+        if (count != 1) bad = 1
+        lines++
+    }
+    END { exit (bad || lines == 0) ? 1 : 0 }' "$lsd" &&
+    ok "au37x bootstrap: exactly one prepend on every J9 line" ||
+    bad "au37x bootstrap: prepend count is not exactly one per J9 line"
+awk -v token="$bootstrap_token" '
+    /\$J9 / {
+        sub(/ -jxe:/, " " token " -jxe:")
+    }
+    { print }
+' "$lsd" > "$T/au37x-bootstrap.duplicate"
+mv "$T/au37x-bootstrap.duplicate" "$lsd"
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x bootstrap: duplicate cleanup add failed: $(cat "$T/out")"
+awk -v token="$bootstrap_token" '
+    /\$J9 / {
+        n = split($0, fields, /[ \t]+/)
+        count = 0
+        for (i = 1; i <= n; i++) if (fields[i] == token) count++
+        if (count != 1) bad = 1
+        lines++
+    }
+    END { exit (bad || lines == 0) ? 1 : 0 }' "$lsd" &&
+    ok "au37x bootstrap: duplicate prepends are deduplicated" ||
+    bad "au37x bootstrap: duplicate prepend remains after add"
+export LSD_JAR_TEST_PREPEND=Test.jar
 
 # Upgrade case: jar already exists in jars/ with same byte size, but lsd.sh
 # does NOT have the BOOTPREPEND line. add must still fix lsd.sh in place.
@@ -127,8 +177,29 @@ cmp -s "$lsd" "$T/au37x.sh" && ok "upgrade: remove restores original lsd.sh" || 
 if run loaded Test.jar; then bad "upgrade: loaded after remove"; else ok "upgrade: not loaded after remove"; fi
 [ -f "$lsd.before_Test" ] && ok "upgrade: backup lsd.sh.before_Test kept" || bad "upgrade: no backup"
 
-# Any other jar on AU37x (NavActiveIgnore, added by default on P5089) is only
-# copied into jars/: lsd.sh must stay byte for byte as it was.
+# Upgrade from the release where each A3 feature jar was independently
+# prepended. The new shared bootstrap must replace those two options.
+unset LSD_JAR_TEST_PREPEND
+app="$T/au37x-migrate"
+lsd="$app/eso/hmi/lsd/lsd.sh"
+mkdir -p "$app/eso/hmi/lsd/jars"
+legacy_aa="-Xbootclasspath/p:$app/eso/hmi/lsd/jars/AAcoverart_hook.jar"
+legacy_vs="-Xbootclasspath/p:$app/eso/hmi/lsd/jars/VCViewSwitch.jar"
+awk -v aa="$legacy_aa" -v vs="$legacy_vs" '
+    /\$J9 / { sub(/ -jxe:/, " " aa " " vs " -jxe:") }
+    { print }
+' "$T/au37x.sh" > "$lsd"
+run() { LSD_JAR_TEST_APP="$app" sh "$ROOT/scripts/lsd_jar.sh" "$@"; }
+run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 ||
+    bad "au37x migration: bootstrap add failed: $(cat "$T/out")"
+grep -Fq -- "$legacy_aa" "$lsd" && bad "au37x migration: old cover-art prepend remains"
+grep -Fq -- "$legacy_vs" "$lsd" && bad "au37x migration: old view-sync prepend remains"
+grep -Fq -- "-Xbootclasspath/p:$app/eso/hmi/lsd/jars/A3JavaBootstrap.jar" "$lsd" &&
+    ok "au37x migration: only shared bootstrap is prepended" ||
+    bad "au37x migration: shared bootstrap prepend missing"
+
+# Other jars on AU37x (NavActiveIgnore and the optional A3 feature modules)
+# are only copied into jars/: lsd.sh must stay byte for byte as it was.
 app="$T/au37x-other"
 lsd="$app/eso/hmi/lsd/lsd.sh"
 mkdir -p "$app/eso/hmi/lsd/jars"
@@ -139,7 +210,12 @@ run add NavActiveIgnore.jar "$T/Test.jar" > "$T/out" 2>&1 || bad "au37x other ja
 cmp -s "$lsd" "$T/au37x.sh" && ok "au37x other jar: lsd.sh not edited" || bad "au37x other jar: lsd.sh was edited"
 run remove NavActiveIgnore.jar > "$T/out" 2>&1 || bad "au37x other jar: remove failed: $(cat "$T/out")"
 cmp -s "$lsd" "$T/au37x.sh" && ok "au37x other jar: lsd.sh still the same after remove" || bad "au37x other jar: lsd.sh changed by remove"
-unset LSD_JAR_TEST_PREPEND
+for helper in AAcoverart_hook.jar VCViewSwitch.jar; do
+    run add "$helper" "$T/Test.jar" > "$T/out" 2>&1 || bad "au37x helper $helper: add failed: $(cat "$T/out")"
+    cmp -s "$lsd" "$T/au37x.sh" && ok "au37x helper $helper: lsd.sh not edited" || bad "au37x helper $helper: lsd.sh was edited"
+    run remove "$helper" > "$T/out" 2>&1 || bad "au37x helper $helper: remove failed: $(cat "$T/out")"
+    cmp -s "$lsd" "$T/au37x.sh" && ok "au37x helper $helper: lsd.sh unchanged after remove" || bad "au37x helper $helper: lsd.sh changed by remove"
+done
 
 for real in "$@"; do
     cycle real "$real" 'BOOTCLASSPATH="$BOOTCLASSPATH:/eso/hmi/lsd/jars/Test.jar"'

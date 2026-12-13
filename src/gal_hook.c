@@ -76,7 +76,7 @@ static gal_secondary_config g_config = {
     140u, 700u, 10000u,
     40u, 40u, 127u, 127u,
     0u, 0u, { 0 },
-    0u, 0u
+    0u, 0u, GAL_VC_VIEW_CLASSIC, { { 0 } }
 };
 static volatile int g_initialized;
 static int g_enabled;
@@ -648,7 +648,22 @@ int gal_hook_init(const gal_secondary_config *config)
     }
 
     if (config != NULL) {
+        unsigned i;
         g_config = *config;
+        g_view_default = config->active_view < GAL_VC_VIEW_COUNT ?
+            (int)config->active_view : VIEW_CLASSIC;
+        for (i = 0u; i < GAL_VC_VIEW_COUNT; ++i) {
+            if (config->view_insets[i].configured) {
+                g_view_raw[i][0] = config->view_insets[i].top;
+                g_view_raw[i][1] = config->view_insets[i].bottom;
+                g_view_raw[i][2] = config->view_insets[i].left;
+                g_view_raw[i][3] = config->view_insets[i].right;
+                g_view_set[i] = 1;
+                if (i != GAL_VC_VIEW_CLASSIC) g_views_on = 1;
+            }
+        }
+        if (g_view_default != VIEW_CLASSIC && !g_view_set[g_view_default])
+            g_view_default = VIEW_CLASSIC;
     } else {
         load_environment();
     }
@@ -696,6 +711,19 @@ int gal_hook_init(const gal_secondary_config *config)
                       par, 2u * band_margin_half, dpi, g_config.dpi, top, bottom, left, right,
                       g_config.insets_top, g_config.insets_bottom,
                       g_config.insets_left, g_config.insets_right);
+        unsigned i;
+        for (i = 0u; i < GAL_VC_VIEW_COUNT; ++i) {
+            if (g_config.view_insets[i].configured) {
+                unsigned t = g_config.view_insets[i].top, b = g_config.view_insets[i].bottom;
+                unsigned l = g_config.view_insets[i].left, r = g_config.view_insets[i].right;
+                unsigned bt = t > band_margin_half ? t - band_margin_half : 0u;
+                unsigned bb = b > band_margin_half ? b - band_margin_half : 0u;
+                g_config.view_insets[i].top = (bt * par + 5000u) / 10000u;
+                g_config.view_insets[i].bottom = (bb * par + 5000u) / 10000u;
+                g_config.view_insets[i].left = (l * par + 5000u) / 10000u;
+                g_config.view_insets[i].right = (r * par + 5000u) / 10000u;
+            }
+        }
     }
     g_enabled = environment_flag("GAL_DUALSCREEN_ENABLE");
     g_debug = environment_flag("GAL_DUALSCREEN_DEBUG");
@@ -827,6 +855,23 @@ int gal_hook_init(const gal_secondary_config *config)
                       g_view_set[1] ? "" : "off:", g_view_ins[1][0], g_view_ins[1][1], g_view_ins[1][2], g_view_ins[1][3],
                       g_view_set[2] ? "" : "off:", g_view_ins[2][0], g_view_ins[2][1], g_view_ins[2][2], g_view_ins[2][3]);
     }
+    if (!g_config.view_insets[GAL_VC_VIEW_CLASSIC].configured) {
+        g_config.view_insets[GAL_VC_VIEW_CLASSIC].top = g_config.insets_top;
+        g_config.view_insets[GAL_VC_VIEW_CLASSIC].bottom = g_config.insets_bottom;
+        g_config.view_insets[GAL_VC_VIEW_CLASSIC].left = g_config.insets_left;
+        g_config.view_insets[GAL_VC_VIEW_CLASSIC].right = g_config.insets_right;
+        g_config.view_insets[GAL_VC_VIEW_CLASSIC].configured = 1;
+    }
+    for (unsigned i = 0u; i < VIEW_COUNT; ++i) {
+        if (g_view_set[i]) {
+            g_config.view_insets[i].top = g_view_ins[i][0];
+            g_config.view_insets[i].bottom = g_view_ins[i][1];
+            g_config.view_insets[i].left = g_view_ins[i][2];
+            g_config.view_insets[i].right = g_view_ins[i][3];
+            g_config.view_insets[i].configured = 1;
+        }
+    }
+    g_config.active_view = (gal_vc_view)g_view_default;
     g_initialized = 1;
     gal_hook_logf(
         "event=init build=%s enabled=%d debug=%d second_sink=%d inject_meta=%d aap_minor=%u cluster_input=%d width=%u height=%u fps=%u dpi=%u insets=%u,%u,%u,%u ui_theme=%u viewing_distance=%u pixel_aspect_e4=%u qnx_displayable=%u vc_display=%u context=%u aap_display=%u service=%s",
@@ -944,6 +989,7 @@ int gal_hook_view_command(const char *line)
                 gal_hook_logf("event=views.switch to=%s result=not_configured", g_view_names[i]);
                 return -1;
             }
+            g_config.active_view = (gal_vc_view)i;
             return view_send(g_view_ins[i], g_view_names[i]);
         }
     if (sscanf(line, "%u,%u,%u,%u", &t, &b, &l, &r) == 4 && view_translate(t, b, l, r, ins))
@@ -1019,4 +1065,28 @@ static void gal_hook_destructor(void)
         close(g_log_fd);
         g_log_fd = -1;
     }
+}
+
+int gal_hook_set_active_view(gal_vc_view view)
+{
+    if (view >= GAL_VC_VIEW_COUNT) return -1;
+    gal_hook_logf("event=vc_view_switch view=%d", view);
+    g_config.active_view = view;
+    if (g_config.view_insets[view].configured) {
+        g_config.insets_top = g_config.view_insets[view].top;
+        g_config.insets_bottom = g_config.view_insets[view].bottom;
+        g_config.insets_left = g_config.view_insets[view].left;
+        g_config.insets_right = g_config.view_insets[view].right;
+        return gal_video_send_ui_config(g_config.insets_top, g_config.insets_bottom,
+                                        g_config.insets_left, g_config.insets_right,
+                                        g_config.ui_theme);
+    }
+    return 0;
+}
+
+int gal_hook_set_live_insets(unsigned top, unsigned bottom, unsigned left, unsigned right)
+{
+    unsigned ins[4];
+    if (!view_translate(top, bottom, left, right, ins)) return -1;
+    return view_send(ins, "live");
 }

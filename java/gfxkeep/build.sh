@@ -24,6 +24,18 @@ command -v javap >/dev/null && command -v jar >/dev/null || {
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/classes"
+ASM_JAR=${ASM_JAR:-}
+if [ -z "$ASM_JAR" ]; then
+  for _asm_candidate in /usr/share/java/asm.jar /usr/share/java/asm-all.jar /opt/gradle/lib/asm*.jar /usr/share/gradle/lib/asm*.jar; do
+    for f in $_asm_candidate; do [ -f "$f" ] && ASM_JAR=$f && break 2; done
+  done
+fi
+if [ -z "$ASM_JAR" ]; then
+  for f in /usr/local/*/candidates/*/*/lib/asm-[0-9]*.jar /usr/share/java/asm-[0-9]*.jar /opt/*/lib/asm-[0-9]*.jar "$HOME"/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/*/*/asm-[0-9]*.jar "$HOME"/.m2/repository/org/ow2/asm/*/asm-[0-9]*.jar; do
+    [ -f "$f" ] && ASM_JAR=$f && break
+  done
+fi
+[ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
 OURS=('de/audi/tghu/navi/app/cluster/UpdateGfxState.class' 'local/clustermap/GfxKeep.class' 'local/clustermap/ManeuverMapper.class' 'local/clustermap/SideStreets.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
@@ -49,8 +61,7 @@ else
         echo "Compiling with the host javac --release 8, then frames stripped to version 46"
         javac --release 8 -nowarn -encoding UTF-8 -d "$T/classes" "${SRCS[@]}"
         for c in "${OURS[@]}"; do
-            java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
-                "$ROOT/tools/StripFrames.java" "$T/classes/$c"
+            java -cp "$ASM_JAR:$ROOT/tools" StripFrames "$T/classes/$c"
         done
         HOW="host javac, frames stripped"
     fi
