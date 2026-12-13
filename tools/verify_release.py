@@ -71,6 +71,14 @@ def contents(zpath):
     version = re.sub(r"^MIB Cluster Map ", "", common.get("release", ""))
     print("     release %r" % common.get("release"))
 
+    # The licensed third-party jars every release ships (thirdparty/ in the
+    # repository). PR #253 once removed them from git and the build went on
+    # without them; a package without them has no Android Auto interface.
+    for jar in ("VCAndroidAuto.jar", "VCAndroidAutoMusic.jar", "VCAndroidAutoMusic_K3342.jar",
+                "VCAndroidAutoTurns.jar", "VCAndroidAutoTurns_K3342.jar",
+                "NavActiveIgnore.jar", "NavActiveIgnore_Audi.jar"):
+        check("ClusterMap/thirdparty/" + jar in names, "third-party %s present" % jar)
+
     script = read("ClusterMap/final/finalScript.sh")
     check(script is not None and common.get("FinalScript") == "./ClusterMap/final/finalScript.sh",
           "final script present and named")

@@ -210,6 +210,10 @@ package() {
   # The Audi build, for AU57x (thirdparty/navactiveignore-audi/README.md).
   cp "$ROOT"/thirdparty/navactiveignore-audi/NavActiveIgnore.jar "$D/thirdparty/NavActiveIgnore_Audi.jar" && \
      cp "$ROOT"/thirdparty/navactiveignore-audi/LICENSE "$D/thirdparty/NavActiveIgnore_Audi.LICENSE"
+  # The cp lines above go on past a missing file: stop here instead.
+  for j in VCAndroidAuto VCAndroidAutoMusic VCAndroidAutoMusic_K3342 VCAndroidAutoTurns VCAndroidAutoTurns_K3342 NavActiveIgnore NavActiveIgnore_Audi; do
+    [ -s "$D/thirdparty/$j.jar" ] || { echo "REJECTED: thirdparty/$j.jar missing (is it still tracked in git?)"; exit 1; }
+  done
   cp "$ROOT/scripts/lib_app_mount.sh" "$ROOT/scripts/hook_status.sh" "$ROOT/scripts/lib_resolve_hook_log.sh" \
      "$ROOT/scripts/lib_unit.sh" "$ROOT/scripts/window_fix.sh" \
      "$ROOT/scripts/lib_cluster_frame.sh" "$ROOT/scripts/full_frame.sh" "$ROOT/scripts/menu_switch.sh" \
