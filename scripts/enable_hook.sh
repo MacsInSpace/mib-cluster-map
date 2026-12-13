@@ -1918,8 +1918,10 @@ fi
 # WHEELZOOM_TRY_SIZES: lsd.jxe builds the wheelzoom jar passed
 # tests/wheelzoom_check.sh against but no car has run yet. There it goes on
 # only when the owner asks (1 or reverse), never with auto: K3341's
-# (44051746, GavinPlusPlus #156, 2026-11-25).
-WHEELZOOM_TRY_SIZES=44051746
+# (44051746, GavinPlusPlus #156, 2026-11-25); US A6/A7 C7.5 P3237's
+# (44046185, BizzyDave #230, 2026-12-14: also the wheel keys, media and TEL
+# classes' 30 classes and 43 members looked up by name, as on K3663).
+WHEELZOOM_TRY_SIZES="44051746 44046185"
 WHEELZOOM_REVERSE=$PRELOAD_WRITE_DIR/wheel_zoom_reverse
 WHEELZOOM_ID_FILE=$PRELOAD_WRITE_DIR/wheel_zoom_id
 # CLUSTERMAP_WHEEL_KEYS (0 | log | remap, with _NEXT / _PREV model ids): the

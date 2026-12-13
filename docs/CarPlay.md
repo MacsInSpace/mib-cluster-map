@@ -225,6 +225,16 @@ the replaced class, every reference, and the 6 methods it calls by name
 installer adds it only with `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` (or `reverse`),
 never with `auto` (`WHEELZOOM_TRY_SIZES` in enable_hook.sh).
 
+The US A6/A7 C7.5 `P3237` (`lsd.jxe` 44046185 bytes, BizzyDave #230) passes
+the same check from v1.2.21. Every class and member that the wheel keys, TEL
+key and media title look up by name is there as on `K3663`, and the replaced
+class differs from `K3663`'s only in its log-message numbers. The same jar
+carries those features, so `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` adds it there
+too, and then `CLUSTERMAP_WHEEL_KEYS`, `CLUSTERMAP_MEDIA_TEXT_*` and
+`CLUSTERMAP_TEL_KEY` can be tried
+([Settings](Settings.md)). Their button numbers can't be checked without a
+car: start with `CLUSTERMAP_WHEEL_KEYS=log`. Not car-tested yet.
+
 The Chinese A6/A7 C7.5 (`MHI2_CN_AU57x_K1006_2`, `lsd.jxe` 43229093 bytes)
 runs another navigation (`de/audi/tghu/navasia`) with no `CtxShown`, so
 that jar has nothing to replace there. `ClusterMapNavAsiaZoom.jar`

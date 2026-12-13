@@ -546,9 +546,12 @@ map on the cockpit, as it zooms the car's own map. `reverse` if it zooms
 the wrong way round, `0` to leave the roller to the car's map. Zooming in
 not working on some cars is being looked at (#171).
 
-**US A6/A7 `K3341`:** checked against that interface build, but not car-tested
-yet, so it goes on only when you ask: `1` (or `reverse`). `update_result.txt`
-says so.
+**US A6/A7 `K3341` and `P3237`:** checked against those interface builds,
+but not car-tested yet, so it goes on only when you ask: `1` (or `reverse`).
+`update_result.txt` says so. The same jar brings the wheel keys, TEL key and
+media title (green menu `ClusterMapWheelKeys`, `ClusterMapTelKey`,
+`ClusterMapMediaText`); on these trains, try the wheel keys' log mode first
+(`CLUSTERMAP_WHEEL_KEYS=log`).
 
 </details>
 

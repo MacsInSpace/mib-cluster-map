@@ -22,7 +22,9 @@ for j in `sed -n 's|.*lsd/jars/\([A-Za-z0-9_.-]*\.jar\).*|\1|p' /unit/lsd.sh`; d
     else echo "placeholder for $j, as found on the unit" > "/mnt/app/eso/hmi/lsd/jars/$j"; fi
 done
 echo "Current train = '$TRAIN'" > /net/rcc/dev/shmem/version.txt
-: > /ifs/lsd.jxe
+# The unit's own lsd.jxe when its folder has one: the installer picks jars
+# by its size (wheel zoom, cover art, view sync). Empty otherwise.
+if [ -f /unit/lsd.jxe ]; then cp /unit/lsd.jxe /ifs/lsd.jxe; else : > /ifs/lsd.jxe; fi
 [ -e /net/mmx.mibhigh.net/fs/sda0 ] || ln -s /fs/sda0 /net/mmx.mibhigh.net/fs/sda0
 stub() {
     f=$1; n=${f##*/}; shift
