@@ -142,6 +142,8 @@ build_java() {
     done | sort -V | tail -1 | cut -d' ' -f2-)
   fi
   [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
+  # The java/*/build.sh scripts take this one rather than their own first match.
+  export ASM_JAR
   # The AU57x steering-wheel zoom for the CarPlay map: a Java patch, built on
   # the host (no QNX tools involved). tests/wheelzoom_check.sh checks it
   # against a converted stock lsd.jar, which is not in the repository;
