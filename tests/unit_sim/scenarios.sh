@@ -69,12 +69,12 @@ GOT_WK=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS=//p' $IC | head -1`; GOT_ACK=`sed -n 's
 if [ "$GOT_WK/$GOT_ACK" = "$WANT_WK/$WANT_ACK" ]; then res install.auto_values PASS "$GOT_WK/$GOT_ACK"
 else res install.auto_values FAIL "wheel keys $GOT_WK (want $WANT_WK), ack $GOT_ACK (want $WANT_ACK)"; fi
 # The cockpit window (#290): an owner's GAL_PLAYER_WINDOW wins, then a
-# makewindow train's profile window (K0730 1440x542), then the listed one.
+# makewindow train's profile window (K0730 1440x454), then the listed one.
 GOT_WIN=`sed -n 's/^Cluster map window: \([0-9]*x[0-9]*\) .*/\1/p' /tmp/install.result | head -1`
 WANT_WIN=`echo " $CONF_EDIT " | sed -n 's/.* GAL_PLAYER_WINDOW=\([0-9]*x[0-9]*\) .*/\1/p'`
 if [ -z "$WANT_WIN" ]; then
     case "`cat /net/rcc/dev/shmem/version.txt`" in
-        *_CN_AUG22_K0730*) WANT_WIN=1440x542 ;;
+        *_CN_AUG22_K0730*) WANT_WIN=1440x454 ;;
         *) [ "${SIM_WIN:-none}" = none ] || WANT_WIN=$SIM_WIN ;;
     esac
 fi

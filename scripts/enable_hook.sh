@@ -684,8 +684,8 @@ MAP_SIZE=`( cd /eso && LD_PRELOAD="$PRELOAD_WRITE_DIR/libdmdt_flush.so" \
     }'`
 # A GAL_PLAYER_WINDOW line in the card's settings wins over the display
 # manager: the owner set it (#19: a SEAT that never reported its 1010x376;
-# #290: a Q7 K0730 whose window 33 is listed as 1440x455 while the map only
-# shows in a 1440x542 window). On a train whose "train" line says makewindow,
+# #290: a Q7 K0730 whose window 33 is listed as 1440x455, odd, where the make
+# line's even 1440x454 fills the cockpit). On a train whose "train" line says makewindow,
 # the profile's "make" window wins over the display manager too (K0730).
 MAP_DM=$MAP_SIZE
 MAP_SET=`sed -n 's/^GAL_PLAYER_WINDOW=\([0-9]*x[0-9]*\)[ 	]*$/\1/p' \

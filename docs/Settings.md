@@ -228,8 +228,9 @@ Set, it wins over the size the display manager lists for the cockpit map
 (window 33); `update_result.txt` then shows both. Only if the cluster map
 window was not listed and the installer guessed wrong, or the listed size
 gives no map. It assumes 1010×376 on SEAT and Skoda and 800×480 on VW, but
-some VW cockpits are 1010×376 (#52). The Q7 4M `K0730` lists 1440×455 but
-needs 1440×542; the installer uses that by itself from v1.2.19 (#290).
+some VW cockpits are 1010×376 (#52). The Q7 4M `K0730` lists 1440×455; the
+installer uses 1440×454 there by itself from v1.2.21 (1440×542 from v1.2.19,
+#290).
 Example: `GAL_PLAYER_WINDOW=1010x376`.
 
 </details>
