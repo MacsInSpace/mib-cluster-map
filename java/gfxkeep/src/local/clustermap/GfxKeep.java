@@ -77,6 +77,7 @@ public final class GfxKeep implements Runnable {
     private boolean cfgForceDirectPath;
     private boolean cfgSideStreetsEnabled = true;
     private boolean cfgRgdEnabled;
+    private boolean cfgCarplayRgd;
     private long lastConfigReadMs;
     private long rgdSessionStartMs;
     private int lastActiveRouteState;
@@ -206,7 +207,7 @@ public final class GfxKeep implements Runnable {
                 cs = call(nav(), "getClusterService");
             } catch (Throwable ignored) {
             }
-            telemetry.step(now, cs, rgdActive, lastDistM, disabled || new File(TELEMETRY_OFF).exists());
+            telemetry.step(now, cs, rgdActive, lastDistM, !cfgCarplayRgd || disabled || new File(TELEMETRY_OFF).exists());
         } catch (Throwable t) {
             note("telemetry step failed: ", t);
         }
@@ -278,6 +279,7 @@ public final class GfxKeep implements Runnable {
         boolean sideStreets = true;
         boolean rgd = false;
         boolean gfxKeep = false;
+        boolean carplayRgd = false;
         for (int i = CONF_PATHS.length - 1; i >= 0; i--) {
             File cf = new File(CONF_PATHS[i]);
             if (!cf.exists()) continue;
@@ -305,6 +307,10 @@ public final class GfxKeep implements Runnable {
             } else if ("1".equals(ss) || "true".equalsIgnoreCase(ss) || "yes".equalsIgnoreCase(ss)) {
                 sideStreets = true;
             }
+            String cr = parseConfProp(txt, "CLUSTERMAP_CARPLAY_RGD");
+            if (cr.length() > 0) {
+                carplayRgd = "1".equals(cr);
+            }
         }
         if (direct != cfgForceDirectPath) {
             cfgForceDirectPath = direct;
@@ -313,12 +319,14 @@ public final class GfxKeep implements Runnable {
             }
         }
         cfgSideStreetsEnabled = sideStreets;
-        if (rgd != cfgRgdEnabled || gfxKeep != cfgGfxKeep) {
+        if (rgd != cfgRgdEnabled || gfxKeep != cfgGfxKeep || carplayRgd != cfgCarplayRgd) {
             log(now, sb("settings: HUD route guidance ").append(rgd ? "on" : "off")
-                    .append(" (GAL_NAV_RGD_STATE), CarPlay cockpit map view ").append(gfxKeep ? "on" : "off")
+                    .append(" (GAL_NAV_RGD_STATE), CarPlay RGD ").append(carplayRgd ? "on" : "off")
+                    .append(" (CLUSTERMAP_CARPLAY_RGD), CarPlay cockpit map view ").append(gfxKeep ? "on" : "off")
                     .append(" (CLUSTERMAP_CARPLAY_GFX_KEEP)").toString());
         }
         cfgRgdEnabled = rgd;
+        cfgCarplayRgd = carplayRgd;
         cfgGfxKeep = gfxKeep;
     }
 
@@ -525,12 +533,18 @@ public final class GfxKeep implements Runnable {
                         .append(", activeFrame=").append(readActiveNaviFrame(cs)).append(')').toString());
             } else if (!stockFrame5Verified && !stockFrame5MissLogged && req5 != -99 && req5 <= 0
                     && now - rgdSessionStartMs >= RGD_STOCK_VERIFY_MS) {
-                stockFallbackTriggered = true;
                 stockFrame5MissLogged = true;
-                wantStockPath = false;
-                log(now, sb("RGD stock path fallback: Frame 5 not active after ").append(now - rgdSessionStartMs)
-                        .append("ms (req5=").append(req5).append(", activeFrame=").append(readActiveNaviFrame(cs))
-                        .append("); switching to direct path for this drive").toString());
+                if (cfgForceDirectPath) {
+                    stockFallbackTriggered = true;
+                    wantStockPath = false;
+                    log(now, sb("RGD stock path fallback: Frame 5 not active after ").append(now - rgdSessionStartMs)
+                            .append("ms (req5=").append(req5).append(", activeFrame=").append(readActiveNaviFrame(cs))
+                            .append("); switching to direct path for this drive").toString());
+                } else {
+                    log(now, sb("RGD stock path: Frame 5 not confirmed after ").append(now - rgdSessionStartMs)
+                            .append("ms (req5=").append(req5).append(", activeFrame=").append(readActiveNaviFrame(cs))
+                            .append("); staying on stock path (set CLUSTERMAP_RGD_PATH=direct to use direct)").toString());
+                }
             }
         }
 
