@@ -204,6 +204,13 @@ display) is even in both directions; the safe area inside it may be odd. An odd 
 before the first picture (#157, #277, #301). The installer rounds CarPlay's
 frame down to even sizes; a guard keeps it that way.
 
+### 13. Train lines without the re-release suffix (guard 16)
+
+A `train` line in `config/profiles.conf` matches any unit train that
+contains it. Write `MHI2_CN_AU57x_K1006`, not `MHI2_CN_AU57x_K1006_2`: the
+same firmware reports itself with and without `_2`, and a line with the
+suffix missed the units without it (#279).
+
 ## Port your own car
 
 A port is a set of numbers, a "profile", that tells the hook where things

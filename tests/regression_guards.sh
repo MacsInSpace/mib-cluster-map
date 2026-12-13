@@ -234,5 +234,13 @@ for A in `cat docs/anchors.txt`; do
     grep -q "id=\"$A\"" docs/*.md || bad "docs anchor $A is gone; posted links break (keep it as an alias)"
 done
 
+# 16. #279: the K1006 wheel zoom was written for "MHI2_CN_AU57x_K1006_2", so a
+#     unit reporting the same firmware as plain "K1006" never got it. Train
+#     lines match as a substring: leave the re-release suffix (_1, _2) off, and
+#     the line covers both names.
+awk '$1=="train" && $2 ~ /_[0-9]$/ { print "    " $0 }' config/profiles.conf > /tmp/guard16.txt
+[ -s /tmp/guard16.txt ] && { cat /tmp/guard16.txt; bad "profiles.conf: a train line ends in a re-release suffix; drop it (#279)"; }
+rm -f /tmp/guard16.txt
+
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL
