@@ -1066,27 +1066,3 @@ static void gal_hook_destructor(void)
         g_log_fd = -1;
     }
 }
-
-int gal_hook_set_active_view(gal_vc_view view)
-{
-    if (view >= GAL_VC_VIEW_COUNT) return -1;
-    gal_hook_logf("event=vc_view_switch view=%d", view);
-    g_config.active_view = view;
-    if (g_config.view_insets[view].configured) {
-        g_config.insets_top = g_config.view_insets[view].top;
-        g_config.insets_bottom = g_config.view_insets[view].bottom;
-        g_config.insets_left = g_config.view_insets[view].left;
-        g_config.insets_right = g_config.view_insets[view].right;
-        return gal_video_send_ui_config(g_config.insets_top, g_config.insets_bottom,
-                                        g_config.insets_left, g_config.insets_right,
-                                        g_config.ui_theme);
-    }
-    return 0;
-}
-
-int gal_hook_set_live_insets(unsigned top, unsigned bottom, unsigned left, unsigned right)
-{
-    unsigned ins[4];
-    if (!view_translate(top, bottom, left, right, ins)) return -1;
-    return view_send(ins, "live");
-}

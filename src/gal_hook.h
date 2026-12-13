@@ -102,8 +102,6 @@ int gal_hook_focus_mirror_enabled(void);
 int gal_hook_main_input_id_enabled(void);
 const char *gal_hook_output_mode_name(void);
 const gal_secondary_config *gal_hook_config(void);
-int gal_hook_set_active_view(gal_vc_view view);
-int gal_hook_set_live_insets(unsigned top, unsigned bottom, unsigned left, unsigned right);
 /* Insets per cockpit view (#183, opt-in): on when GAL_SECONDARY_LARGE_INSETS
  * or GAL_SECONDARY_SPORT_INSETS is set. gal_hook_view_command takes one line
  * of /tmp/gal_view ("classic", "large", "sport" or top,bottom,left,right). */

@@ -1990,6 +1990,8 @@ static void *ack_poll_thread(void *arg)
     (void)arg;
     gal_hook_log("event=ack.thread result=started");
     while (g_ack_thread_running) {
+        /* Views (#183, #253): /tmp/gal_view is read here, every 20 ms, not
+         * on the inbound path, which runs for every phone message. */
         if (gal_hook_views_enabled()) view_switch_poll();
         vc_stream_out_poll_ack(on_frames_rendered);
         if (++tick_counter >= 25) { /* 25 * 20ms = 500ms */
@@ -2704,7 +2706,6 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
     unsigned long count;
 
     input_inject_poll(router);
-    if (gal_hook_views_enabled()) view_switch_poll();
 
     (void)resolve_symbol("_ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE",
                          (void **)&g_route_message);
