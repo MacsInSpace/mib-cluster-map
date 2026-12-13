@@ -267,10 +267,11 @@ package() {
   (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
-  Z="$ROOT/dist/sdcard/mib-cluster-map_$VER.zip"
-  rm -f "$Z" "$ROOT/dist/$(basename "$Z").sha256"
+  # The zip goes beside sdcard/, not into it: sdcard/ is what owners copy.
+  Z="$ROOT/dist/mib-cluster-map_$VER.zip"
+  rm -f "$ROOT"/dist/*.zip "$ROOT"/dist/*.sha256 "$S"/*.zip
   (cd "$S" && zip -qr -X "$Z" ClusterMap Custom metainfo2.txt Swdlautorun.txt -x '*.DS_Store' -x '._*')
-  (cd "$ROOT/dist" && shasum -a 256 "sdcard/$(basename "$Z")" > "$(basename "$Z").sha256")
+  (cd "$ROOT/dist" && shasum -a 256 "$(basename "$Z")" > "$(basename "$Z").sha256")
   echo "Packaged: $S"; echo "Archive:  $Z"
   (cd "$S" && find . -type f | sort)
 }
