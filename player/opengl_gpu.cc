@@ -1112,6 +1112,13 @@ static bool g_nvmWanted = false;         /* hw asked and NvSS could not draw to 
  * software decode. The NvSS path above (Audi, drawing straight to the
  * cockpit) is not affected. */
 static bool g_hwHd = false;
+/* GAL_PLAYER_HW_VISIBLE=1: with a 720p/1080p frame decoded into memory, copy
+ * only the part the cockpit shows (the frame less GAL_SECONDARY_MARGINS) and
+ * hand that on as the picture, instead of the whole frame. On an Audi TT the
+ * 1440x542 shown is 38 % of 1920x1080: the full copy kept it at about 14
+ * pictures a second at 96 % CPU (#99); smondejar's visible-only copy reached
+ * about 25. Off by default until a car confirms it. */
+static bool g_hwVisible = false;
 #ifdef __QNX__
 #define NVM_MAX_PICS 24
 struct NvmPic { void* surface; int refs; };
@@ -1289,6 +1296,17 @@ static int nvm_cb_display(void*, void* p, long long) {
     int rc = p_nvmSurfaceLock(picture->surface, map);
     if (rc != 0) { LOG("hwdecode: NvMediaVideoSurfaceLock=0x%x", (unsigned)rc); g_nvmFailed = true; return 0; }
     int w = (int)g_nvmW, h = (int)g_nvmH;
+    int cx = 0, cy = 0, cw = w, ch = h;     /* the part copied out */
+    if (g_hwVisible && ((w == 1920 && h == 1080) || (w == 1280 && h == 720)) &&
+        (g_marginW > 0 || g_marginH > 0) && g_marginW < w - 16 && g_marginH < h - 16) {
+        cx = g_marginW / 2;                 /* as fit_frame places the content */
+        cy = g_marginH / 2;
+        cw = (w - g_marginW) & ~1;          /* 4:2:0 needs even sizes */
+        ch = (h - g_marginH) & ~1;
+        /* An 800x480 picture is Android Auto's own size, whose margins the
+         * renderer cuts again: keep the whole frame then. */
+        if (cw == 800 && ch == 480) { cx = 0; cy = 0; cw = w; ch = h; }
+    }
     const uint8_t* srcY = (const uint8_t*)(uintptr_t)map[2];
     const uint8_t* srcU = (const uint8_t*)(uintptr_t)map[4];
     const uint8_t* srcV = (const uint8_t*)(uintptr_t)map[6];
@@ -1303,23 +1321,26 @@ static int nvm_cb_display(void*, void* p, long long) {
         return 0;
     }
     pthread_mutex_lock(&g_frameMutex);
-    RGBABuffer* buf = g_framePool.getWriteBuffer(w, h);
+    RGBABuffer* buf = g_framePool.getWriteBuffer(cw, ch);
     buf->packetBytes = g_nvmPacketBytes;
     buf->isKeyframe = g_nvmPacketKey;
     buf->colorFull = g_nvmFull;
     buf->colorBt709 = g_nvmBt709;
     uint8_t* dstY = buf->pixels;
-    uint8_t* dstU = dstY + (w * h);
-    uint8_t* dstV = dstU + ((w / 2) * (h / 2));
-    for (int y = 0; y < h; ++y) memcpy(dstY + y * w, srcY + (size_t)y * pitchY, w);
+    uint8_t* dstU = dstY + (cw * ch);
+    uint8_t* dstV = dstU + ((cw / 2) * (ch / 2));
+    for (int y = 0; y < ch; ++y)
+        memcpy(dstY + y * cw, srcY + (size_t)(cy + y) * pitchY + cx, cw);
     if ((g_decodedFrameCount & 31u) == 0) {
         uint64_t sum = 0, count = 0;
-        for (int y = 8; y < h; y += 16)
-            for (int x = 8; x < w; x += 16, ++count) sum += dstY[y * w + x];
+        for (int y = 8; y < ch; y += 16)
+            for (int x = 8; x < cw; x += 16, ++count) sum += dstY[y * cw + x];
         g_lastLuma = count ? (unsigned)(sum / count) : 0u;
     }
-    for (int y = 0; y < h / 2; ++y) memcpy(dstU + y * (w / 2), srcU + (size_t)y * pitchU, w / 2);
-    for (int y = 0; y < h / 2; ++y) memcpy(dstV + y * (w / 2), srcV + (size_t)y * pitchV, w / 2);
+    for (int y = 0; y < ch / 2; ++y)
+        memcpy(dstU + y * (cw / 2), srcU + (size_t)(cy / 2 + y) * pitchU + cx / 2, cw / 2);
+    for (int y = 0; y < ch / 2; ++y)
+        memcpy(dstV + y * (cw / 2), srcV + (size_t)(cy / 2 + y) * pitchV + cx / 2, cw / 2);
     g_framePool.publishWrite();
     g_newFrameReady = true;
     g_decodedFrameCount++;
@@ -1327,9 +1348,16 @@ static int nvm_cb_display(void*, void* p, long long) {
     pthread_cond_signal(&g_frameCond);
     pthread_mutex_unlock(&g_frameMutex);
     p_nvmSurfaceUnlock(picture->surface);
-    if (g_nvmPublished++ == 0)
+    if (g_nvmPublished++ == 0) {
         LOG("hwdecode: first picture from the hardware decoder (%dx%d, pitches %u/%u) t=%llu.%03llu",
             w, h, (unsigned)pitchY, (unsigned)pitchU, T_ARGS(now_us()));
+        if (cw != w || ch != h)
+            LOG("hwdecode: copying only the visible %dx%d at %d,%d of each %dx%d picture (GAL_PLAYER_HW_VISIBLE=1)",
+                cw, ch, cx, cy, w, h);
+        else if (g_hwVisible)
+            LOG("hwdecode: GAL_PLAYER_HW_VISIBLE=1 has nothing to cut here (%dx%d frame, margins %dx%d); copying it whole",
+                w, h, g_marginW, g_marginH);
+    }
     return 1;
 }
 
@@ -2432,6 +2460,9 @@ static void load_player_config() {
             } else if (strcmp(key, "GAL_PLAYER_HW_HD") == 0) {
                 /* 1: the unit's decoder into memory for 720p/1080p frames too. */
                 g_hwHd = atoi(val) == 1;
+            } else if (strcmp(key, "GAL_PLAYER_HW_VISIBLE") == 0) {
+                /* 1: copy only the shown part of a hardware-decoded HD frame. */
+                g_hwVisible = atoi(val) == 1;
             } else if (strcmp(key, "GAL_PLAYER_REASSERT") == 0) {
                 /* 1: switch the cockpit to the player again when the unit set it back. */
                 g_reassert = atoi(val) == 1;

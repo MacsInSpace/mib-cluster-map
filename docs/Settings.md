@@ -277,6 +277,19 @@ car").
 </details>
 
 <details>
+<summary><code>GAL_PLAYER_HW_VISIBLE</code>: copy only the visible part of a hardware-decoded 720p/1080p picture (shipped: off)</summary>
+
+When the unit's decoder works into memory at 720p or 1080p (with
+`GAL_PLAYER_HW_HD=1`, or `GAL_PLAYER_NVSS_DIRECT=0` on the Audi TT), the
+player copied the whole frame although the cockpit shows only part of it: on
+the TT 1440×542 of 1920×1080, and the copy held it at about 14 pictures a
+second (#99). `1` copies only the shown part (the frame less
+`GAL_SECONDARY_MARGINS`), as smondejar did on his TT (about 25). The stream
+player's log then says "copying only the visible …". Not car-tested yet.
+
+</details>
+
+<details>
 <summary><code>GAL_PLAYER_NVSS_OUTPUT</code>: the decoder's output (shipped: 1, line off)</summary>
 
 Which output the unit's decoder draws to when it draws straight to the
