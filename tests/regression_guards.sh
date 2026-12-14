@@ -255,5 +255,13 @@ awk '/^void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE\(/ { f =
     grep -q 'view_switch_poll()' ||
     bad "video_sink_hook.c: routeMessage no longer polls the views; with focus control the ACK thread doesn't run (guard 17, #253)"
 
+# 18. Save logs' pidin_ar.txt held the VIN and SIM IMSI from the Java start-up
+#     line (-DmyAudi.VIN=, -DmyAudi.IMSI=), and owners attach it publicly
+#     (#277, #322). It is collected only through the redacting sed.
+awk '/^pidin ar/ { print; getline; print }' scripts/collect_logs.sh > /tmp/guard18.txt
+grep -q 'pidin ar 2>&1 | sed' /tmp/guard18.txt && grep -qF '[Vv][Ii][Nn]' /tmp/guard18.txt && grep -qF '[Ii][Mm][Ss][Ii]' /tmp/guard18.txt ||
+    bad "collect_logs.sh: pidin ar must go through the VIN/IMSI redaction (guard 18, #322)"
+rm -f /tmp/guard18.txt
+
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

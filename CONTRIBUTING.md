@@ -138,7 +138,9 @@ in a pull request; don't change a guard to make it pass otherwise.
 Logs get attached to public issues. No addresses, road names, routes,
 caller names or full phone numbers (log "given" and the last 3 digits), no
 VINs. Never commit run logs, state files, porting folders or photos with a
-VIN.
+VIN. Anything Save logs copies from the unit that can carry the VIN or the
+SIM's IMSI is blanked as it is collected: the Java start-up line in
+`pidin ar` has both (`-DmyAudi.VIN=`, `-DmyAudi.IMSI=`; guard 18).
 
 ### 7. Off by default; on for a train once a second car has run it
 

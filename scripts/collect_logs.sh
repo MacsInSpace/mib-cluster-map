@@ -37,7 +37,11 @@ limited()
 }
 cp /tmp/gal_dualscreen.log /tmp/stream-player.log /tmp/gal_kombi_ready /tmp/clustermap_final.txt /tmp/VCAndroidAuto.log /tmp/vcviewswitch.log $OUT/ 2>/dev/null
 sloginfo > $OUT/sloginfo.txt 2>&1
-pidin ar > $OUT/pidin_ar.txt 2>&1
+# The Java start-up line carries the car's VIN and SIM IMSI
+# (-DmyAudi.VIN=..., -DmyAudi.IMSI=...): owners post this file publicly
+# (#277, #322), so both are blanked here. Guard 18 keeps this.
+pidin ar 2>&1 | sed -e 's/\(-D[A-Za-z0-9_.]*[Vv][Ii][Nn]=\)[^ ]*/\1REDACTED/g' \
+    -e 's/\(-D[A-Za-z0-9_.]*[Ii][Mm][Ss][Ii]=\)[^ ]*/\1REDACTED/g' > $OUT/pidin_ar.txt
 ls -l /mnt/ota /mnt/ota/* /var/dumps /tmp > $OUT/dumps_listing.txt 2>&1
 # The software update's own records, if the unit keeps any.
 ls -lR /mnt/ota/system/logs /net/rcc/tmp > $OUT/update_logs_listing.txt 2>&1
