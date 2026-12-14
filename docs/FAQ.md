@@ -38,7 +38,7 @@ the real firmware itself and installs only what fits, or nothing.
 | Audi A6L/A7 C7.5, China | `MHI2_CN_AU57x_` | | `K1006` and `K1006_2`, the same firmware (with the steering-wheel zoom; `K1006` from v1.2.21, #279) |
 | VW, China | `MHI2_CN_VW48x_` | *checked against the firmware, no car yet*: `P1102`, `P0841` | *checked against the firmware, no car yet*: `P0627`, `P0841` |
 | Porsche with the Harman unit | `MHI2_ER_POG11_`, `MHI2_ER_POG24_`, `MHI2_US_POG`, `MHI2_CN_POG11_` | Panamera 971 `K5137` (#322, a first proof of concept: `GAL_PLAYER_WINDOW=800x480`, `GAL_VC_CONTEXT=72`, `GAL_VC_LAYOUTS=72:3,33:33`; from v1.2.22 `CLUSTERMAP_ADD_NAVIGNORE=1` adds the Audi build); *checked against the firmware, no car yet*: `K5126`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` (cockpit window and settings not known yet: shipped defaults) | *checked against the firmware, no car yet*: `K5126`, `K5137`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` |
-| VW Discover Pro, Japan | `MHI2_JP_VW48x_` | Trial on `P0953` | |
+| VW Discover Pro, Japan | `MHI2_JP_VW48x_` | Trial on `P0953`; Android Auto ported, not car-tested yet: Arteon `P1001` (#317) | |
 | Audi MIB2 High, Qualcomm | `MHI2Q_` | Not this project: see [kamgurgul/mib2q-carplay](https://github.com/kamgurgul/mib2q-carplay) | |
 | MIB2 Standard (Composition, Discover Media) | `MST2_` | No. A different unit; nothing here applies | |
 
