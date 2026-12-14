@@ -4,6 +4,7 @@ aftermarket-box
 analogue-cluster
 apps
 arrows-only
+black-at-start
 car-key
 carplay-cars
 carplay-home

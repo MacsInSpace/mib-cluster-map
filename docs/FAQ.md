@@ -34,10 +34,10 @@ the real firmware itself and installs only what fits, or nothing.
 | VW Discover Pro 8 in (MIB2 High) | `MHI2_ER_VWG11_` | `K3342`, `K3332`, `P3301` (`S2125`: update to `K3342` first) | `K3342`, `K3332`; *checked against the firmware, no car yet*: `P3301` |
 | SEAT with the Harman unit | `MHI2_ER_SEG11_` | `P4708`, `P4709`, and the arrows on both; *checked against the firmware, no car yet*: `P4193`, `P4517`, `K4522` | `P4709`; *checked against the firmware, no car yet*: `P3302`, `P4517`, `K4522` |
 | Skoda with the Harman unit | `MHI2_ER_SKG13_`, `MHI2_ER_SKG11_` | `P4526`, `P4523`; *checked against the firmware, no car yet*: `K3333`, `K3343`, `P4518` | `P4526`; *checked against the firmware, no car yet*: `K3333`, `K3343`, `P4518` |
-| Audi MIB2 High, Harman/Tegra | `MHI2_ER_AU`, `MHI2_US_AU` | A4 B9 / Q5 FY `K3346` (and `K3344`, its older name), Taiwan A4 B9 `MHI2_TW_AUG22_P0701` (#104; a route still shows the compass), A3/S3 8V `P5089`, `P5153`, `P4203`, A6/A7 C7.5 `K3663`, `P3236`, `P3634`, US A7 `K3341`; TT 8S `MHI2_ER_AU43x_P5098` (its own settings, #99; 1080p with the hardware decoder on v1.2.20); Q2 `P3243` installs (CarPlay map seen with the trial line; 1440×455 window since v1.2.12); Korean A6/A7 `MHI2_KR_AU57x_P0901` (#164; uses a tested profile); Android Auto ported, not car-tested yet: Taiwan A6/A7 `MHI2_TW_AUG11_P0011` (#243), Chinese Q7 4M `MHI2_CN_AUG22_K0730` (#274; 1440×542 window and context 72, set by the installer from v1.2.19, #290); *checked against the firmware, no car yet*: A3 US `P5107`, `K5512_1`, `P4219`; Q2 `P5088`, US `P5083`; TT 8S US `P5124`, `P5180` (the TT has no cockpit map window 33 and needs its own settings, #99); `MHI2_ER_AU62x_P5099`, `K3331`, US `P5125`, `P5181`; US A4 B9 `K3345`, `K3347` | A6/A7 C7.5 `K3663`, `P3634` (#230), US `K3341`, `P3327`, `P3237`; A4 B9 `K3346` (#295), US A4 B9 `K3345` (#301), A4 B9 with the colour DIS `P3241` (#304); with `CLUSTERMAP_CARPLAY_TRIAL=857727`: Korean `P0901`, Taiwan `P0011` (#243), Chinese Q7 `K0730` (#274, #290), Japanese A4 B9 `MHI2_JP_AUG22_P0623` (#277); *checked against the firmware, no car yet*: the Audi trains in the Android Auto column, and A3 `P5089`, A6/A7 `K2570`, `K2589`, US `K3324_1`, US A4 B9 `K3347` (the iPhone's route is hidden from the car there), US `AU62x` `K2569`, `K2588` |
+| Audi MIB2 High, Harman/Tegra | `MHI2_ER_AU`, `MHI2_US_AU` | A4 B9 / Q5 FY `K3346` (and `K3344`, its older name), Taiwan A4 B9 `MHI2_TW_AUG22_P0701` (#104; a route still shows the compass), A3/S3 8V `P5089`, `P5153`, `P4203`, A6/A7 C7.5 `K3663`, `P3236`, `P3634`, US A7 `K3341`; TT 8S `MHI2_ER_AU43x_P5098` (its own settings, #99; 1080p with the hardware decoder on v1.2.20); Q2 `P3243` installs (CarPlay map seen with the trial line; 1440×455 window since v1.2.12); Korean A6/A7 `MHI2_KR_AU57x_P0901` (#164; uses a tested profile); Taiwan A6 C7.5 `MHI2_TW_AUG11_S0011` (#313; NavActiveIgnore added by the installer from v1.2.22); Android Auto ported, not car-tested yet: Taiwan A6/A7 `MHI2_TW_AUG11_P0011` (#243), Chinese Q7 4M `MHI2_CN_AUG22_K0730` (#274; 1440×542 window and context 72, set by the installer from v1.2.19, #290); *checked against the firmware, no car yet*: A3 US `P5107`, `K5512_1`, `P4219`; Q2 `P5088`, US `P5083`; TT 8S US `P5124`, `P5180` (the TT has no cockpit map window 33 and needs its own settings, #99); `MHI2_ER_AU62x_P5099`, `K3331`, US `P5125`, `P5181`; US A4 B9 `K3345`, `K3347` | A6/A7 C7.5 `K3663`, `P3634` (#230), US `K3341`, `P3327`, `P3237`; A4 B9 `K3346` (#295), US A4 B9 `K3345` (#301), A4 B9 with the colour DIS `P3241` (#304); with `CLUSTERMAP_CARPLAY_TRIAL=857727`: Korean `P0901`, Taiwan `P0011` (#243), Chinese Q7 `K0730` (#274, #290), Japanese A4 B9 `MHI2_JP_AUG22_P0623` (#277); *checked against the firmware, no car yet*: the Audi trains in the Android Auto column, and A3 `P5089`, A6/A7 `K2570`, `K2589`, US `K3324_1`, US A4 B9 `K3347` (the iPhone's route is hidden from the car there), US `AU62x` `K2569`, `K2588` |
 | Audi A6L/A7 C7.5, China | `MHI2_CN_AU57x_` | | `K1006` and `K1006_2`, the same firmware (with the steering-wheel zoom; `K1006` from v1.2.21, #279) |
 | VW, China | `MHI2_CN_VW48x_` | *checked against the firmware, no car yet*: `P1102`, `P0841` | *checked against the firmware, no car yet*: `P0627`, `P0841` |
-| Porsche with the Harman unit | `MHI2_ER_POG11_`, `MHI2_ER_POG24_`, `MHI2_US_POG`, `MHI2_CN_POG11_` | *checked against the firmware, no car yet*: `K5126`, `K5137`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` (cockpit window and settings not known yet: shipped defaults) | *checked against the firmware, no car yet*: `K5126`, `K5137`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` |
+| Porsche with the Harman unit | `MHI2_ER_POG11_`, `MHI2_ER_POG24_`, `MHI2_US_POG`, `MHI2_CN_POG11_` | Panamera 971 `K5137` (#322, a first proof of concept: `GAL_PLAYER_WINDOW=800x480`, `GAL_VC_CONTEXT=72`, `GAL_VC_LAYOUTS=72:3,33:33`; from v1.2.22 `CLUSTERMAP_ADD_NAVIGNORE=1` adds the Audi build); *checked against the firmware, no car yet*: `K5126`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` (cockpit window and settings not known yet: shipped defaults) | *checked against the firmware, no car yet*: `K5126`, `K5137`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` |
 | VW Discover Pro, Japan | `MHI2_JP_VW48x_` | Trial on `P0953` | |
 | Audi MIB2 High, Qualcomm | `MHI2Q_` | Not this project: see [kamgurgul/mib2q-carplay](https://github.com/kamgurgul/mib2q-carplay) | |
 | MIB2 Standard (Composition, Discover Media) | `MST2_` | No. A different unit; nothing here applies | |
@@ -519,6 +519,19 @@ v1.2.7 or later and reboot.
 </details>
 
 <details>
+<summary><a id="black-at-start"></a><b>Skoda Superb: the map is black when the iPhone connects right after starting</b></summary>
+
+On a Superb 3 (#226) the cockpit map stayed black when the iPhone was
+plugged in straight after starting, and was fine when it was plugged in
+later. It came from the cockpit's own software: owners report it on cluster
+software 4191, and gone after a dealer update to 4197, or 4310 (which also
+stops the trip values resetting). Ask your dealer for the newest cluster
+software for your part number. The update runs over the car's MOST bus and
+takes about an hour.
+
+</details>
+
+<details>
 <summary><a id="send-logs"></a><b>It doesn't work. How do I send logs?</b></summary>
 
 Straight after it happens, before rebooting: green menu > `ClusterMap` >
@@ -556,7 +569,7 @@ the CarPlay map: Ottocast (Otto) Mini Pico (#58, #111), Carlinkit 5.0
 (#176), the adapter in #209, and on an A6 C7.5 `K1006_2` an Ottocast
 CA525-M2, a Junyong M2 and a Fenhang C2C (#228). On A6/A7 C7.5 `K3663` (#258, #269): Carlinkit Mini Ultra 3 (2026),
 Ottocast Mini 3.0 and Ottocast Mini Pico 3 work, on a Passat `K3342` the
-Ottocast Mini Pico and the Qerk Mini Pico (#233), and an Ottocast Air2 Pro after
+Ottocast Mini Pico and the Qerk Mini Pico (#233), on a US A7 `P3237` the Carlinkit Mini Ultra 3 (#230), and an Ottocast Air2 Pro after
 its firmware update (before it, the centre picture was stretched, as with a
 Monster adapter in #269: update the adapter first). On a Golf `P4521`, the Ottocast Mini Dot Express 2-in-1 works
 wirelessly with both CarPlay and Android Auto (reported by email). Reported not working:

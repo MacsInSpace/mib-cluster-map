@@ -25,6 +25,7 @@ model; the full list with trains is in the FAQ):
 | SEAT | Leon / Cupra (`P4708`, `P4709`), Tarraco |
 | Skoda | Superb 3, Kodiaq (`P4526`, `P4523`) |
 | Audi | A4 B9 (EU, US, Japan; also with the colour DIS), Q5 FY, A3/S3/RS3 8V, A6/A7/RS7 C7.5 (EU, US, China, Korea, Taiwan), TT 8S, Q2, Q7 4M (China) |
+| Porsche | Panamera 971 (first car, its own settings: see the FAQ) |
 
 It installs from an SD card as a software update. No toolbox, laptop or
 command line is needed. The installer checks the unit and installs what fits
