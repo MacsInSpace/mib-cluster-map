@@ -516,4 +516,3 @@ public final class ManeuverMapper {
         return DIR_RIGHT;
     }
 }
-

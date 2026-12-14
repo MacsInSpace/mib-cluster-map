@@ -196,6 +196,30 @@ A, then B on A, then C on B), not side by side on the same base. Two that
 change the same lists from one base can't both be merged without
 hand-merging your code.
 
+### 12. Video sizes are even
+
+Every frame size offered to a phone (the Android Auto frame, CarPlay's
+display) is even in both directions; the safe area inside it may be odd. An odd one, such as the Audi
+1440x455 window offered as it is, made the iPhone end every CarPlay session
+before the first picture (#157, #277, #301). The installer rounds CarPlay's
+frame down to even sizes; a guard keeps it that way.
+
+### 13. Train lines without the re-release suffix (guard 16)
+
+A `train` line in `config/profiles.conf` matches any unit train that
+contains it. Write `MHI2_CN_AU57x_K1006`, not `MHI2_CN_AU57x_K1006_2`: the
+same firmware reports itself with and without `_2`, and a line with the
+suffix missed the units without it (#279).
+
+### 14. The third-party jars stay in git
+
+`thirdparty/` holds licensed jars from other projects (VCAndroidAuto and
+its music and turns builds, NavActiveIgnore): every release ships them, and
+without them Android Auto has no cockpit interface. Rule 9 is about files
+taken from the car's firmware and about build output, not these. Don't
+delete them or add `*.jar` to `.gitignore`. `build_local.sh` and
+`tools/verify_release.py` stop when one is missing.
+
 ## Port your own car
 
 A port is a set of numbers, a "profile", that tells the hook where things

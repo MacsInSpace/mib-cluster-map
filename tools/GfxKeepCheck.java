@@ -371,4 +371,3 @@ public final class GfxKeepCheck {
         failures++;
     }
 }
-

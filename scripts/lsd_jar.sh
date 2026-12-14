@@ -62,6 +62,10 @@ LINE="BOOTCLASSPATH=\"\$BOOTCLASSPATH -Xbootclasspath/p:\$BASE_DIR/lsd/jars/$NAM
 # AFTER -Xbootclasspath:$BOOTCLASSPATH on the $J9 launch line, because
 # -Xbootclasspath:$BOOTCLASSPATH overwrites any earlier -Xbootclasspath/p:.
 BPCP_LINE="-Xbootclasspath:\$BOOTCLASSPATH -Xbootclasspath/p:$JARS_DIR/$NAME"
+# Earlier versions prepended both feature jars. They are helpers now, and the
+# single shared bootstrap is the only class replacement.
+LEGACY_AA_LINE="-Xbootclasspath/p:$JARS_DIR/AAcoverart_hook.jar"
+LEGACY_VS_LINE="-Xbootclasspath/p:$JARS_DIR/VCViewSwitch.jar"
 # Legacy VMOPTIONS line from an earlier (broken) install to clean up.
 VMOPT_LINE="VMOPTIONS=\"\$VMOPTIONS -Xbootclasspath/p:$JARS_DIR/$NAME\""
 # AU57x layout (see the top): the jar's own line, and the lsd.jxe line it
@@ -74,11 +78,9 @@ if [ "$AUTOJARS" -eq 0 ] && grep -q 'Xbootclasspath:\$BOOTCLASSPATH' "$LSD" &&
     JXECP=1
 fi
 # AU37x layout (AUTOJARS=1): lsd.sh loads every jar in jars/ on BOOTCLASSPATH,
-# but lsd.jxe's classes win over those. A jar that replaces a stock class
-# (only the cover-art hook, #195) is also put on the $J9 launch line with
-# -Xbootclasspath/p:, after -Xbootclasspath:$BOOTCLASSPATH. Every other jar
-# (NavActiveIgnore) is only copied, and lsd.sh stays as it is.
-PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-AAcoverart_hook.jar}
+# but lsd.jxe's classes win over those. The shared A3 bootstrap is the only
+# jar that replaces a stock class; feature modules are copied without edits.
+PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-A3JavaBootstrap.jar}
 BOOTPREPEND=0
 case " $PREPEND_JARS " in
     *" $NAME "*)
@@ -156,14 +158,20 @@ check_new_bootprepend()
     grep -q '\-jxe:' "$NEW" || { echo "lsd.jxe launch line missing; lsd.sh not changed" >&2; return 1; }
     if [ "$BP_OP" = add ]; then
         awk -v v="$BPCP_LINE" 'index($0, v) { f = 1; exit } END { exit f ? 0 : 1 }' "$NEW" || { echo "BOOTPREPEND line missing; lsd.sh not changed" >&2; return 1; }
-        # Verify BPCP_LINE comes after -Xbootclasspath:$BOOTCLASSPATH on the same line
-        awk -v b="$BPCP_LINE" '
+        # Every J9 launch line must contain the exact prepend token once,
+        # after -Xbootclasspath:$BOOTCLASSPATH.
+        awk -v token="-Xbootclasspath/p:$JAR" '
             /\$J9 / {
-                i = index($0, "-Xbootclasspath:$BOOTCLASSPATH")
-                j = index($0, "-Xbootclasspath/p:")
-                if (i == 0 || j == 0 || j <= i) bad = 1
+                n = split($0, fields, /[ \t]+/)
+                base = 0; prepend = 0; count = 0
+                for (i = 1; i <= n; i++) {
+                    if (fields[i] == "-Xbootclasspath:$BOOTCLASSPATH") base = i
+                    if (fields[i] == token) { prepend = i; count++ }
+                }
+                if (base == 0 || prepend <= base || count != 1) bad = 1
+                lines++
             }
-            END { exit bad ? 1 : 0 }' "$NEW" || { echo "BOOTPREPEND not after -Xbootclasspath on $J9 line; lsd.sh not changed" >&2; return 1; }
+            END { exit (bad || lines == 0) ? 1 : 0 }' "$NEW" || { echo "BOOTPREPEND must appear once after -Xbootclasspath on every $J9 line; lsd.sh not changed" >&2; return 1; }
     fi
     awk -v v="$VMOPT_LINE" 'index($0, v) { f = 1; exit } END { exit f ? 0 : 1 }' "$NEW" && { echo "Legacy VMOPTIONS line still present; lsd.sh not changed" >&2; return 1; }
     awk -v v="$VMOPT_LINE" '
@@ -176,6 +184,53 @@ check_new_bootprepend()
     return 0
 }
 
+bootprepend_is_canonical()
+{
+    awk -v token="-Xbootclasspath/p:$JAR" '
+        /\$J9 / {
+            n = split($0, fields, /[ \t]+/)
+            base = 0; prepend = 0; count = 0
+            for (i = 1; i <= n; i++) {
+                if (fields[i] == "-Xbootclasspath:$BOOTCLASSPATH") base = i
+                if (fields[i] == token) { prepend = i; count++ }
+            }
+            if (base == 0 || prepend <= base || count != 1) bad = 1
+            lines++
+        }
+        END { exit (bad || lines == 0) ? 1 : 0 }' "$1"
+}
+
+write_bootprepend()
+{
+    awk -v p="$JAR" '
+        BEGIN {
+            token = "-Xbootclasspath/p:" p
+            base = "-Xbootclasspath:$BOOTCLASSPATH"
+        }
+        /\$J9 / {
+            match($0, /[^ \t]/)
+            indent = substr($0, 1, RSTART - 1)
+            rest = substr($0, RSTART)
+            n = split(rest, fields, /[ \t]+/)
+            out = indent
+            sep = ""
+            inserted = 0
+            for (i = 1; i <= n; i++) {
+                if (fields[i] == "" || fields[i] == token) continue
+                out = out sep fields[i]
+                sep = " "
+                if (fields[i] == base && !inserted) {
+                    out = out sep token
+                    inserted = 1
+                }
+            }
+            if (!inserted) out = out sep token
+            $0 = out
+        }
+        { print }
+    ' "$1"
+}
+
 swap_in()
 {
     cp "$LSD" "$LSD.before_$TAG"
@@ -184,10 +239,57 @@ swap_in()
     sync
 }
 
+strip_legacy_bootprepend()
+{
+    [ "$AUTOJARS" -eq 1 ] || return 0
+    case "$NAME" in
+        A3JavaBootstrap.jar|AAcoverart_hook.jar|VCViewSwitch.jar) ;;
+        *) return 0 ;;
+    esac
+    if ! grep -F -- "$LEGACY_AA_LINE" "$LSD" >/dev/null &&
+       ! grep -F -- "$LEGACY_VS_LINE" "$LSD" >/dev/null; then
+        return 0
+    fi
+    app_rw; WRITABLE=1
+    awk -v aa="$LEGACY_AA_LINE" -v vs="$LEGACY_VS_LINE" \
+        -v bootstrap="$JARS_DIR/A3JavaBootstrap.jar" -v action="$ACTION" '
+        function drop(s, n, i) {
+            while ((i = index(s, n)) > 0) s = substr(s, 1, i - 1) substr(s, i + length(n))
+            return s
+        }
+        /\$J9 / {
+            $0 = drop($0, aa); $0 = drop($0, vs)
+            if (action == "add" && index($0, "-Xbootclasspath/p:" bootstrap) == 0) {
+                base = "-Xbootclasspath:$BOOTCLASSPATH"
+                i = index($0, base)
+                if (i > 0) {
+                    end = i + length(base)
+                    $0 = substr($0, 1, end - 1) " -Xbootclasspath/p:" bootstrap substr($0, end)
+                }
+            }
+        }
+        { print }
+    ' "$LSD" > "$NEW"
+    if [ "$ACTION" = add ] && [ "$NAME" = A3JavaBootstrap.jar ]; then
+        write_bootprepend "$NEW" > "$NEW.tmp"
+        mv "$NEW.tmp" "$NEW"
+    fi
+    awk -v v="$VMOPT_LINE" 'index($0, v) == 0 { print }' "$NEW" > "$NEW.tmp"
+    mv "$NEW.tmp" "$NEW"
+    if [ "$ACTION" = add ] && [ "$NAME" = A3JavaBootstrap.jar ]; then
+        check_new_bootprepend add || return 1
+    else
+        check_new_bootprepend remove || return 1
+    fi
+    swap_in
+    echo "Removed obsolete feature-jar prepend options. Previous file: $LSD.before_$TAG"
+}
+
 case "$ACTION" in
     loaded)
         loaded ;;
     remove)
+        strip_legacy_bootprepend
         if ! loaded; then echo "$NAME is not loaded; nothing to remove."; exit 0; fi
         if [ "$AUTOJARS" -eq 1 ]; then
             app_rw; WRITABLE=1
@@ -274,23 +376,15 @@ case "$ACTION" in
             echo "Moved $NAME back to $LSD_DIR/jars/"
         fi
         [ -r "$JAR" ] || { echo "Missing $JAR and no source file to copy" >&2; exit 1; }
+        if [ "$NAME" = A3JavaBootstrap.jar ]; then strip_legacy_bootprepend; fi
         if [ "$AUTOJARS" -eq 1 ]; then
             if [ "$BOOTPREPEND" -eq 1 ]; then
                 app_rw; WRITABLE=1
-                if ! awk -v v="$BPCP_LINE" 'index($0, v) { f = 1; exit } END { exit f ? 0 : 1 }' "$LSD"; then
-                    # Add -Xbootclasspath/p:$JARS_DIR/$NAME after -Xbootclasspath:$BOOTCLASSPATH
-                    # on the $J9 launch line (NOT on VMOPTIONS, which comes before it).
-                    awk -v p="$JARS_DIR/$NAME" '
-                        /\$J9 / {
-                            s = "-Xbootclasspath:$BOOTCLASSPATH"
-                            i = index($0, s)
-                            if (i > 0) {
-                                end = i + length(s)
-                                $0 = substr($0, 1, end - 1) " -Xbootclasspath/p:" p substr($0, end)
-                            }
-                        }
-                        { print }
-                    ' "$LSD" > "$NEW"
+                if ! bootprepend_is_canonical "$LSD"; then
+                    # Canonicalize exact tokens on every $J9 launch line:
+                    # deduplicate existing prepends and place one after the
+                    # classpath override.
+                    write_bootprepend "$LSD" > "$NEW"
                     # Also remove any legacy VMOPTIONS line from an earlier install.
                     awk -v v="$VMOPT_LINE" 'index($0, v) == 0 { print }' "$NEW" > "$NEW.tmp"
                     mv "$NEW.tmp" "$NEW"

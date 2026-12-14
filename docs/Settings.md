@@ -166,8 +166,10 @@ becomes the Classic view), and `GAL_SECONDARY_DEFAULT_VIEW` for the view at
 start. Then green menu > `ClusterMapSupport` > **7**, **8** or **9** tells
 the cluster map which view is showing, and the phone redraws with that
 view's insets straight away. By kashavsehra (#183), car-tested on his A3.
-The cockpit's own view button isn't followed yet: that part is being worked
-on per car.
+On the A3 8V, `CLUSTERMAP_VC_VIEW_SYNC=1` follows the cockpit's own View
+button and writes the detected view to `/tmp/gal_view`; install again after
+changing it. This Java feature is independently enabled from Android Auto
+cover art, and either or both can be selected in the settings.
 
 </details>
 
@@ -228,8 +230,9 @@ Set, it wins over the size the display manager lists for the cockpit map
 (window 33); `update_result.txt` then shows both. Only if the cluster map
 window was not listed and the installer guessed wrong, or the listed size
 gives no map. It assumes 1010×376 on SEAT and Skoda and 800×480 on VW, but
-some VW cockpits are 1010×376 (#52). The Q7 4M `K0730` lists 1440×455 but
-needs 1440×542; the installer uses that by itself from v1.2.19 (#290).
+some VW cockpits are 1010×376 (#52). The Q7 4M `K0730` lists 1440×455; the
+installer uses 1440×454 there by itself from v1.2.21 (1440×542 from v1.2.19,
+#290).
 Example: `GAL_PLAYER_WINDOW=1010x376`.
 
 </details>
@@ -272,6 +275,19 @@ Skoda's centre screen each time Android Auto came back to it (#145). `1` uses
 it for them anyway (not recommended). Audi's direct path is not affected.
 `update_result.txt` says when this applies ("decoded in SOFTWARE on this
 car").
+
+</details>
+
+<details>
+<summary><code>GAL_PLAYER_HW_VISIBLE</code>: copy only the visible part of a hardware-decoded 720p/1080p picture (shipped: off)</summary>
+
+When the unit's decoder works into memory at 720p or 1080p (with
+`GAL_PLAYER_HW_HD=1`, or `GAL_PLAYER_NVSS_DIRECT=0` on the Audi TT), the
+player copied the whole frame although the cockpit shows only part of it: on
+the TT 1440×542 of 1920×1080, and the copy held it at about 14 pictures a
+second (#99). `1` copies only the shown part (the frame less
+`GAL_SECONDARY_MARGINS`), as smondejar did on his TT (about 25). The stream
+player's log then says "copying only the visible …". Not car-tested yet.
 
 </details>
 
@@ -404,7 +420,22 @@ stayed there. `CLUSTERMAP_TURN_INFO` is the safer way to get arrows.
 Audi A3 8V `P5089` only: `1` shows Android Auto's cover art, title, artist,
 album and playback time on the cockpit's media tab. By kashavsehra (#195),
 car-tested on his A3. Added only on the exact interface build it was made
-for.
+for. Track text is sent immediately; a complete cover image is attached as
+soon as it is available, and later artwork updates are still accepted.
+
+</details>
+
+<details>
+<summary><code>CLUSTERMAP_VC_VIEW_SYNC</code>: follow the Virtual Cockpit View button (shipped: off)</summary>
+
+Audi A3 8V `P5089` only: `1` enables the optional Java detector for Classic,
+Large and Sport view changes. It writes the active view to `/tmp/gal_view`,
+which the hook uses to select per-view insets. It can be enabled without
+`CLUSTERMAP_AU37X_COVER`, or alongside it; install again after changing.
+Requires per-view insets to be configured for different inset values to take
+effect. The cover-art and view-sync modules are separate jars with separate
+settings; they share one listener bootstrap so enabling both cannot shadow
+one module with the other.
 
 </details>
 
@@ -515,9 +546,12 @@ map on the cockpit, as it zooms the car's own map. `reverse` if it zooms
 the wrong way round, `0` to leave the roller to the car's map. Zooming in
 not working on some cars is being looked at (#171).
 
-**US A6/A7 `K3341`:** checked against that interface build, but not car-tested
-yet, so it goes on only when you ask: `1` (or `reverse`). `update_result.txt`
-says so.
+**US A6/A7 `K3341` and `P3237`:** checked against those interface builds,
+but not car-tested yet, so it goes on only when you ask: `1` (or `reverse`).
+`update_result.txt` says so. The same jar brings the wheel keys, TEL key and
+media title (green menu `ClusterMapWheelKeys`, `ClusterMapTelKey`,
+`ClusterMapMediaText`); on these trains, try the wheel keys' log mode first
+(`CLUSTERMAP_WHEEL_KEYS=log`).
 
 </details>
 

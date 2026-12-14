@@ -3,8 +3,11 @@
 *.a
 *.so
 *.d
+*.class
 stream-player
 libgal_hook.so
+# Built jars stay out (build/, dist/). The licensed third-party jars in
+# thirdparty/ are tracked and the build copies them: never ignore *.jar here.
 
 # Package & temporary directories
 dist/
@@ -13,6 +16,9 @@ bin/
 lib/
 backups/
 logs/
+TRANSFER/
+Transfer/
+transfer/
 *.log
 *.tmp
 *.h264

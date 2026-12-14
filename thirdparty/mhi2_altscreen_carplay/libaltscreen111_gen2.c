@@ -2035,12 +2035,16 @@ static void add_reference_viewarea(CFMutableDictionaryRef alt)
     if(access(g_recenter_marker,F_OK)==0){
         CFMutableDictionaryRef view2=dict_new(), safe2=dict_new();
         int x2=safe_x+safe_w+2<=g_width?safe_x+2:(safe_x>=2?safe_x-2:safe_x);
+        int w2=safe_w;
+        /* A safe area as wide as the display (K0730, #290): no room to
+           move it, so the second one is 2 px narrower instead. */
+        if(x2==safe_x&&safe_w>200){x2=safe_x+2;w2=safe_w-2;}
         if(view2&&safe2&&x2!=safe_x){
             set_i64(view2,"widthPixels",g_width);
             set_i64(view2,"heightPixels",g_height);
             set_i64(view2,"originXPixels",0);
             set_i64(view2,"originYPixels",0);
-            set_i64(safe2,"widthPixels",safe_w);
+            set_i64(safe2,"widthPixels",w2);
             set_i64(safe2,"heightPixels",safe_h);
             set_i64(safe2,"originXPixels",x2);
             set_i64(safe2,"originYPixels",safe_y);
@@ -2051,7 +2055,7 @@ static void add_reference_viewarea(CFMutableDictionaryRef alt)
             p_CFRelease(k); k=NULL;
             p_CFArrayAppendValue(areas,view2);
             g2_recenter_areas=2;
-            logf_u2("GEN2 recenter: second ViewArea safe=%dx%d@%d,%d",safe_w,safe_h,x2,safe_y);
+            logf_u2("GEN2 recenter: second ViewArea safe=%dx%d@%d,%d",w2,safe_h,x2,safe_y);
         }else{
             g2_recenter_areas=1;
             logf_u2("GEN2 recenter: no room for a second ViewArea; off");

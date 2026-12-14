@@ -105,6 +105,7 @@ log "started for dio_manager $OWNER"
 rm -f /tmp/clustermap-pidin-exit.txt /tmp/clustermap-pidin-after.txt 2>/dev/null
 sync_live_logs
 FAILS=0
+RETRY_AT=0
 while kill -0 "$OWNER" 2>/dev/null; do
     SYNC_TICK=`expr $SYNC_TICK + 1`
     if [ $SYNC_TICK -ge 15 ]; then
@@ -116,7 +117,7 @@ while kill -0 "$OWNER" 2>/dev/null; do
         if ! player_running; then
             if [ -n "$PLAYER_PID" ]; then
                 # It ended on its own while CarPlay still streams. Only a
-                # player that dies within 30 s counts towards giving up: one
+                # player that dies within 30 s counts as a quick failure: one
                 # that ran for minutes before the hook reset its stream is
                 # not failing, and counting those made the cluster stay on
                 # the car's map after the fifth reset of a drive (#10, #43).
@@ -126,8 +127,25 @@ while kill -0 "$OWNER" 2>/dev/null; do
                     FAILS=0
                 fi
                 FAILS=`expr $FAILS + 1`
-                [ $FAILS -ge 5 ] && { log "player failed $FAILS times; giving up until CarPlay restarts"; break; }
-                sleep 2
+                # From the fifth quick failure in a row, wait longer before
+                # each new try (5, 10, 20, 40, then every 60 s) for as long as
+                # CarPlay streams. Up to v1.2.20 it gave up here, and a lag
+                # burst from a wireless adapter (five resets in a minute after
+                # an 18-minute run) left the car's map up until CarPlay was
+                # reconnected (#307).
+                if [ $FAILS -ge 5 ]; then
+                    case $FAILS in
+                        5) DELAY=5 ;; 6) DELAY=10 ;; 7) DELAY=20 ;; 8) DELAY=40 ;; *) DELAY=60 ;;
+                    esac
+                    RETRY_AT=`expr ${SECONDS%%.*} + $DELAY`
+                    log "player failed $FAILS times in a row; next try in $DELAY s while CarPlay streams"
+                else
+                    sleep 2
+                fi
+            fi
+            if [ ${SECONDS%%.*} -lt $RETRY_AT ]; then
+                sleep 1
+                continue
             fi
             log "CarPlay cluster stream is up; starting player"
             # /tmp is the unit's RAM: start the log over past 1 MB, as the
@@ -143,6 +161,7 @@ while kill -0 "$OWNER" 2>/dev/null; do
     else
         [ -n "$PLAYER_PID" ] && stop_player "stream state ${CUR:-none}"
         FAILS=0
+        RETRY_AT=0
     fi
     sleep 1
 done

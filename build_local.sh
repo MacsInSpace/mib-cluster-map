@@ -5,7 +5,7 @@
 #   ./build_local.sh            build everything and assemble dist/sdcard
 #   ./build_local.sh hook       only libgal_hook.so + libdmdt_flush.so
 #   ./build_local.sh player     only stream-player (builds ffmpeg-mini on first use)
-#   ./build_local.sh java       only the steering-wheel zoom jars (host JDK 8 or newer)
+#   ./build_local.sh java       all host-built Java patch jars (host JDK 8 or newer)
 #
 # Output: dist/sdcard/ (copy its CONTENTS to the SD card root) and a release zip in dist/.
 set -euo pipefail
@@ -131,10 +131,28 @@ build_player() {
 }
 
 build_java() {
+  ASM_JAR=${ASM_JAR:-}
+  if [ -z "$ASM_JAR" ]; then
+    for _asm_candidate in /usr/share/java/asm.jar /usr/share/java/asm-all.jar /opt/gradle/lib/asm*.jar /usr/share/gradle/lib/asm*.jar; do
+      for f in $_asm_candidate; do [ -f "$f" ] && ASM_JAR=$f && break 2; done
+    done
+  fi
+  if [ -z "$ASM_JAR" ]; then
+    # The newest one: StripFrames needs ASM 9 or later, and a Gradle cache
+    # can hold an old asm-6.0.jar beside a new one.
+    ASM_JAR=$(for f in /usr/local/*/candidates/*/*/lib/asm-[0-9]*.jar /usr/share/java/asm-[0-9]*.jar /opt/*/lib/asm-[0-9]*.jar "$HOME"/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/*/*/asm-[0-9]*.jar "$HOME"/.m2/repository/org/ow2/asm/*/asm-[0-9]*.jar; do
+      if [ -f "$f" ]; then echo "${f##*/asm-} $f"; fi
+    done | sort -V | tail -1 | cut -d' ' -f2-)
+  fi
+  [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
+  # The java/*/build.sh scripts take this one rather than their own first match.
+  export ASM_JAR
   # The AU57x steering-wheel zoom for the CarPlay map: a Java patch, built on
   # the host (no QNX tools involved). tests/wheelzoom_check.sh checks it
   # against a converted stock lsd.jar, which is not in the repository;
   # tests/navasiazoom_check.sh the Chinese K1006_2's.
+  javac -cp "$ASM_JAR" -d "$ROOT/tools" "$ROOT/tools/StripFrames.java"
+  trap 'rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"' EXIT
   "$ROOT/java/wheelzoom/build.sh" "$ROOT/build"
   "$ROOT/java/navasiazoom/build.sh" "$ROOT/build"
   # The AU57x cockpit map view for the CarPlay map and the HUD turn arrows
@@ -144,6 +162,17 @@ build_java() {
   # The A3 8V Android Auto cover art (java/androidadio, #195), built against
   # stand-ins of the stock classes, so no firmware file is needed.
   "$ROOT/java/androidadio/build.sh" "$ROOT/build"
+  # One shared replacement listener dispatches to either optional A3 module.
+  "$ROOT/java/a3bootstrap/build.sh" "$ROOT/build"
+  "$ROOT/java/vcviewswitch/build.sh" "$ROOT/build"
+  if jar tf "$ROOT/build/AAcoverart_hook.jar" | grep -Fx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' >/dev/null ||
+     jar tf "$ROOT/build/VCViewSwitch.jar" | grep -Fx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' >/dev/null; then
+    echo "REJECTED: optional A3 modules must not package duplicate listener replacements" >&2
+    exit 1
+  fi
+  jar tf "$ROOT/build/A3JavaBootstrap.jar" |
+    grep -qx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' ||
+    { echo "REJECTED: shared A3 listener replacement is missing"; exit 1; }
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
   "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||
@@ -154,6 +183,7 @@ build_java() {
     LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" >/dev/null 2>&1 ||
       { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; }
   done
+  rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"
 }
 
 package() {
@@ -173,7 +203,7 @@ package() {
   mkdir -p "$D/carplay"
   cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
   cp "$ROOT/build/ipod-drvr-iap2.so" "$D/carplay/"
-  cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$D/carplay/"
+  cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
   cp "$ROOT/thirdparty/mhi2_altscreen_carplay/LICENSE" "$D/carplay/mhi2_altscreen_carplay.LICENSE"
   # The install scripts treat their own folder as the package root.
   cp "$ROOT"/scripts/enable_hook.sh "$ROOT"/scripts/disable_hook.sh "$ROOT"/scripts/collect_logs.sh \
@@ -184,6 +214,10 @@ package() {
   # The Audi build, for AU57x (thirdparty/navactiveignore-audi/README.md).
   cp "$ROOT"/thirdparty/navactiveignore-audi/NavActiveIgnore.jar "$D/thirdparty/NavActiveIgnore_Audi.jar" && \
      cp "$ROOT"/thirdparty/navactiveignore-audi/LICENSE "$D/thirdparty/NavActiveIgnore_Audi.LICENSE"
+  # The cp lines above go on past a missing file: stop here instead.
+  for j in VCAndroidAuto VCAndroidAutoMusic VCAndroidAutoMusic_K3342 VCAndroidAutoTurns VCAndroidAutoTurns_K3342 NavActiveIgnore NavActiveIgnore_Audi; do
+    [ -s "$D/thirdparty/$j.jar" ] || { echo "REJECTED: thirdparty/$j.jar missing (is it still tracked in git?)"; exit 1; }
+  done
   cp "$ROOT/scripts/lib_app_mount.sh" "$ROOT/scripts/hook_status.sh" "$ROOT/scripts/lib_resolve_hook_log.sh" \
      "$ROOT/scripts/lib_unit.sh" "$ROOT/scripts/window_fix.sh" \
      "$ROOT/scripts/lib_cluster_frame.sh" "$ROOT/scripts/full_frame.sh" "$ROOT/scripts/menu_switch.sh" \
@@ -234,12 +268,12 @@ package() {
      "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
-  SUMMED="libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ipod-drvr-iap2.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar"
-  (cd "$D" && shasum -a 256 $SUMMED > SHA256SUMS.txt)
+  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ipod-drvr-iap2.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
+  # The zip goes beside sdcard/, not into it: sdcard/ is what owners copy.
   Z="$ROOT/dist/mib-cluster-map_$VER.zip"
-  rm -f "$ROOT"/dist/*.zip "$ROOT"/dist/*.sha256
+  rm -f "$ROOT"/dist/*.zip "$ROOT"/dist/*.sha256 "$S"/*.zip
   (cd "$S" && zip -qr -X "$Z" ClusterMap Custom metainfo2.txt Swdlautorun.txt -x '*.DS_Store' -x '._*')
   (cd "$ROOT/dist" && shasum -a 256 "$(basename "$Z")" > "$(basename "$Z").sha256")
   echo "Packaged: $S"; echo "Archive:  $Z"

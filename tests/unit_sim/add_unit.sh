@@ -11,7 +11,7 @@ for f in gal lsd.sh smartphone_integrator.json; do
     [ -f "$SRC/$f" ] || { echo "add_unit: $SRC has no $f" >&2; exit 1; }
 done
 mkdir -p "$UNITS/$TRAIN"
-for f in gal lsd.sh smartphone_integrator.json gal.json libautoreceiver.so libairplay.so; do
+for f in gal lsd.sh smartphone_integrator.json gal.json libautoreceiver.so libautoreceiver_qnx.so.1 libairplay.so lsd.jxe; do
     if [ -f "$SRC/$f" ]; then cp "$SRC/$f" "$UNITS/$TRAIN/"; fi
 done
 if [ "${3:-}" = refuse ]; then : > "$UNITS/$TRAIN/expect_refuse"; fi

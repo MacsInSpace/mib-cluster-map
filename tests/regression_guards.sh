@@ -70,15 +70,20 @@ for t in `cat tests/hwdecode.allow`; do
     grep "^train $t " config/profiles.conf | grep -q ' hwdecode' || bad "tests/hwdecode.allow lists $t, which has no hwdecode word"
 done
 grep -q 'strcmp(val, "hw") == 0' player/opengl_gpu.cc || bad "the player must read anything but hw (auto too) as software"
-# #195: the A3 cover art ships off, only on the train it was made for, and
-# only its own jar may edit lsd.sh on AU37x (never NavActiveIgnore).
+# #195: A3 cover art ships off and only on its tested train. Cover art and
+# view sync use separate modules and share one lsd.sh bootstrap replacement.
 grep -q '^#CLUSTERMAP_AU37X_COVER=1$' config/gal_dualscreen.conf && ! grep -q '^CLUSTERMAP_AU37X_COVER=' config/gal_dualscreen.conf ||
     bad "config/gal_dualscreen.conf must ship CLUSTERMAP_AU37X_COVER commented out"
+grep -q '^#CLUSTERMAP_VC_VIEW_SYNC=1$' config/gal_dualscreen.conf && ! grep -q '^CLUSTERMAP_VC_VIEW_SYNC=' config/gal_dualscreen.conf ||
+    bad "config/gal_dualscreen.conf must ship CLUSTERMAP_VC_VIEW_SYNC commented out"
 [ "`grep '^train ' config/profiles.conf | grep ' aacover' | awk '{print $2}'`" = MHI2_ER_AU37x_P5089 ] ||
     bad "aacover is only for MHI2_ER_AU37x_P5089 until another car tests it"
-grep -q '^PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-AAcoverart_hook.jar}$' scripts/lsd_jar.sh ||
-    bad "lsd_jar.sh may edit an AU37x lsd.sh for the cover-art jar only"
+[ "`grep '^train ' config/profiles.conf | grep ' vcviewsync' | awk '{print $2}'`" = MHI2_ER_AU37x_P5089 ] ||
+    bad "vcviewsync is only for MHI2_ER_AU37x_P5089 until another car tests it"
+grep -q '^PREPEND_JARS=${LSD_JAR_TEST_PREPEND:-A3JavaBootstrap.jar}$' scripts/lsd_jar.sh ||
+    bad "only the shared A3 bootstrap may edit an AU37x lsd.sh"
 grep -q 'AAcoverart_hook.jar' build_local.sh || bad "build_local.sh does not pack AAcoverart_hook.jar"
+grep -q 'A3JavaBootstrap.jar' build_local.sh || bad "build_local.sh does not pack A3JavaBootstrap.jar"
 # #290: a make line's window beats the display manager only on a train an
 # owner drove with that window (K0730 xmjava); everywhere else the display
 # manager's window 33 stays first, and an owner's GAL_PLAYER_WINDOW beats both.
@@ -88,6 +93,11 @@ grep -q 'train_has "$PROFILES" "$TRAIN" makewindow' scripts/enable_hook.sh ||
     bad "enable_hook.sh no longer reads the makewindow word (#290)"
 awk '/^MAP_SET=/,/^fi$/' scripts/enable_hook.sh | grep -q '^if \[ -n "\$MAP_SET" \]; then$' ||
     bad "an owner's GAL_PLAYER_WINDOW no longer wins over the display manager (#290)"
+# The CarPlay frame is offered at even sizes: an odd one (1440x455) made the
+# iPhone end every session at once (#157, #277, #301).
+grep -q '^CP_H=`expr \$CP_H / 2 \\\* 2`$' scripts/enable_hook.sh &&
+grep -q '^CP_W=`expr \$CP_W / 2 \\\* 2`$' scripts/enable_hook.sh ||
+    bad "enable_hook.sh no longer rounds the CarPlay frame to even sizes (#301)"
 
 # 5. Every script the menu names has to exist, and so does whatever those
 #    scripts call from the package's scripts folder (a menu entry whose
@@ -175,8 +185,8 @@ grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
 # 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
 #     must start over past a cap; a new one is listed here with how it is
 #     capped, or this fails.
-LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log carplay_cluster.log stream-player-carplay.log clustermap-rgd.log"
-for L in `grep -rhoE --exclude-dir=build '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
+LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log clustermap-rgd.log"
+for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
     case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
         *" $L "*) ;;
         *) bad "/tmp/$L has no size cap listed in regression_guards.sh (#66 review)" ;;
@@ -187,7 +197,7 @@ grep -q 'PLAYER_LOG_MAX_BYTES' src/vc_player_mgr.c || bad "the player log lost i
 grep -q 'O_TRUNC : O_APPEND' carplay/carplay_launcher.c || bad "carplay_cluster.log lost its cap"
 grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carplay.log lost its cap"
 grep -q 'RGD_LOG_MAX' carplay/iap2_rgd/rgd_adapter.c || bad "clustermap-rgd.log lost its cap"
-[ `grep -rl 'capped.length() > 65536L' java/androidadio/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
+[ `grep -rl 'capped.length() > 65536L' java/androidadio/src java/a3bootstrap/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
 grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
 for J in WheelZoom CarKey TelKey MediaText WheelKeys CallLog HeaterKey; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
 #grep -q 'LOG_MAX = ' java/wheelzoom/src/local/clustermap/WheelZoom.java || bad "clustermap-wheelzoom.log lost its cap"
@@ -229,6 +239,14 @@ grep '^Destination = ' tools/make_metainfo.py | grep -v '^Destination = "/net/mm
 for A in `cat docs/anchors.txt`; do
     grep -q "id=\"$A\"" docs/*.md || bad "docs anchor $A is gone; posted links break (keep it as an alias)"
 done
+
+# 16. #279: the K1006 wheel zoom was written for "MHI2_CN_AU57x_K1006_2", so a
+#     unit reporting the same firmware as plain "K1006" never got it. Train
+#     lines match as a substring: leave the re-release suffix (_1, _2) off, and
+#     the line covers both names.
+awk '$1=="train" && $2 ~ /_[0-9]$/ { print "    " $0 }' config/profiles.conf > /tmp/guard16.txt
+[ -s /tmp/guard16.txt ] && { cat /tmp/guard16.txt; bad "profiles.conf: a train line ends in a re-release suffix; drop it (#279)"; }
+rm -f /tmp/guard16.txt
 
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

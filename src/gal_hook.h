@@ -8,6 +8,9 @@
 extern "C" {
 #endif
 
+typedef enum { GAL_VC_VIEW_CLASSIC = 0, GAL_VC_VIEW_LARGE, GAL_VC_VIEW_SPORT, GAL_VC_VIEW_COUNT } gal_vc_view;
+typedef struct gal_vc_insets { unsigned top, bottom, left, right; int configured; } gal_vc_insets;
+
 typedef struct gal_secondary_config {
     unsigned width;
     unsigned height;
@@ -34,6 +37,8 @@ typedef struct gal_secondary_config {
      * crops them off. High-resolution modes leave cockpit-window pixels. */
     unsigned margin_width;
     unsigned margin_height;
+    gal_vc_view active_view;
+    gal_vc_insets view_insets[GAL_VC_VIEW_COUNT];
 } gal_secondary_config;
 
 int gal_hook_init(const gal_secondary_config *config);

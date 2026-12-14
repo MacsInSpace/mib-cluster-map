@@ -30,12 +30,12 @@ the real firmware itself and installs only what fits, or nothing.
 
 | Head unit | Train starts with | Android Auto map | CarPlay map |
 |---|---|---|---|
-| VW Discover Pro 9.2 in (MIB2.5 High) | `MHI2_ER_VWG13_`, `MHI2_US_VWG13_` | `P4521`, `K4525`, `P4512`, `P4174`, US `P3662`; *checked against the firmware, no car yet*: US `P3659_2` | `P4512`, `K4525`, `P4521`, `P3657`, US `P3659` (#213) |
+| VW Discover Pro 9.2 in (MIB2.5 High) | `MHI2_ER_VWG13_`, `MHI2_US_VWG13_` | `P4521`, `K4525`, `P4512`, `P4174`, `P3657` (NavActiveIgnore added by itself from v1.2.21, #300), US `P3662`; *checked against the firmware, no car yet*: US `P3659_2` | `P4512`, `K4525`, `P4521`, `P3657`, US `P3659` (#213) |
 | VW Discover Pro 8 in (MIB2 High) | `MHI2_ER_VWG11_` | `K3342`, `K3332`, `P3301` (`S2125`: update to `K3342` first) | `K3342`, `K3332`; *checked against the firmware, no car yet*: `P3301` |
 | SEAT with the Harman unit | `MHI2_ER_SEG11_` | `P4708`, `P4709`, and the arrows on both; *checked against the firmware, no car yet*: `P4193`, `P4517`, `K4522` | `P4709`; *checked against the firmware, no car yet*: `P3302`, `P4517`, `K4522` |
 | Skoda with the Harman unit | `MHI2_ER_SKG13_`, `MHI2_ER_SKG11_` | `P4526`, `P4523`; *checked against the firmware, no car yet*: `K3333`, `K3343`, `P4518` | `P4526`; *checked against the firmware, no car yet*: `K3333`, `K3343`, `P4518` |
-| Audi MIB2 High, Harman/Tegra | `MHI2_ER_AU`, `MHI2_US_AU` | A4 B9 / Q5 FY `K3346` (and `K3344`, its older name), Taiwan A4 B9 `MHI2_TW_AUG22_P0701` (#104; a route still shows the compass), A3/S3 8V `P5089`, `P5153`, `P4203`, A6/A7 C7.5 `K3663`, `P3236`, `P3634`, US A7 `K3341`; Q2 `P3243` installs (CarPlay map seen with the trial line; 1440×455 window since v1.2.12); Korean A6/A7 `MHI2_KR_AU57x_P0901` (#164; uses a tested profile); Android Auto ported, not car-tested yet: Taiwan A6/A7 `MHI2_TW_AUG11_P0011` (#243), Chinese Q7 4M `MHI2_CN_AUG22_K0730` (#274; 1440×542 window and context 72, set by the installer from v1.2.19, #290); *checked against the firmware, no car yet*: A3 US `P5107`, `K5512_1`, `P4219`; Q2 `P5088`, US `P5083`; TT 8S `MHI2_ER_AU43x_P5098`, US `P5124`, `P5180` (the TT has no cockpit map window 33 and needs its own settings, #99); `MHI2_ER_AU62x_P5099`, `K3331`, US `P5125`, `P5181`; US A4 B9 `K3345`, `K3347` | A6/A7 C7.5 `K3663`, `P3634` (#230), US `K3341`, `P3327`, `P3237`; with `CLUSTERMAP_CARPLAY_TRIAL=857727`: Korean `P0901`, Taiwan `P0011` (#243), Chinese Q7 `K0730` (#274); *checked against the firmware, no car yet*: the Audi trains in the Android Auto column, and A3 `P5089`, A6/A7 `K2570`, `K2589`, US `K3324_1`, A4 B9 `P3241`, US A4 B9 `K3345`, `K3347` (the iPhone's route is hidden from the car there), US `AU62x` `K2569`, `K2588` |
-| Audi A6L/A7 C7.5, China | `MHI2_CN_AU57x_` | | `K1006_2` (with the steering-wheel zoom) |
+| Audi MIB2 High, Harman/Tegra | `MHI2_ER_AU`, `MHI2_US_AU` | A4 B9 / Q5 FY `K3346` (and `K3344`, its older name), Taiwan A4 B9 `MHI2_TW_AUG22_P0701` (#104; a route still shows the compass), A3/S3 8V `P5089`, `P5153`, `P4203`, A6/A7 C7.5 `K3663`, `P3236`, `P3634`, US A7 `K3341`; TT 8S `MHI2_ER_AU43x_P5098` (its own settings, #99; 1080p with the hardware decoder on v1.2.20); Q2 `P3243` installs (CarPlay map seen with the trial line; 1440×455 window since v1.2.12); Korean A6/A7 `MHI2_KR_AU57x_P0901` (#164; uses a tested profile); Android Auto ported, not car-tested yet: Taiwan A6/A7 `MHI2_TW_AUG11_P0011` (#243), Chinese Q7 4M `MHI2_CN_AUG22_K0730` (#274; 1440×542 window and context 72, set by the installer from v1.2.19, #290); *checked against the firmware, no car yet*: A3 US `P5107`, `K5512_1`, `P4219`; Q2 `P5088`, US `P5083`; TT 8S US `P5124`, `P5180` (the TT has no cockpit map window 33 and needs its own settings, #99); `MHI2_ER_AU62x_P5099`, `K3331`, US `P5125`, `P5181`; US A4 B9 `K3345`, `K3347` | A6/A7 C7.5 `K3663`, `P3634` (#230), US `K3341`, `P3327`, `P3237`; A4 B9 `K3346` (#295), US A4 B9 `K3345` (#301), A4 B9 with the colour DIS `P3241` (#304); with `CLUSTERMAP_CARPLAY_TRIAL=857727`: Korean `P0901`, Taiwan `P0011` (#243), Chinese Q7 `K0730` (#274, #290), Japanese A4 B9 `MHI2_JP_AUG22_P0623` (#277); *checked against the firmware, no car yet*: the Audi trains in the Android Auto column, and A3 `P5089`, A6/A7 `K2570`, `K2589`, US `K3324_1`, US A4 B9 `K3347` (the iPhone's route is hidden from the car there), US `AU62x` `K2569`, `K2588` |
+| Audi A6L/A7 C7.5, China | `MHI2_CN_AU57x_` | | `K1006` and `K1006_2`, the same firmware (with the steering-wheel zoom; `K1006` from v1.2.21, #279) |
 | VW, China | `MHI2_CN_VW48x_` | *checked against the firmware, no car yet*: `P1102`, `P0841` | *checked against the firmware, no car yet*: `P0627`, `P0841` |
 | Porsche with the Harman unit | `MHI2_ER_POG11_`, `MHI2_ER_POG24_`, `MHI2_US_POG`, `MHI2_CN_POG11_` | *checked against the firmware, no car yet*: `K5126`, `K5137`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` (cockpit window and settings not known yet: shipped defaults) | *checked against the firmware, no car yet*: `K5126`, `K5137`, `K4196`, `K4185`, `K4224`, US `K5136`, `K5186`, China `K0816` |
 | VW Discover Pro, Japan | `MHI2_JP_VW48x_` | Trial on `P0953` | |
@@ -44,24 +44,27 @@ the real firmware itself and installs only what fits, or nothing.
 
 CarPlay needs the iPhone's CarPlay library on the unit to be a build the
 CarPlay map knows; the installer checks it and says so in
-`update_result.txt`. `P3657` and `P3659` have the CarPlay map but Android Auto there is
+`update_result.txt`. `P3659` has the CarPlay map but Android Auto there is
 untried.
 
 **Checked against the firmware package, no car yet** (2026-12-09; please send
 the logs from a first drive). These install without a trial line:
 
-- Android Auto: Audi TT 8S `P5098`, US `P5124`, `P5180` (the TT needs its
-  own settings, #99), `AU62x` `P5099`, `K3331`, US `P5125`, `P5181`, Q2
+- Android Auto: Audi TT 8S US `P5124`, `P5180` (the TT needs its own
+  settings, #99; the European `P5098` is car-tested), `AU62x` `P5099`, `K3331`, US `P5125`, `P5181`, Q2
   `P5088`, US Q2 `P5083`, US A3 `P5107`, `K5512_1`, `P4219`, US A4 B9 `K3345`,
   `K3347`; SEAT `P4193`; Skoda `K3333`, `K3343`;
   Chinese VW `MHI2_CN_VW48x_P1102`; Porsche `K5126`, `K4196`, US `K5136`
   (Porsche cockpit window and settings not known yet: shipped defaults).
 - CarPlay: those Audi trains and `P5089`, A6/A7 `K2570`, `K2589`, US `AU62x`
-  `K2569`, `K2588`, A4 B9 `P3241`, US A6/A7 `K3324_1`; SEAT `P3302`; Skoda
-  `K3333`, `K3343`; VW `P3301`; US A4 B9 `K3345`, `K3347` (the iPhone's
-  route is hidden from the car there, as on VW `K3342`); Chinese VW `P0627`;
+  `K2569`, `K2588`, US A6/A7 `K3324_1`; SEAT `P3302`; Skoda
+  `K3333`, `K3343`; VW `P3301`; US A4 B9 `K3347` (the
+  iPhone's route is hidden from the car there, as on VW `K3342`); Chinese VW `P0627`;
   Porsche `K5126`, `K5137`, `K4196`, US `K5136`, `K5186`. Not the `K21xx`
   trains, whose CarPlay library is laid out differently.
+  On the Audi cockpits with a 1440×455 window (A4 B9, Q5 FY, A3, Q2) CarPlay
+  starts from v1.2.20: before it, the iPhone ended the session at once
+  because the size was odd (#301).
 - Same Android Auto program and CarPlay library as a car-tested train, so
   both install as they are: SEAT `P4517`, `K4522`; Skoda `P4518`; US A3
   `P4219`; Chinese VW `P0841`; Porsche `K4185`, `K4224`, Chinese Porsche
@@ -91,8 +94,9 @@ The details per make are below.
 - **US `P3662`**: installs as tested.
 - **`P3657`** (Golf GTE, MU1077, #100): the CarPlay map works with Google
   Maps, Apple Maps and Waze, with the iPhone's route hidden from the car (on
-  by itself there since v1.2.7). Android Auto installs since v1.2.6 but has
-  not been tried with an Android phone: reports welcome.
+  by itself there since v1.2.7). Android Auto: a second Golf GTE keeps the
+  map during a route with NavActiveIgnore, which the installer adds there
+  by itself from v1.2.21 (#300).
 - **Tiguans on `P4521`** with the larger 1010×376 cockpit (#95, #137) show
   the map; set `CLUSTERMAP_FULL_FRAME=1` (or **Sharper map ON** in the green
   menu) so it fills the width.
@@ -551,7 +555,8 @@ map stays; only the CarPlay map on the cockpit goes. Reported working with
 the CarPlay map: Ottocast (Otto) Mini Pico (#58, #111), Carlinkit 5.0
 (#176), the adapter in #209, and on an A6 C7.5 `K1006_2` an Ottocast
 CA525-M2, a Junyong M2 and a Fenhang C2C (#228). On A6/A7 C7.5 `K3663` (#258, #269): Carlinkit Mini Ultra 3 (2026),
-Ottocast Mini 3.0 and Ottocast Mini Pico 3 work, and an Ottocast Air2 Pro after
+Ottocast Mini 3.0 and Ottocast Mini Pico 3 work, on a Passat `K3342` the
+Ottocast Mini Pico and the Qerk Mini Pico (#233), and an Ottocast Air2 Pro after
 its firmware update (before it, the centre picture was stretched, as with a
 Monster adapter in #269: update the adapter first). On a Golf `P4521`, the Ottocast Mini Dot Express 2-in-1 works
 wirelessly with both CarPlay and Android Auto (reported by email). Reported not working:
@@ -602,6 +607,8 @@ No. These are all decided by the phone or the car:
   a bigger picture costs decoding time (fewer pictures a second on some
   units) and makes text smaller, and which extras appear is still the app's
   choice.
+- **Sygic** (Android Auto) draws the speed limit, your speed and speed-camera
+  warnings into the cockpit picture itself (#37).
 - **Current speed or other car data over the map:** not planned (#187).
 
 </details>
@@ -658,6 +665,11 @@ CarPlay map shows ([Features](Features.md#todo-vw-wheel-zoom), discussion
 #186). Some apps (Waze, some
 Chinese apps) don't follow the zoom at all.
 
+**The roller zooms only when the car's own map would** (an A7, #171): the
+cockpit has to show the navigation tab when the iPhone connects (on another
+tab the roller stays with the trip computer), and the car needs a GPS
+position; without one even the Audi map doesn't zoom.
+
 **Through a wireless CarPlay adapter the roller zoom often does nothing**,
 while it works with a cable on the same car (Ottocast Mini, #267; Carlinkit
 5.0, #269). The zoom steps are sent either way; the adapter doesn't pass
@@ -685,8 +697,23 @@ the same picture in every view, laid out for one set of insets (#192,
 #198). Since v1.2.13 you can give each view its own insets
 (`GAL_SECONDARY_LARGE_INSETS`, `GAL_SECONDARY_SPORT_INSETS`, opt-in) and
 pick the view from the green menu (`ClusterMapSupport` > 7, 8 or 9): see
-[Settings](Settings.md#2-android-auto-map-size-and-position). Following the
-cockpit's own view button is being worked on (#183, #205).
+[Settings](Settings.md#2-android-auto-map-size-and-position). On the A3 8V
+`P5089`, `CLUSTERMAP_VC_VIEW_SYNC=1` (v1.2.21, by kashavsehra, opt-in) follows
+the cockpit's own VIEW button by itself (#253); other cars still use the menu.
+
+**CarPlay, the car off centre during a route**: the iPhone keeps a column
+free for its turn card. With the card at the top
+(`CLUSTERMAP_CARPLAY_CARD_POSITION=top`, SEAT's default) it keeps nothing
+free at the sides, and Google Maps puts the car in the middle (#19; seen the
+same way on Audi MH2p cars). `left` or `right` centres the car in the space
+beside the card. `CLUSTERMAP_CARPLAY_RECENTER=1` is a test for a map that
+stays off centre from the start (#290). Some apps (Amap/Gaode) keep room for
+the card even when it is hidden: `CLUSTERMAP_CARPLAY_VIEW=map` together with
+`CLUSTERMAP_CARPLAY_CARD_POSITION=top` centred the map on a Q7 `K0730` (#290).
+
+**CarPlay map dark in daylight (or light at night)**: the cockpit map follows
+the iPhone's own CarPlay appearance, not the car's lights. Set it to
+Automatic: iPhone Settings > General > CarPlay > your car (#290).
 
 </details>
 
