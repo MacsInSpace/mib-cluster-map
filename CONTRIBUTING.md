@@ -220,6 +220,14 @@ taken from the car's firmware and about build output, not these. Don't
 delete them or add `*.jar` to `.gitignore`. `build_local.sh` and
 `tools/verify_release.py` stop when one is missing.
 
+### 15. Work that must run in every mode (guard 17)
+
+With focus control on (the default) the hook's ACK thread is never started.
+Anything every setup needs, such as the view poll behind the view button
+and the green menu, must also run where every mode passes: in
+`routeMessage`, rate-limited. v1.2.21 moved the view poll to the ACK thread
+only, and views stopped switching (#253).
+
 ## Port your own car
 
 A port is a set of numbers, a "profile", that tells the hook where things

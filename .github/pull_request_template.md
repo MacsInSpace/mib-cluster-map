@@ -16,4 +16,5 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 - [ ] Any frame size offered to a phone is even (rule 12)
 - [ ] New `train` lines in `profiles.conf` have no `_1`/`_2` suffix (rule 13)
 - [ ] The jars in `thirdparty/` are untouched, and `.gitignore` doesn't ignore `*.jar` (rule 14)
+- [ ] Nothing every mode needs runs only on the ACK thread; with focus control it isn't started (rule 15)
 - [ ] `sh tests/regression_guards.sh`, both linters and `./build_local.sh simtest` pass

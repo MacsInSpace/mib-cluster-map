@@ -247,5 +247,13 @@ awk '$1=="train" && $2 ~ /_[0-9]$/ { print "    " $0 }' config/profiles.conf > /
 [ -s /tmp/guard16.txt ] && { cat /tmp/guard16.txt; bad "profiles.conf: a train line ends in a re-release suffix; drop it (#279)"; }
 rm -f /tmp/guard16.txt
 
+# 17. v1.2.21: the view poll (/tmp/gal_view: view button, green menu) was
+#     left only on the ACK thread, which is not started with focus control on
+#     (the default), so views stopped switching (Kash, #253). Something that
+#     must run in every mode goes where every mode passes: routeMessage.
+awk '/^void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE\(/ { f = 1 } f { print } f && /^}/ { exit }' src/video_sink_hook.c |
+    grep -q 'view_switch_poll()' ||
+    bad "video_sink_hook.c: routeMessage no longer polls the views; with focus control the ACK thread doesn't run (guard 17, #253)"
+
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

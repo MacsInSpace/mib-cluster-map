@@ -1990,8 +1990,8 @@ static void *ack_poll_thread(void *arg)
     (void)arg;
     gal_hook_log("event=ack.thread result=started");
     while (g_ack_thread_running) {
-        /* Views (#183, #253): /tmp/gal_view is read here, every 20 ms, not
-         * on the inbound path, which runs for every phone message. */
+        /* Views (#183, #253): also polled in routeMessage, which is the only
+         * poll when focus control is on (this thread is not started then). */
         if (gal_hook_views_enabled()) view_switch_poll();
         vc_stream_out_poll_ack(on_frames_rendered);
         if (++tick_counter >= 25) { /* 25 * 20ms = 500ms */
@@ -2706,6 +2706,12 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
     unsigned long count;
 
     input_inject_poll(router);
+    /* Views (#183, #253): /tmp/gal_view is polled here as well as on the ACK
+     * thread. With focus control on (the default) the ACK thread is never
+     * started, so this is the only poll that runs there. v1.2.21 polled only
+     * on the ACK thread and the view button did nothing (Kash, 2026-12-14).
+     * Guard 17 keeps this call. */
+    if (gal_hook_views_enabled()) view_switch_poll();
 
     (void)resolve_symbol("_ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE",
                          (void **)&g_route_message);
@@ -3460,7 +3466,15 @@ static void view_switch_poll(void)
     size_t n;
     FILE *f;
 
+    static struct timespec last;
+    struct timespec now;
+
     if (pthread_mutex_trylock(&g_view_poll_mutex) != 0) return;
+    /* At most every 20 ms: routeMessage runs for every phone message. */
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if ((now.tv_sec - last.tv_sec) * 1000L + (now.tv_nsec - last.tv_nsec) / 1000000L < 20L)
+        goto done;
+    last = now;
     if (access("/tmp/gal_view", F_OK) != 0) goto done;
     f = fopen("/tmp/gal_view", "r");
     if (f == NULL) goto done;
