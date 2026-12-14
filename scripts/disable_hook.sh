@@ -278,6 +278,18 @@ if [ -r "$CARD_ROOT/lsd_jar.sh" ]; then
             echo "WARNING: could not remove the NavActiveIgnore line; lsd.sh is unchanged." >&2
         fi
     fi
+    # Only the jar file went in, behind a line that was already there (#24):
+    # take the file out and leave the line, as before the install (#318).
+    if [ -f /mnt/app/eso/hmi/lsd/.aacluster_navignore_jar_added ] && [ "${NAV_KEPT:-0}" -eq 0 ]; then
+        mount -uw /mnt/app 2>/dev/null || :
+        if rm -f /mnt/app/eso/hmi/lsd/jars/NavActiveIgnore.jar; then
+            rm -f /mnt/app/eso/hmi/lsd/.aacluster_navignore_jar_added
+            echo "Removed the NavActiveIgnore.jar the installer had put behind the existing line."
+        else
+            echo "WARNING: could not remove the NavActiveIgnore.jar the installer had added." >&2
+        fi
+        mount -ur /mnt/app 2>/dev/null || :
+    fi
     # The owner's own NavActiveIgnore.jar that an install replaced (on Audi
     # the toolbox's VW build, swapped for the Audi build, #155): lsd_jar.sh
     # kept it beside the jar; put it back.

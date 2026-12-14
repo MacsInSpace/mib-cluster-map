@@ -1611,8 +1611,15 @@ case "$TRAIN" in
     # get the Audi build too. Car-tested on the A7 only; elsewhere it is added
     # only when the owner asks (CLUSTERMAP_ADD_NAVIGNORE=1), never on a
     # "nonavignore" train.
-    *_AU*) NAVIGNORE_SRC="$CARD_ROOT/thirdparty/NavActiveIgnore_Audi.jar"; NAVIGNORE_BUILD="Audi" ;;
+    # Porsche (POG24, PCM 4.0) has the same de.audi.* classes the Audi build
+    # replaces and none of de.vw.mib.asl.*: an owner ran this exact file on a
+    # Panamera 971 K5137 (#322). Only when asked, as on Audi.
+    *_AU*|*_POG*) NAVIGNORE_SRC="$CARD_ROOT/thirdparty/NavActiveIgnore_Audi.jar"; NAVIGNORE_BUILD="Audi" ;;
 esac
+# The installer only put the jar file behind a NavActiveIgnore line that was
+# already in lsd.sh (#24 below): uninstall takes the file out again, and
+# leaves the line, so the unit is as it was (#318).
+NAVIGNORE_JAR_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_navignore_jar_added
 echo
 if [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then
     echo "WARNING: cannot check the Java interface ($LSD_SH or lsd_jar.sh missing)." >&2
@@ -1623,12 +1630,28 @@ else
     # jar without a word, so "loaded" was reported while the cockpit still
     # dropped the map at the first route (#24, a P4512_2 whose lsd/jars held
     # only the two stock jars). Put the file back before the checks below.
+    # Not on VWG11 (K3342) unless the owner asked: there NavActiveIgnore stops
+    # CarPlay connecting, and a line with no jar was doing nothing, so the
+    # car's CarPlay worked; filling it in broke CarPlay, and uninstall left
+    # the jar (#318).
+    NAV_FILL=1
+    case "$TRAIN" in
+        *_VWG11_*) [ "$NAVIGNORE_ASKED" = 1 ] || NAV_FILL=0 ;;
+    esac
     if [ -z "$NAV_HAVE" ] || [ "$NAV_HAVE" = 0 ]; then
-        if sh "$CARD_ROOT/lsd_jar.sh" loaded NavActiveIgnore.jar && [ "$NAVIGNORE_NEVER" -eq 0 ] &&
+        if [ "$NAV_FILL" -eq 0 ] && sh "$CARD_ROOT/lsd_jar.sh" loaded NavActiveIgnore.jar; then
+            echo "Java check: NavActiveIgnore has its start-up line, but the jar file is missing."
+            echo "  Left as it is: on $TRAIN NavActiveIgnore stops CarPlay connecting (#318)."
+            echo "  For Android Auto only, CLUSTERMAP_ADD_NAVIGNORE=1 puts the jar in."
+        elif sh "$CARD_ROOT/lsd_jar.sh" loaded NavActiveIgnore.jar && [ "$NAVIGNORE_NEVER" -eq 0 ] &&
            [ "$KEEP_NAVIGNORE" -eq 0 ]; then
             echo "Java check: NavActiveIgnore has its start-up line, but the jar file is missing."
             if [ -r "$NAVIGNORE_SRC" ] && sh "$CARD_ROOT/lsd_jar.sh" add NavActiveIgnore.jar "$NAVIGNORE_SRC"; then
                 NAV_HAVE=`file_size /mnt/app/eso/hmi/lsd/jars/NavActiveIgnore.jar`
+                if [ -n "$NAV_HAVE" ] && [ "$NAV_HAVE" != 0 ] && mount -uw /mnt/app 2>/dev/null; then
+                    : > "$NAVIGNORE_JAR_MARKER"
+                    mount -ur /mnt/app 2>/dev/null || true
+                fi
             else
                 echo "WARNING: could not copy NavActiveIgnore.jar; the cockpit will drop the map" >&2
                 echo "         when the phone starts a route. Apply it from the toolbox:" >&2
