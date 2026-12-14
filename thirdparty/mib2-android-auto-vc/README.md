@@ -1,13 +1,13 @@
 # VCAndroidAuto.jar
 
-Release binary v0.1.5-beta4 of
+Release binary v0.1.5-beta7 of
 [MacsInSpace/mib2-android-auto-vc](https://github.com/MacsInSpace/mib2-android-auto-vc),
 the maintained fork of
 [adi961/mib2-android-auto-vc](https://github.com/adi961/mib2-android-auto-vc),
 MIT licensed (see `LICENSE` beside this file).
 
-Built from fork commit `cfa9389`, sha256
-`397b52f266c4e99031a7220ad5c68ea482b19b90664c62ef83d95d2c3f976253`
+Built from fork commit `dfd7054`, sha256
+`9c06377565a7de94ab3a6a040e4d3080f68e104f4ccfbbeb5e2e1929cd9fcf68`
 
 It shows Android Auto turn arrows, distance and track information on the
 cluster. It cannot be active together with the cluster map, so the package
