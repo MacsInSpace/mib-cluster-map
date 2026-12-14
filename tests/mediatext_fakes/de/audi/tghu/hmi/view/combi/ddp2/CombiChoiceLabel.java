@@ -8,7 +8,7 @@ public class CombiChoiceLabel extends AbstractCombiLabel {
     public void forceUpdate() { updateText(); }
     protected void updateText() {
         int v = de.audi.tghu.fwhmi.FwHMI.source;
-        this.textId = this.textIds[v];
+        if (this.textIds != null) this.textId = this.textIds[v]; // a radio screen's: no content
         super.updateText();
     }
 }

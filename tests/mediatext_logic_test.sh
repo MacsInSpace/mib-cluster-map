@@ -10,8 +10,9 @@
 # own tab texts: the joining, title case and the scrolling on their own,
 # the tab's format (the title alone by default, "Artist - Title" only with
 # TAB on), "Artist - Title" in the media tab (its icon, not scrolled by
-# default, scrolled with the start trimmed when asked, a stock write, back to
-# stock), and the FM and DAB tabs with and without RT+
+# default, scrolled with the start trimmed when asked, a stock write, the
+# screen connected again, back to stock), and the FM and DAB tabs with and
+# without RT+
 # (capitals in title case, the same screen shown again after another), checked
 # on what the stand-in cockpit was sent (only on a repaint, as the stock
 # refreshTerminal).
@@ -111,6 +112,12 @@ public class Run {
     static int sign(Object s) throws Exception {
         Object tab = s.getClass().getField("tab").get(s);
         return fld(c("de.audi.tghu.hmi.view.combi.ddp2.AbstractCombiLabel"), "signID").getInt(tab);
+    }
+
+    /* The stock HMI connects a screen again (the cockpit switching tabs):
+     * every label works its text out again, past the routing tables. */
+    static void reconnect(Object s) throws Exception {
+        s.getClass().getMethod("reconnect").invoke(s);
     }
 
     static String otherText(Object s) throws Exception {
@@ -236,6 +243,11 @@ public class Run {
         title("Next Two");
         Thread.sleep(1200);
         expectCockpit("full: a new title", "STS, RJD2 - Next Two");
+        // Connected again as the cockpit switches tabs: the stock updateText
+        // keeps ours (third car test: without the hold the stock title showed
+        // with our icon for up to a round, the artist gone).
+        reconnect(screen());
+        expectCockpit("full: the screen connected again keeps ours", "STS, RJD2 - Next Two");
 
         write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_FORMAT=artist_title\nCLUSTERMAP_MEDIA_TEXT_ICON=91\n");
         Thread.sleep(2600);
@@ -284,6 +296,8 @@ public class Run {
         expectCockpit("tab off: stock text sent", "Media");
         check("tab off: the tab back in its stock slot", tabSlots(screen()) == 1, tabSlots(screen()) + " slot(s)");
         check("tab off: the stock icon (none) back", sign(screen()) == 0, "sign " + sign(screen()));
+        reconnect(screen());
+        expectCockpit("tab off: connected again, the stock text", "Media");
 
         // FM: model 10023 is the station name; RT+ writes 10101/10102.
         label(10023, "Radio X");
@@ -317,6 +331,8 @@ public class Run {
         label(10023, "Radio X");   // stock writes the station name again
         Thread.sleep(300);
         expectRadio("FM: a stock write of the station name keeps ours", "Radio X: Artist A - Song B");
+        reconnect(radio());
+        expectRadio("FM: the screen connected again keeps ours", "Radio X: Artist A - Song B");
         label(10101, "Radio X");
         label(10102, "Song C");
         Thread.sleep(1200);
@@ -325,6 +341,8 @@ public class Run {
         Thread.sleep(1200);
         expectRadio("FM: RT+ gone: the stock station name back", "Radio X");
         check("FM: the tab back in its slot", tabSlots(radio()) == 1, tabSlots(radio()) + " slot(s)");
+        reconnect(radio());
+        expectRadio("FM: connected again, the stock station name", "Radio X");
         label(10023, "Radio Y");
         Thread.sleep(300);
         expectRadio("FM: stock updates the tab again", "Radio Y");
