@@ -91,7 +91,14 @@ import java.lang.reflect.Method;
  * shows, the tab is out of the screen's routing table, so the stock models'
  * repeated writes do not put the stock text back; it rejoins, with its stock
  * text, when ours goes (first car test: without these two steps the head
- * unit held our text but the cockpit kept the stock one).
+ * unit held our text but the cockpit kept the stock one). The stock HMI also
+ * works a label's text out again by itself (AbstractLabelWidget.connected
+ * -> updateText, as the cockpit switches tabs), which put the stock text
+ * back for up to a round (third car test: leaving the media tab, the artist
+ * went and came back). So while our text shows, the tab has no text id and no
+ * replacement models: AbstractCombiLabel.updateText then keeps the text it
+ * holds (a label with no model and textId < 0 is left as it is). Both come
+ * back, before the stock text is worked out again, when ours goes.
  * The older single setting is still read, for a feature with no line of its
  * own: CLUSTERMAP_MEDIA_TEXT=tab is the tab only, =layout all three, =0 none,
  * and =log none, with the screen's texts logged (a diagnostic, conf only).
@@ -429,7 +436,11 @@ public final class MediaText implements Runnable, HmiJob {
         boolean title1 = false, artist = false, album = false, set = false;
         try {
             try {
-                if (textId(w.tab) != tab) {
+                if (this.mediaOwn.held && this.mediaOwn.tab == w.tab) {
+                    // Our text holds the tab (no text id): the stock text id
+                    // it gets back when ours goes is the one to change.
+                    this.mediaOwn.stockTextId = tab;
+                } else if (textId(w.tab) != tab) {
                     setInt(w.tab, "setTextId", tab);
                     title1 = set = true;
                 }
@@ -687,6 +698,11 @@ public final class MediaText implements Runnable, HmiJob {
          * set. */
         int sign = -1, stockSign = -1;
         boolean signNoted;
+        /* While ours shows (held): the tab's stock text id and replacement
+         * models, put back when ours goes. */
+        boolean held, holdFailed;
+        int stockTextId;
+        int[] stockReplacements;
 
         Own(String what) {
             this.what = what;
@@ -699,6 +715,8 @@ public final class MediaText implements Runnable, HmiJob {
             this.shown = null;
             this.detached = null;
             this.stockSign = -1;
+            this.held = false;
+            this.stockReplacements = null;
             this.scroll.reset();
         }
     }
@@ -718,6 +736,7 @@ public final class MediaText implements Runnable, HmiJob {
         try {
             if (full == null || full.length() == 0) {
                 if (o.shown != null) {
+                    unhold(o);
                     attach(o);
                     unsign(o);
                     call(o.tab, "updateText"); // the stock text again, marked as changed
@@ -730,6 +749,16 @@ public final class MediaText implements Runnable, HmiJob {
             }
             if (o.detached == null) {
                 detach(o);
+            }
+            if (!o.held && !o.holdFailed) {
+                try {
+                    hold(o);
+                } catch (Throwable t) {
+                    // Only costs the hold: the stock text may show for a
+                    // round on a tab switch, as before. Noted once.
+                    o.holdFailed = true;
+                    note(new StringBuffer(o.what).append(" text not held: ").toString(), t);
+                }
             }
             boolean fresh = !full.equals(o.scroll.text());
             String win = o.scroll.window(full, width, scrollMode, words, System.currentTimeMillis());
@@ -753,8 +782,9 @@ public final class MediaText implements Runnable, HmiJob {
      * routing slots, with its stock icon and text, then forgotten. No
      * repaint: the screen is not shown, and paints itself when it is. */
     private void release(Own o) {
-        if (o.tab != null && (o.shown != null || o.detached != null || o.stockSign >= 0)) {
+        if (o.tab != null && (o.shown != null || o.detached != null || o.stockSign >= 0 || o.held)) {
             try {
+                unhold(o);
                 attach(o);
                 unsign(o);
                 call(o.tab, "updateText");
@@ -764,6 +794,29 @@ public final class MediaText implements Runnable, HmiJob {
             }
         }
         o.forget();
+    }
+
+    /* The tab keeps the text we write: no text id and no replacement models,
+     * so the stock updateText leaves its text as it is. The stock values are
+     * kept first, so unhold puts them back even if the second store fails. */
+    private void hold(Own o) throws Exception {
+        o.stockTextId = textId(o.tab);
+        o.stockReplacements = (int[]) get(o.tab, "replacementIDs");
+        o.held = true;
+        setInt(o.tab, "setTextId", -1);
+        call(o.tab, "setReplacementIDs", new Class[] {Class.forName("[I")}, new Object[] {null});
+    }
+
+    /* The tab's stock text id and replacement models back, if hold took
+     * them: before updateText, which then works the stock text out. */
+    private void unhold(Own o) throws Exception {
+        if (!o.held) {
+            return;
+        }
+        setInt(o.tab, "setTextId", o.stockTextId);
+        call(o.tab, "setReplacementIDs", new Class[] {Class.forName("[I")}, new Object[] {o.stockReplacements});
+        o.held = false;
+        o.stockReplacements = null;
     }
 
     /* The icon o wants on its tab; true when it changed (the tab is then

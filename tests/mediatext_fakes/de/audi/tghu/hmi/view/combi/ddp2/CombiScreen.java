@@ -51,6 +51,16 @@ public class CombiScreen extends de.audi.tghu.hmi.view.ScreenWidget {
         return s;
     }
 
+    /* The stock CombiScreen.connected: shown again on the cockpit, every
+     * label works its text out again (AbstractLabelWidget.connected ->
+     * updateText), not through the routing tables, then the screen is sent. */
+    public void reconnect() {
+        de.audi.atip.hmi.event.TestHmiThread.check("connected");
+        tab.connected(); header.connected(); row1.connected(); row2.connected(); row3.connected();
+        other.connected();
+        triggerRepaint();
+    }
+
     /* CombiScreen.paint -> refreshTerminal: the cockpit gets a label's text
      * only here, and only when the label is marked invalid. */
     public void triggerRepaint() {
