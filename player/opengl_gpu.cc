@@ -809,6 +809,14 @@ static bool g_nvssActive = false;
  * (#99) the player then held the decoder Android Auto's own screen needs:
  * that screen gave up after a few seconds until the player lost NvSS. */
 static bool g_nvssDirect = true;
+/* GAL_PLAYER_NVSS_BAD_FRAMES=N (default 1, opt-in): after the first picture, a
+ * picture NvSS refuses is skipped, and only N refusals in a row end hardware
+ * decode for the boot. 1 is the old behaviour: the first refusal ends it. The
+ * refusals come one at a time, minutes apart (#169, #94); the R8 port's NvSS
+ * sink (tayler-king/r8-wireless-carplay, GPL-3.0) gives up only after 10 in a
+ * row. */
+static unsigned g_nvssBadFrames = 1;
+static unsigned g_nvssBadRun = 0;
 
 #ifdef __QNX__
 struct NvssOpenParams { uint32_t output, reserved; uint8_t priority, useLayer, layer, pad; uint32_t buffers, r2, r3; };
@@ -2066,6 +2074,13 @@ static void* DecoderThreadFunc(void* arg) {
                     }
                     uint64_t t_dec_start = now_us();
                     if (nvss_decode(packet->data, packet->size) != 0) {
+                        if (g_decodedFrameCount > 0 && ++g_nvssBadRun < g_nvssBadFrames) {
+                            LOG("hwdecode: picture skipped (%u of %u refusals in a row allowed, GAL_PLAYER_NVSS_BAD_FRAMES)",
+                                g_nvssBadRun, g_nvssBadFrames);
+                            /* Still acknowledged: the phone stops at its unacknowledged limit. */
+                            if (g_ackEveryFrame) ack_settle(false); else write_ack();
+                            continue;
+                        }
                         if (g_streamFrameWidth > 800 || g_streamFrameHeight > 480)
                             hd_recover(g_streamFrameWidth, g_streamFrameHeight,
                                        g_decodedFrameCount ? "decode failed" : "first decode failed");
@@ -2075,6 +2090,7 @@ static void* DecoderThreadFunc(void* arg) {
                         pthread_cond_broadcast(&g_frameCond);
                         break;
                     }
+                    if (g_nvssBadRun) { LOG("hwdecode: decoding again after %u skipped", g_nvssBadRun); g_nvssBadRun = 0; }
                     if (g_decodedFrameCount == 0) request_display_switch();
                     pthread_mutex_lock(&g_frameMutex);
                     g_decodedFrameCount++;
@@ -2423,6 +2439,9 @@ static void load_player_config() {
                 /* Wide enough for any window of 320..1920 by 160..1080. */
                 int e4 = atoi(val);
                 if (e4 >= 1000 && e4 <= 80000) g_pixelAspectE4 = e4;
+            } else if (strcmp(key, "GAL_PLAYER_NVSS_BAD_FRAMES") == 0) {
+                int n = atoi(val);
+                if (n >= 1 && n <= 100) g_nvssBadFrames = (unsigned)n;
             } else if (strcmp(key, "GAL_PLAYER_NVSS_OUTPUT") == 0) {
                 int o = atoi(val);
                 if (o == 0 || o == 1) g_nvssOutput = (unsigned)o;

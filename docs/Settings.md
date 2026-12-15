@@ -302,6 +302,19 @@ On Skoda, output 1 reports as 0×0.
 </details>
 
 <details>
+<summary><code>GAL_PLAYER_NVSS_BAD_FRAMES</code>: hardware decode survives a refused picture (shipped: 1, line off)</summary>
+
+With `GAL_PLAYER_DECODER=hw`, the first picture the unit's decoder refuses
+switches hardware decoding off until the next reboot. Some cars see single
+refusals minutes apart (#169, #94). `5`, for example, skips a refused picture
+and gives up only after 5 refusals in a row; the log shows `picture skipped`
+and `decoding again`. A skipped picture can leave a short smear until the
+next full picture. Not car-tested yet. The idea is from the R8's own sink in
+tayler-king/r8-wireless-carplay, which gives up after 10.
+
+</details>
+
+<details>
 <summary><code>GAL_PLAYER_NVSS_DIRECT</code>: Android Auto's own screen gives up with <code>hw</code> (shipped: on, line off)</summary>
 
 With `GAL_PLAYER_DECODER=hw` the player can draw straight to the cockpit.
