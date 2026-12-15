@@ -3,6 +3,11 @@
 # cockpit shows, and the phone gets that view's insets at once. Only does
 # anything with GAL_SECONDARY_LARGE_INSETS or GAL_SECONDARY_SPORT_INSETS set.
 . "`dirname "$0"`/common.sh"
+# The CarPlay map's view areas (CLUSTERMAP_CARPLAY_VIEW_AREAS) follow this file.
+echo large > /tmp/clustermap_view
+if [ -f /mnt/app/root/mibr-carplay111-viewareas.conf ]; then
+    echo "CarPlay map: large view sent (the iPhone redraws in a moment)."
+fi
 CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 if grep -q '^GAL_SECONDARY_LARGE_INSETS=[0-9]' "$CONF" 2>/dev/null ||
    grep -q '^GAL_SECONDARY_SPORT_INSETS=[0-9]' "$CONF" 2>/dev/null; then

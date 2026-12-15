@@ -68,6 +68,16 @@ esac
 GOT_WK=`sed -n 's/^CLUSTERMAP_WHEEL_KEYS=//p' $IC | head -1`; GOT_ACK=`sed -n 's/^GAL_ACK_EVERY_FRAME=//p' $IC | head -1`
 if [ "$GOT_WK/$GOT_ACK" = "$WANT_WK/$WANT_ACK" ]; then res install.auto_values PASS "$GOT_WK/$GOT_ACK"
 else res install.auto_values FAIL "wheel keys $GOT_WK (want $WANT_WK), ack $GOT_ACK (want $WANT_ACK)"; fi
+# CarPlay view areas: with the setting and a view's insets, a CarPlay install
+# writes one line per view for harman-f's hook.
+VA=/mnt/app/root/mibr-carplay111-viewareas.conf
+case " $CONF_EDIT " in
+    *" CLUSTERMAP_CARPLAY_VIEW_AREAS=1 "*)
+        if [ ! -f /mnt/app/root/mibr-carplay111-safearea.conf ]; then res install.view_areas PASS "no CarPlay map here"
+        elif grep -q '^sport [0-9]* [0-9]* [0-9]* [0-9]*$' $VA 2>/dev/null; then res install.view_areas PASS "`grep '^sport' $VA`"
+        else res install.view_areas FAIL "no sport line in $VA"; fi ;;
+    *) if [ -f $VA ]; then res install.view_areas FAIL "$VA written without the setting"; else res install.view_areas PASS off; fi ;;
+esac
 # The cockpit window (#290): an owner's GAL_PLAYER_WINDOW wins, then a
 # makewindow train's profile window (K0730 1440x454), then the listed one.
 GOT_WIN=`sed -n 's/^Cluster map window: \([0-9]*x[0-9]*\) .*/\1/p' /tmp/install.result | head -1`

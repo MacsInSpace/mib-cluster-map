@@ -546,6 +546,22 @@ public class VCViewWatcher {
         return null;
     }
 
+    /* The view as a state (the hook removes /tmp/gal_view once read): the
+     * CarPlay map's view areas follow it (CLUSTERMAP_CARPLAY_VIEW_AREAS). */
+    private static void writeViewState(String view) {
+        try {
+            File tmp = new File("/tmp/clustermap_view.tmp");
+            FileOutputStream fos = new FileOutputStream(tmp);
+            StringBuffer line = new StringBuffer(view);
+            line.append('\n');
+            fos.write(line.toString().getBytes("US-ASCII"));
+            fos.close();
+            File dst = new File("/tmp/clustermap_view");
+            dst.delete();
+            if (!tmp.renameTo(dst)) tmp.delete();
+        } catch (Throwable t) {}
+    }
+
     private static void writeGalView(String view) {
         if (view == null || view.equals(lastView)) return;
         try {
@@ -563,6 +579,7 @@ public class VCViewWatcher {
                 tmp.delete();
             }
             lastView = view;
+            writeViewState(view);
             StringBuffer message = new StringBuffer("writeGalView: wrote view=");
             message.append(view);
             debugLog(message.toString());

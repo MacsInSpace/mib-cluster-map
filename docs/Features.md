@@ -25,6 +25,7 @@ Car support is a separate question: see
 | <a id="carplay-map"></a>CarPlay map on the cockpit | [CarPlay cars](FAQ.md#carplay-cars) | On by itself where the iPhone library is known | |
 | <a id="map-off"></a>Cockpit map off/on without uninstalling | All | Green menu `ClusterMapOptions` > Cluster map OFF / ON, or `GAL_DUALSCREEN_ENABLE=0` | #101 |
 | <a id="carplay-recenter"></a>CarPlay map recentred after it appears (test, not car-tested here) | CarPlay cars | `CLUSTERMAP_CARPLAY_RECENTER=1` | #290 |
+| <a id="carplay-view-areas"></a>CarPlay map follows the cockpit view: car and card kept in the visible part (test, not car-tested) | CarPlay cars; automatic on the A3 with the view sync, else from the green menu | `CLUSTERMAP_CARPLAY_VIEW_AREAS=1` | #277, #295 |
 | <a id="carplay-off"></a>CarPlay stays stock (for a wireless adapter) | All | `CLUSTERMAP_CARPLAY=0` | #196, #207 |
 | <a id="keep-map-on-route"></a>The map stays when a route starts | Most trains by itself | `CLUSTERMAP_ADD_NAVIGNORE=1` elsewhere | [FAQ](FAQ.md#map-goes-on-route) |
 | <a id="day-night"></a>Day/night following the headlights, or forced | All (Waze stays dark) | `GAL_SECONDARY_UI_THEME`, green menu `ClusterMapPicture` | #16 |

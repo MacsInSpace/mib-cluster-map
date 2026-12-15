@@ -34,11 +34,12 @@ windows_for() {
         *) echo "none" ;;
     esac
 }
-# One scenario run: train, window, settings edit ("default" or K=V,K=V).
+# One scenario run: train, window, settings edit ("default" or K=V,K=V; "+" for a comma in a value).
 one() {
     train=$1; win=$2; edit=$3; U=$UNITS/$train
     if [ "$edit" = default ]; then e=; tag="$train.$win.default"
-    else e=$(echo "$edit" | tr , ' '); tag="$train.$win.$(echo "$edit" | cksum | cut -c1-5)"; fi
+    # "+" stands for a comma inside a value: GAL_SECONDARY_SPORT_INSETS=65+55+150+150
+    else e=$(echo "$edit" | tr , ' ' | tr + ,); tag="$train.$win.$(echo "$edit" | cksum | cut -c1-5)"; fi
     D=$OUT/$tag; rm -rf "$D"; mkdir -p "$D"
     docker run --rm --platform linux/amd64 -v "$U":/unit:ro -v "$CARD":/card:ro -v "$OUT/sim":/sim:ro \
         -v "$D":/out -e CONF_EDIT="$e" -e SIM_WIN="$win" $IMG \

@@ -7,7 +7,7 @@ RC=0
 # way left (#66): the system file is then untouched and only files go.
 LEFT=
 for F in /mnt/app/eso/lib/gal_dualscreen /mnt/app/eso/lib/libdmdt_flush.so /mnt/app/navigation/stream-player \
-         /mnt/app/navigation/opengl-render-qnx.clustermap-off /mnt/app/root/mibr-carplay111-safearea.conf \
+         /mnt/app/navigation/opengl-render-qnx.clustermap-off /mnt/app/root/mibr-carplay111-safearea.conf /mnt/app/root/mibr-carplay111-viewareas.conf \
          /mnt/app/eso/hmi/lsd/.aacluster_*_added /mnt/app/eso/hmi/lsd/jars/NavActiveIgnore.jar.before_update; do
     if [ -e "$F" ]; then LEFT=1; fi
 done

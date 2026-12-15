@@ -262,6 +262,23 @@ static const char *g_safearea_config_path = "/mnt/app/root/mibr-carplay111-safea
  */
 static const char *g_recenter_marker = "/mnt/app/root/mibr-carplay111-recenter.enabled";
 static volatile int g2_recenter_areas = 1;   /* ViewAreas in the last /info */
+/*
+ * mib-cluster-map (CLUSTERMAP_CARPLAY_VIEW_AREAS=1, off by default): one more
+ * ViewArea per cockpit view ("large", "sport"; Classic is ViewArea 0), each a
+ * line "name x y w h" (the safe area) in the file below, which the installer
+ * writes from the per-view insets. While the cluster UI is up, the view named
+ * in /tmp/clustermap_view (the A3 view sync and the green menu's view entries
+ * write it) is sent as updateViewArea, so the iPhone keeps the car and its card
+ * in the part of the window that view shows. A view with no area of its own
+ * gets ViewArea 0. Idea from tayler-king/r8-wireless-carplay (GPL-3.0), which
+ * picks the phone's view area from the cockpit stage. Takes the place of the
+ * recenter pair when both are set.
+ */
+static const char *g_viewareas_config_path = "/mnt/app/root/mibr-carplay111-viewareas.conf";
+static const char *g_view_state_path = "/tmp/clustermap_view";
+#define G2_VIEW_AREAS_MAX 3
+static char g2_view_names[G2_VIEW_AREAS_MAX][16];   /* index 1.. ; [0] unused */
+static volatile int g2_view_areas = 0;               /* extra ViewAreas in the last /info */
 static const char *g_autoshow_disable_marker = "/mnt/app/root/mibr-carplay111-autoshow.disabled";
 static const char *g_url_map_marker = "/mnt/app/root/mibr-carplay111-url-map.enabled";
 static const char *g_url_mode_path = "/tmp/mibr-alt111-url-mode";
@@ -2032,7 +2049,48 @@ static void add_reference_viewarea(CFMutableDictionaryRef alt)
     p_CFRelease(k); k=NULL;
 
     p_CFArrayAppendValue(areas,view);
-    if(access(g_recenter_marker,F_OK)==0){
+    g2_view_areas=0;
+    {
+        /* mib-cluster-map: see g_viewareas_config_path. */
+        char b[256], *line, *save=NULL;
+        int fd=open(g_viewareas_config_path,O_RDONLY), n=-1;
+        if(fd>=0){ n=(int)read(fd,b,sizeof(b)-1u); close(fd); }
+        if(n>0){
+            b[n]='\0';
+            for(line=strtok_r(b,"\n",&save); line && g2_view_areas<G2_VIEW_AREAS_MAX-1; line=strtok_r(NULL,"\n",&save)){
+                char name[16]; int vx,vy,vw,vh;
+                CFMutableDictionaryRef v2, s2;
+                if(sscanf(line,"%15s %d %d %d %d",name,&vx,&vy,&vw,&vh)!=5 ||
+                   vx<0||vy<0||vw<1||vh<1||vx+vw>g_width||vy+vh>g_height){
+                    logf_u2("GEN2 view areas: line ignored");
+                    continue;
+                }
+                v2=dict_new(); s2=dict_new();
+                if(!v2||!s2){ if(v2)p_CFRelease(v2); if(s2)p_CFRelease(s2); break; }
+                set_i64(v2,"widthPixels",g_width);
+                set_i64(v2,"heightPixels",g_height);
+                set_i64(v2,"originXPixels",0);
+                set_i64(v2,"originYPixels",0);
+                set_i64(s2,"widthPixels",vw);
+                set_i64(s2,"heightPixels",vh);
+                set_i64(s2,"originXPixels",vx);
+                set_i64(s2,"originYPixels",vy);
+                set_false(v2,"drawUIOutsideSafeArea");
+                set_false(v2,"viewAreaTransitionControl");
+                k=s_cf("safeArea");
+                p_CFDictionarySetValue(v2,k,s2);
+                p_CFRelease(k); k=NULL;
+                p_CFArrayAppendValue(areas,v2);
+                p_CFRelease(v2); p_CFRelease(s2);
+                g2_view_areas++;
+                strncpy(g2_view_names[g2_view_areas],name,sizeof(g2_view_names[0])-1u);
+                g2_view_names[g2_view_areas][sizeof(g2_view_names[0])-1u]='\0';
+                logf_u2("GEN2 view areas: %s = ViewArea %d safe=%dx%d@%d,%d",
+                        name,g2_view_areas,vw,vh,vx,vy);
+            }
+        }
+    }
+    if(g2_view_areas==0 && access(g_recenter_marker,F_OK)==0){
         CFMutableDictionaryRef view2=dict_new(), safe2=dict_new();
         int x2=safe_x+safe_w+2<=g_width?safe_x+2:(safe_x>=2?safe_x-2:safe_x);
         int w2=safe_w;
@@ -3112,10 +3170,48 @@ static void gen2_process_recenter(void)
     }
 }
 
+/* mib-cluster-map: see g_viewareas_config_path. Runs in the command loop. */
+static void gen2_process_view_areas(void)
+{
+    static unsigned was_shown=0;
+    static int sent=-1;
+    static uint64_t next_read=0;
+    unsigned shown;
+    uint64_t now;
+    char b[32];
+    int fd, n, i, want=0;
+
+    if(g2_view_areas<1){ was_shown=0; sent=-1; return; }
+    now=monotonic_ms();
+    if(now<next_read) return;
+    next_read=now+250;
+    pthread_mutex_lock(&g2_core_lock);
+    shown=g2_control.shown_ack;
+    pthread_mutex_unlock(&g2_core_lock);
+    if(!shown){ was_shown=0; sent=-1; return; }
+    fd=open(g_view_state_path,O_RDONLY);
+    if(fd>=0){
+        n=(int)read(fd,b,sizeof(b)-1u);
+        close(fd);
+        if(n>0){
+            b[n]='\0';
+            while(n>0&&(b[n-1]=='\n'||b[n-1]=='\r'||b[n-1]==' ')) b[--n]='\0';
+            for(i=1;i<=g2_view_areas;i++) if(strcmp(b,g2_view_names[i])==0){ want=i; break; }
+        }
+    }
+    /* Once the UI is up and on every change: never more than every 250 ms. */
+    if(was_shown && want==sent) return;
+    was_shown=1;
+    gen2_dispatch_diag_command("updateViewArea",command_update_view((unsigned)want));
+    logf_u2("gen2 view areas: -> ViewArea %d (%s)",want,want?g2_view_names[want]:"main");
+    sent=want;
+}
+
 static void gen2_process_diag_markers(void)
 {
     gen2_process_wheel_zoom();
     gen2_process_recenter();
+    gen2_process_view_areas();
     /* mib-cluster-map: once the iPhone has the cluster UI up, see g2_night_mode. */
     if(g2_night_send && g2_night_mode>=0){
         unsigned shown;
