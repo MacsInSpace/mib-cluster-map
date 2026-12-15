@@ -37,6 +37,16 @@ limited()
 }
 cp /tmp/gal_dualscreen.log /tmp/stream-player.log /tmp/gal_kombi_ready /tmp/clustermap_final.txt /tmp/VCAndroidAuto.log /tmp/vcviewswitch.log $OUT/ 2>/dev/null
 sloginfo > $OUT/sloginfo.txt 2>&1
+# CLUSTERMAP_DM_FOLLOW (TT/R8): the library's log, its settings, the crash
+# guard's count and the display manager's start lines.
+if [ -d /mnt/system/clustermap ] || [ -f /tmp/clustermap_dm.log ]; then
+    { echo "### /tmp/clustermap_dm.log"; cat /tmp/clustermap_dm.log
+      echo "### /mnt/system/clustermap"; ls -l /mnt/system/clustermap; cat /mnt/system/clustermap/dm_follow.conf
+      echo "### unconfirmed boots (/mnt/persist/clustermap_dm.boots)"; cat /mnt/persist/clustermap_dm.boots
+      echo "### startup.sh"; awk '/displaymanager|clustermap dm-follow/ { print NR ": " $0 }' /mnt/system/etc/boot/startup.sh
+      echo "### /tmp/clustermap_view /tmp/clustermap_shown"; cat /tmp/clustermap_view; ls -l /tmp/clustermap_shown
+    } > $OUT/dm_follow.txt 2>&1
+fi
 # The Java start-up line carries the car's VIN and SIM IMSI
 # (-DmyAudi.VIN=..., -DmyAudi.IMSI=...): owners post this file publicly
 # (#277, #322), so both are blanked here. Guard 18 keeps this.

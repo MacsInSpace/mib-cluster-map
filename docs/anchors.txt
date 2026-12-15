@@ -17,6 +17,7 @@ carplay-zoom
 change-setting
 cockpit-views
 day-night
+dm-follow
 fault-code
 find-train
 first-install

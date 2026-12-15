@@ -78,6 +78,15 @@ case " $CONF_EDIT " in
         else res install.view_areas FAIL "no sport line in $VA"; fi ;;
     *) if [ -f $VA ]; then res install.view_areas FAIL "$VA written without the setting"; else res install.view_areas PASS off; fi ;;
 esac
+# CLUSTERMAP_DM_FOLLOW is for the TT/R8 only (none of these units): with it
+# on, the installer says so and leaves /mnt/system and the boot script alone.
+case " $CONF_EDIT " in
+    *" CLUSTERMAP_DM_FOLLOW=1 "*)
+        if grep -q 'only for the Audi TT 8S (P5098) and R8 (P5099)' /tmp/install.result && [ ! -d /mnt/system/clustermap ]; then
+            res install.dm_follow PASS "left off"
+        else res install.dm_follow FAIL "no 'left off' line, or /mnt/system/clustermap written"; fi ;;
+    *) if [ -d /mnt/system/clustermap ]; then res install.dm_follow FAIL "/mnt/system/clustermap without the setting"; else res install.dm_follow PASS off; fi ;;
+esac
 # The cockpit window (#290): an owner's GAL_PLAYER_WINDOW wins, then a
 # makewindow train's profile window (K0730 1440x454), then the listed one.
 GOT_WIN=`sed -n 's/^Cluster map window: \([0-9]*x[0-9]*\) .*/\1/p' /tmp/install.result | head -1`

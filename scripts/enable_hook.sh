@@ -1567,6 +1567,70 @@ if [ "$CARPLAY_OK" -eq 1 ]; then carplay_pf_open; else carplay_pf_close; fi
 sync
 mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
 SYSTEM_WRITABLE=0
+
+# CLUSTERMAP_DM_FOLLOW=1 (Audi TT 8S P5098 and R8 P5099 only; off by default,
+# not car-tested): the phone's map moves and fades with the car's own map and
+# follows the cockpit view (full, Sport, Classic). A small library loaded into
+# the display manager by one changed line of /etc/boot/startup.sh; everything
+# about that line (checks, backups, crash guard, uninstall) is in
+# lib_dm_follow.sh, tested by tests/dm_follow_test.sh. It runs after the rest
+# of the install has succeeded, and a failure here leaves the rest working.
+# The view x positions are where the car's map sits in each view (R8 values
+# from tayler-king/r8-wireless-carplay, GPL-3.0; the TT runs the same files).
+DMF_LIB_SH=
+for f in "$CARD_ROOT/scripts/lib_dm_follow.sh" "$CARD_ROOT/lib_dm_follow.sh"; do
+    if [ -f "$f" ]; then DMF_LIB_SH=$f; break; fi
+done
+dmf_conf_get()
+{
+    sed -n "s/^$1=\([$2]*\)[ 	]*\r*$/\1/p" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1
+}
+DMF_WANT=`dmf_conf_get CLUSTERMAP_DM_FOLLOW 01`
+if [ -z "$DMF_LIB_SH" ]; then
+    [ "$DMF_WANT" != 1 ] || echo "Map follows the car map (CLUSTERMAP_DM_FOLLOW): lib_dm_follow.sh missing from the card; left off."
+else
+    . "$DMF_LIB_SH"
+    DMF_TRAIN=0
+    case "$TRAIN" in *_P5098*|*_P5099*) DMF_TRAIN=1 ;; esac
+    if [ "$DMF_WANT" = 1 ] && [ "$DMF_TRAIN" = 1 ]; then
+        DMF_OURS=`dmf_conf_get GAL_VC_DISPLAYABLE_ID 0-9`
+        DMF_X=`dmf_conf_get CLUSTERMAP_DM_VIEWS_X 0-9,`
+        DMF_MOVE=`dmf_conf_get CLUSTERMAP_DM_MOVE 01`
+        DMF_CONF_LINES="ours ${DMF_OURS:-3};map 19;move ${DMF_MOVE:-1}"
+        if [ -n "$DMF_X" ]; then
+            set -- `echo "$DMF_X" | sed 's/,/ /g'`
+            if [ $# -eq 3 ]; then DMF_CONF_LINES="$DMF_CONF_LINES;large $1;sport $2;classic $3"; fi
+        fi
+        DMF_FREE=`free_kb "$SYSTEM_MOUNT"`
+        if [ -n "$DMF_FREE" ] && [ "$DMF_FREE" -lt 200 ]; then
+            echo "Map follows the car map (CLUSTERMAP_DM_FOLLOW): $SYSTEM_MOUNT has $DMF_FREE KB free, 200 KB needed; left off."
+        elif ! mount -uw "$SYSTEM_MOUNT" 2>/dev/null; then
+            echo "Map follows the car map (CLUSTERMAP_DM_FOLLOW): cannot remount $SYSTEM_MOUNT read-write; left off."
+        else
+            SYSTEM_WRITABLE=1
+            if dmf_install "$CARD_ROOT/lib/libclustermap_dm.so" /tmp "$BACKUP_DIR" "$DMF_CONF_LINES"; then
+                echo "Map follows the car map (CLUSTERMAP_DM_FOLLOW): on from the next restart. Not car-tested yet; it turns itself off after 3 restarts in a row that fail, and the uninstall puts the start line back."
+            else
+                echo "Map follows the car map (CLUSTERMAP_DM_FOLLOW): left off (reason above). The rest of the install is unaffected."
+            fi
+            mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
+            SYSTEM_WRITABLE=0
+        fi
+    elif [ "$DMF_WANT" = 1 ]; then
+        echo "Map follows the car map (CLUSTERMAP_DM_FOLLOW): only for the Audi TT 8S (P5098) and R8 (P5099); left off on $TRAIN."
+    fi
+    # Turned off (or another car): a start line changed by an earlier install goes back.
+    if { [ "$DMF_WANT" != 1 ] || [ "$DMF_TRAIN" != 1 ]; } && { dmf_installed || [ -d "$DMF_DIR" ]; }; then
+        if mount -uw "$SYSTEM_MOUNT" 2>/dev/null; then
+            SYSTEM_WRITABLE=1
+            dmf_uninstall /tmp || echo "WARNING: CLUSTERMAP_DM_FOLLOW is off but the display manager's start line could not be put back (above)." >&2
+            mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
+            SYSTEM_WRITABLE=0
+        else
+            echo "WARNING: CLUSTERMAP_DM_FOLLOW is off but $SYSTEM_MOUNT could not be remounted to put back the display manager's start line." >&2
+        fi
+    fi
+fi
 trap - 0 1 2 15
 
 echo "Hook environment installed for the supervisor-owned GAL."

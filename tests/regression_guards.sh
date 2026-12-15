@@ -185,8 +185,8 @@ grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
 # 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
 #     must start over past a cap; a new one is listed here with how it is
 #     capped, or this fails.
-LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log"
-for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
+LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log clustermap_dm.log"
+for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu dmfollow 2>/dev/null | sed 's|.*/||' | sort -u`; do
     case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
         *" $L "*) ;;
         *) bad "/tmp/$L has no size cap listed in regression_guards.sh (#66 review)" ;;
@@ -198,6 +198,7 @@ grep -q 'O_TRUNC : O_APPEND' carplay/carplay_launcher.c || bad "carplay_cluster.
 grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carplay.log lost its cap"
 [ `grep -rl 'capped.length() > 65536L' java/androidadio/src java/a3bootstrap/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
 grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
+grep -q 'st.st_size > LOG_MAX' dmfollow/dm_follow.c || bad "clustermap_dm.log lost its cap"
 for J in WheelZoom CarKey TelKey MediaText WheelKeys CallLog HeaterKey; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
 #grep -q 'LOG_MAX = ' java/wheelzoom/src/local/clustermap/WheelZoom.java || bad "clustermap-wheelzoom.log lost its cap"
 
@@ -262,6 +263,23 @@ awk '/^pidin ar/ { print; getline; print }' scripts/collect_logs.sh > /tmp/guard
 grep -q 'pidin ar 2>&1 | sed' /tmp/guard18.txt && grep -qF '[Vv][Ii][Nn]' /tmp/guard18.txt && grep -qF '[Ii][Mm][Ss][Ii]' /tmp/guard18.txt ||
     bad "collect_logs.sh: pidin ar must go through the VIN/IMSI redaction (guard 18, #322)"
 rm -f /tmp/guard18.txt
+
+# 19. CLUSTERMAP_DM_FOLLOW changes the display manager's start line, which
+#     every screen of a TT or R8 depends on. The library changes its table
+#     only after checking every entry; the boot line loads it only in normal
+#     run mode (never in a software update) and stops after 3 unconfirmed
+#     boots; the uninstall goes through the same file.
+awk '/words_are\(SLOT_BASE, k_slots/ { c = NR } /slots\[SLOT_SET_(OPACITY|POS)\] =/ { if (!c) bad = 1; w++ } END { exit (bad || w != 2 || !c) }' dmfollow/dm_follow.c ||
+    bad "dm_follow.c: the table must be checked (words_are) before its entries are changed (guard 19)"
+grep -qF '[ \"$RUN_MODE\" = normal ]' scripts/lib_dm_follow.sh && grep -qF '[ ${#CM_B} -lt 3 ]' scripts/lib_dm_follow.sh ||
+    bad "lib_dm_follow.sh: the boot line must load the library only in normal run mode and stop after 3 unconfirmed boots (guard 19)"
+grep -q 'dmf_uninstall' scripts/disable_hook.sh && grep -q 'dmf_install' scripts/enable_hook.sh ||
+    bad "enable_hook.sh/disable_hook.sh: the start line is changed only through lib_dm_follow.sh (guard 19)"
+for f in `grep -l 'etc/boot/startup.sh' scripts/*.sh greenmenu/GEM/*.sh 2>/dev/null`; do
+    case "$f" in scripts/lib_dm_follow.sh|scripts/disable_hook.sh|greenmenu/GEM/uninstall.sh|scripts/enable_hook.sh) ;;
+        *) grep -q '>.*etc/boot/startup.sh' "$f" && bad "$f writes /etc/boot/startup.sh outside lib_dm_follow.sh (guard 19)" ;;
+    esac
+done
 
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

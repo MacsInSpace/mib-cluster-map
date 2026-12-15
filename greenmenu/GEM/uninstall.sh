@@ -11,6 +11,8 @@ for F in /mnt/app/eso/lib/gal_dualscreen /mnt/app/eso/lib/libdmdt_flush.so /mnt/
          /mnt/app/eso/hmi/lsd/.aacluster_*_added /mnt/app/eso/hmi/lsd/jars/NavActiveIgnore.jar.before_update; do
     if [ -e "$F" ]; then LEFT=1; fi
 done
+# The TT/R8 display-manager follow (CLUSTERMAP_DM_FOLLOW).
+if [ -d /mnt/system/clustermap ] || grep -q "clustermap dm-follow" /mnt/system/etc/boot/startup.sh 2>/dev/null; then LEFT=1; fi
 if grep -q 'libgal_hook.so' "$CONFIG" 2>/dev/null || grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null || [ -n "$LEFT" ]; then
     sh "$PKG/disable_hook.sh"
     RC=$?

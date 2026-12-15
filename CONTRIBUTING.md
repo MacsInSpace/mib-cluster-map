@@ -230,6 +230,16 @@ and the green menu, must also run where every mode passes: in
 `routeMessage`, rate-limited. v1.2.21 moved the view poll to the ACK thread
 only, and views stopped switching (#253).
 
+### 16. The unit's start-up script (guard 19)
+
+`CLUSTERMAP_DM_FOLLOW` (Audi TT/R8) changes one line of
+`/etc/boot/startup.sh`, which every screen of those cars depends on. Change it
+only through `scripts/lib_dm_follow.sh` and keep `tests/dm_follow_test.sh`
+passing. The boot line loads the library only in normal run mode (never
+during a software update) and stops after 3 unconfirmed boots. The library
+checks the display manager's whole table before it changes an entry, and it
+changes nothing in the program's code.
+
 ## Port your own car
 
 A port is a set of numbers, a "profile", that tells the hook where things

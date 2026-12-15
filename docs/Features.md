@@ -50,6 +50,7 @@ Car support is a separate question: see
 | <a id="view-insets"></a>Different insets per cockpit view | Cars with several views (A3 8V, SEAT large dials) | `GAL_SECONDARY_LARGE_INSETS`, `_SPORT_INSETS`, green menu `ClusterMapSupport` 7-9 | #183, #211 |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
 | <a id="vc-layouts"></a>Android Auto map on the Audi TT Virtual Cockpit (NAV screen) | Audi TT 8S `P5098`, one car so far | Off: `GAL_VC_LAYOUTS` and [its settings](Settings.md) | #99 |
+| <a id="dm-follow"></a>Phone map moves and fades with the car's map, follows the cockpit view by itself (test, not car-tested) | Audi TT 8S `P5098`, R8 `P5099` | Off: `CLUSTERMAP_DM_FOLLOW=1` ([settings](Settings.md#dm-follow)) | #99 |
 | <a id="yield"></a>Another app can borrow the cockpit map window while Android Auto runs | All with the focus controller | Off unless another app creates `/tmp/clustermap.yield`: [how](Development.md#yield-file) | |
 
 ## On the to-do list

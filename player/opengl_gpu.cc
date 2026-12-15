@@ -560,9 +560,27 @@ static pthread_t g_switchThread;
 static bool g_switchStarted = false;   /* g_switchLock */
 static bool g_switchClosed = false;    /* g_switchLock: shutting down */
 
+/*
+ * CLUSTERMAP_DM_FOLLOW=1 (Audi TT/R8, off by default): /tmp/clustermap_shown
+ * tells the display-manager library (dmfollow/dm_follow.c) that our window is
+ * in the cockpit, so it moves and fades it with the car's own map.
+ */
+static bool g_dmFollow = false;
+#define DM_SHOWN_MARKER "/tmp/clustermap_shown"
+static void dm_shown(bool shown) {
+    if (!g_dmFollow) return;
+    if (shown) {
+        FILE* f = fopen(DM_SHOWN_MARKER, "w");
+        if (f) { fputs("1\n", f); fclose(f); }
+    } else {
+        unlink(DM_SHOWN_MARKER);
+    }
+}
+
 static void* display_switch_thread(void* arg) {
     (void)arg;
     dmdt_pair(g_dmdtShow, g_dmdtSelect, "cluster switched to the player");
+    dm_shown(true);
     LOG("context: checked once a minute; switching back is %s (GAL_PLAYER_REASSERT)", g_reassert ? "on" : "off");
     g_switchDone = true;
     return NULL;
@@ -767,6 +785,7 @@ static void execute_final_commands() {
     if (!started) return;
     pthread_join(g_switchThread, NULL);
     context_check_stop();
+    dm_shown(false);
     dmdt_pair(g_dmdtRestore, g_dmdtSelect, "stock Kombi map restored");
 }
 #else
@@ -2458,6 +2477,8 @@ static void load_player_config() {
                 /* Digits and separators only: it ends up in a shell command. */
                 if (strlen(val) < sizeof(g_vcLayouts) && strspn(val, "0123456789,:/") == strlen(val))
                     snprintf(g_vcLayouts, sizeof(g_vcLayouts), "%s", val);
+            } else if (strcmp(key, "CLUSTERMAP_DM_FOLLOW") == 0) {
+                g_dmFollow = strcmp(val, "1") == 0;
             } else if (strcmp(key, "GAL_VC_RESTORE_DISPLAYABLE_ID") == 0) {
                 int v = atoi(val);
                 if (v > 0 && v < 1000) g_vcRestore = (unsigned)v;

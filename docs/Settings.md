@@ -668,6 +668,44 @@ the starting point for per-view insets (`GAL_SECONDARY_LARGE_INSETS`,
 </details>
 
 <details>
+<summary><a id="dm-follow"></a><code>CLUSTERMAP_DM_FOLLOW</code>: the map follows the car's map on the TT and R8 (shipped: off)</summary>
+
+Audi TT 8S (`P5098`) and R8 (`P5099`) only, not car-tested yet. With
+
+```
+CLUSTERMAP_DM_FOLLOW=1
+```
+
+the phone's map moves and fades as the car's own map does, and the cockpit
+view (full, Sport, Classic) is passed on by itself: Android Auto's per-view
+insets (`GAL_SECONDARY_LARGE_INSETS`, `GAL_SECONDARY_SPORT_INSETS`) and the
+CarPlay view areas (`CLUSTERMAP_CARPLAY_VIEW_AREAS=1`) switch with it, with no
+view sync jar and no green menu entry.
+
+How: the installer puts a small library (`libclustermap_dm.so`, 10 KB) in
+`/mnt/system/clustermap` and changes the display manager's one start line in
+`/etc/boot/startup.sh` so the library is loaded. The library only watches the
+display manager's "place" and "fade" calls for the car's map. It checks that
+the display manager is exactly the TT/R8 one and changes nothing otherwise.
+
+- The start line is saved on the card (`backups/startup.sh.original`) and on
+  the unit (`/mnt/system/clustermap/startup.sh.orig`); the uninstall puts it
+  back exactly, and so does installing again with the setting off.
+- A software update starts the display manager without the library.
+- After 3 restarts in a row in which the display manager did not run for 45
+  seconds with it, the unit starts without the library until the next
+  install. An empty file `/mnt/system/clustermap/off` also turns it off.
+- `/tmp/clustermap_dm.log` says whether it is on and each view change; an
+  empty `/tmp/clustermap_dm_debug` adds every call.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CLUSTERMAP_DM_VIEWS_X` | `360,100,498` | Where the car's map starts (x) in the full, Sport and Classic views. R8 values from tayler-king/r8-wireless-carplay. |
+| `CLUSTERMAP_DM_MOVE` | `1` | `0` keeps the phone's map where it is and only fades it and passes the view on. |
+
+</details>
+
+<details>
 <summary>Section 9 of the file: leave as shipped</summary>
 
 The last section of `gal_dualscreen.conf` wires the hook and player

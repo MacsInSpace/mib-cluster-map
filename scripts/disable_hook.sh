@@ -51,6 +51,34 @@ finish()
 
 trap finish 0 1 2 15
 
+# CLUSTERMAP_DM_FOLLOW (Audi TT/R8): the display manager's start line in
+# /etc/boot/startup.sh back as it was, and its library removed. First, on its
+# own: it is the one change outside the phone-map files, and a start line that
+# cannot be put back must stop the uninstall here, with the unit as it is.
+DMF_LIB_SH=
+for f in "$CARD_ROOT/scripts/lib_dm_follow.sh" "$CARD_ROOT/lib_dm_follow.sh"; do
+    if [ -f "$f" ]; then DMF_LIB_SH=$f; break; fi
+done
+if [ -n "$DMF_LIB_SH" ]; then
+    . "$DMF_LIB_SH"
+    if dmf_installed || [ -d "$DMF_DIR" ]; then
+        mount -uw "$SYSTEM_MOUNT" 2>/dev/null || {
+            echo "Cannot remount $SYSTEM_MOUNT read-write to put back the display manager's start line; nothing was changed." >&2
+            exit 1
+        }
+        SYSTEM_WRITABLE=1
+        if ! dmf_uninstall /tmp; then
+            echo "Nothing else was removed. Please open an issue with this report." >&2
+            exit 1
+        fi
+        mount -ur "$SYSTEM_MOUNT" 2>/dev/null || true
+        SYSTEM_WRITABLE=0
+    fi
+elif grep -q "clustermap dm-follow" /mnt/system/etc/boot/startup.sh 2>/dev/null; then
+    echo "lib_dm_follow.sh is missing from the card, and the display manager's start line is changed: use the full ClusterMap folder of the release you installed." >&2
+    exit 1
+fi
+
 # The system file is restored only when it loads something of ours. An install
 # that stopped before changing it (v1.2.0 on a full /mnt/app, #66) left no
 # backup because none was needed: then only our files are removed below.

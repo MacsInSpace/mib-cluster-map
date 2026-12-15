@@ -55,6 +55,14 @@ build_hook() {
         $A/src/alt111_video.c $A/src/alt111_resync.c carplay/carplay_launcher.c \
         -Wl,-soname,libcarplay_cluster.so -lsocket -o build/libcarplay_cluster.so
     $P-strip --strip-debug build/libcarplay_cluster.so
+    # TT/R8 display-manager follow (CLUSTERMAP_DM_FOLLOW, dmfollow/dm_follow.c):
+    # its own library, preloaded into the display manager only.
+    $P-gcc -O2 -Wall -Wextra -shared -fPIC dmfollow/dm_follow.c -Wl,--exclude-libs,ALL \
+        -Wl,-soname,libclustermap_dm.so -o build/libclustermap_dm.so
+    $P-strip --strip-debug build/libclustermap_dm.so
+    bad=$($P-nm -D --defined-only build/libclustermap_dm.so | awk "{print \$3}" | \
+          grep -Ev "^(_init|_fini|__bss|_edata|_end|__end__|_bss_end__|__bss_start__|__bss_end__|__data_start|__exidx_start|__exidx_end|_btext|_stack)" || true)
+    [ -z "$bad" ] || { echo "REJECTED: libclustermap_dm.so exports $bad"; exit 1; }
     $P-gcc -O2 -Wall -Wextra -I./src tools/profile_check.c src/profile_table.c -o build/profile_check
     $P-strip -s build/profile_check
     # The hardware decoder check (green menu, ClusterMapSupport).
@@ -199,6 +207,7 @@ package() {
   wc -c < "$ROOT/tools/nvprobe/clip_800x480.h264" | tr -d ' ' > "$D/hwcheck/clip_800x480.size"
   mkdir -p "$D/carplay"
   cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
+  cp "$ROOT/build/libclustermap_dm.so" "$D/lib/"
   cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
   cp "$ROOT/thirdparty/mhi2_altscreen_carplay/LICENSE" "$D/carplay/mhi2_altscreen_carplay.LICENSE"
   # The install scripts treat their own folder as the package root.
@@ -214,7 +223,7 @@ package() {
   for j in VCAndroidAuto VCAndroidAutoMusic VCAndroidAutoMusic_K3342 VCAndroidAutoTurns VCAndroidAutoTurns_K3342 NavActiveIgnore NavActiveIgnore_Audi; do
     [ -s "$D/thirdparty/$j.jar" ] || { echo "REJECTED: thirdparty/$j.jar missing (is it still tracked in git?)"; exit 1; }
   done
-  cp "$ROOT/scripts/lib_app_mount.sh" "$ROOT/scripts/hook_status.sh" "$ROOT/scripts/lib_resolve_hook_log.sh" \
+  cp "$ROOT/scripts/lib_app_mount.sh" "$ROOT/scripts/lib_dm_follow.sh" "$ROOT/scripts/hook_status.sh" "$ROOT/scripts/lib_resolve_hook_log.sh" \
      "$ROOT/scripts/lib_unit.sh" "$ROOT/scripts/window_fix.sh" \
      "$ROOT/scripts/lib_cluster_frame.sh" "$ROOT/scripts/full_frame.sh" "$ROOT/scripts/menu_switch.sh" \
      "$ROOT/scripts/lib_keep_settings.sh" "$ROOT/scripts/unit_probe.sh" "$D/scripts/"
@@ -264,7 +273,7 @@ package() {
      "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
-  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
+  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so lib/libclustermap_dm.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
   # The zip goes beside sdcard/, not into it: sdcard/ is what owners copy.
@@ -282,6 +291,6 @@ case "$WHAT" in
   java) build_java ;;
   all) build_hook; build_player; build_java; package ;;
   package) package ;;
-  simtest) sh "$ROOT/tests/unit_sim/run.sh" "$ROOT/dist/sdcard" ;;
+  simtest) sh "$ROOT/tests/dm_follow_test.sh" && sh "$ROOT/tests/unit_sim/run.sh" "$ROOT/dist/sdcard" ;;
   *) echo "usage: $0 [all|hook|player|java|package|simtest]"; exit 2 ;;
 esac
