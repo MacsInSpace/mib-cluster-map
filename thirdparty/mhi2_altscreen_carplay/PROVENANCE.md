@@ -42,3 +42,8 @@ All marked `mib-cluster-map` in `libaltscreen111_gen2.c`:
   default: the stock library gets a copy of `modesChanged` in which nobody
   owns turn-by-turn, so the cockpit is not switched away from the map when a
   route starts (#10). Written for mib-cluster-map; not car-tested.
+- View areas per cockpit view (`gen2_process_view_areas`, installer:
+  `CLUSTERMAP_CARPLAY_VIEW_AREAS=1`), off by default: one more ViewArea per
+  view from `mibr-carplay111-viewareas.conf`, and `updateViewArea` when the view
+  in `/tmp/clustermap_view` changes. The idea is from
+  tayler-king/r8-wireless-carplay (GPL-3.0). Not car-tested.

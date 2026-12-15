@@ -1264,6 +1264,25 @@ fi
 # in its 800x480 frame, less the margins, scaled to the window. harman-f's hook
 # reads it when the iPhone connects. Without it the whole window counts as
 # visible (Golf R: card and car under the dials).
+# cp_safe_px TOP BOTTOM LEFT RIGHT (Android Auto's 800x480 frame) to SAFE_Y
+# SAFE_B SAFE_X SAFE_R, the same margins in pixels of the CarPlay window.
+# The insets count from the edge of the whole 800x480 frame, margins of
+# the band included; CarPlay has no margins, so take them off first (SEAT
+# and Skoda: 91 px top and bottom, which had made the safe area too
+# small). BAND_MARGIN, not MARGIN: with CLUSTERMAP_FULL_FRAME the Android
+# Auto margins are 0, but the insets are still set for the band, and
+# CarPlay knows nothing of full frame.
+cp_safe_px()
+{
+    IN_T=`expr $1 - $BAND_MARGIN_H / 2 || :`; if [ "$IN_T" -lt 0 ]; then IN_T=0; fi
+    IN_B=`expr $2 - $BAND_MARGIN_H / 2 || :`; if [ "$IN_B" -lt 0 ]; then IN_B=0; fi
+    IN_L=`expr $3 - $BAND_MARGIN_W / 2 || :`; if [ "$IN_L" -lt 0 ]; then IN_L=0; fi
+    IN_R=`expr $4 - $BAND_MARGIN_W / 2 || :`; if [ "$IN_R" -lt 0 ]; then IN_R=0; fi
+    SAFE_Y=`expr $IN_T \* $CP_H / \( 480 - $BAND_MARGIN_H \) || :`
+    SAFE_B=`expr $IN_B \* $CP_H / \( 480 - $BAND_MARGIN_H \) || :`
+    SAFE_X=`expr $IN_L \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
+    SAFE_R=`expr $IN_R \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
+}
 if [ "$CARPLAY_OK" -eq 1 ]; then
     # CLUSTERMAP_CARPLAY_INSETS (same four numbers) moves only CarPlay's
     # safe area, so Android Auto keeps GAL_SECONDARY_INSETS (#19: the ETA
@@ -1280,20 +1299,7 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
             "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
     fi
     set -- ${INSETS:-40 40 127 127}
-    # The insets count from the edge of the whole 800x480 frame, margins of
-    # the band included; CarPlay has no margins, so take them off first (SEAT
-    # and Skoda: 91 px top and bottom, which had made the safe area too
-    # small). BAND_MARGIN, not MARGIN: with CLUSTERMAP_FULL_FRAME the Android
-    # Auto margins are 0, but the insets are still set for the band, and
-    # CarPlay knows nothing of full frame.
-    IN_T=`expr $1 - $BAND_MARGIN_H / 2 || :`; [ "$IN_T" -lt 0 ] && IN_T=0
-    IN_B=`expr $2 - $BAND_MARGIN_H / 2 || :`; [ "$IN_B" -lt 0 ] && IN_B=0
-    IN_L=`expr $3 - $BAND_MARGIN_W / 2 || :`; [ "$IN_L" -lt 0 ] && IN_L=0
-    IN_R=`expr $4 - $BAND_MARGIN_W / 2 || :`; [ "$IN_R" -lt 0 ] && IN_R=0
-    SAFE_Y=`expr $IN_T \* $CP_H / \( 480 - $BAND_MARGIN_H \) || :`
-    SAFE_B=`expr $IN_B \* $CP_H / \( 480 - $BAND_MARGIN_H \) || :`
-    SAFE_X=`expr $IN_L \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
-    SAFE_R=`expr $IN_R \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
+    cp_safe_px $1 $2 $3 $4
     # CLUSTERMAP_CARPLAY_INSETS_PX (top,bottom,left,right): CarPlay's own
     # window pixels, used as they are. The numbers above count in Android
     # Auto's 800x480 band, whose margins take a big bite on a wide, short
@@ -1314,6 +1320,47 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
     fi
 else
     rm -f "$CARPLAY_SAFEAREA" 2>/dev/null || true
+fi
+
+# CLUSTERMAP_CARPLAY_VIEW_AREAS=1 (off by default, not car-tested): CarPlay
+# follows the cockpit's view (Classic, Large, Sport) as Android Auto's per-view
+# insets do. Each view's insets (CLUSTERMAP_CARPLAY_LARGE_INSETS, else
+# GAL_SECONDARY_LARGE_INSETS; the same for SPORT) become one more ViewArea the
+# iPhone is told about; harman-f's hook then sends updateViewArea when the view
+# in /tmp/clustermap_view changes (the A3 view sync or the green menu's view
+# entries write it). Classic is the main safe area above. Idea from
+# tayler-king/r8-wireless-carplay (GPL-3.0), which picks the phone's view area
+# from the cockpit stage.
+CARPLAY_VIEWAREAS=$APP_MOUNT/root/mibr-carplay111-viewareas.conf
+rm -f "$CARPLAY_VIEWAREAS" 2>/dev/null || true
+if [ "$CARPLAY_OK" -eq 1 ] &&
+   [ "`sed -n 's/^CLUSTERMAP_CARPLAY_VIEW_AREAS=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`" = 1 ]; then
+    VA_N=0
+    for VA in LARGE SPORT; do
+        VA_IN=`sed -n "s/^CLUSTERMAP_CARPLAY_${VA}_INSETS=\([0-9]*\),\([0-9]*\),\([0-9]*\),\([0-9]*\)[ 	]*$/\1 \2 \3 \4/p" \
+            "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+        if [ -z "$VA_IN" ]; then VA_IN=`sed -n "s/^GAL_SECONDARY_${VA}_INSETS=\([0-9]*\),\([0-9]*\),\([0-9]*\),\([0-9]*\)[ 	]*$/\1 \2 \3 \4/p" \
+            "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`; fi
+        [ -n "$VA_IN" ] || continue
+        set -- $VA_IN
+        cp_safe_px $1 $2 $3 $4
+        SAFE_W=`expr $CP_W - $SAFE_X - $SAFE_R || :`
+        SAFE_H=`expr $CP_H - $SAFE_Y - $SAFE_B || :`
+        case $VA in LARGE) VA_NAME=large ;; *) VA_NAME=sport ;; esac
+        if [ "$SAFE_W" -ge 160 ] && [ "$SAFE_H" -ge 120 ] &&
+           echo "$VA_NAME $SAFE_X $SAFE_Y $SAFE_W $SAFE_H" >> "$CARPLAY_VIEWAREAS"; then
+            VA_N=`expr $VA_N + 1`
+            echo "CarPlay map: $VA_NAME view safe area ${SAFE_W}x${SAFE_H} at ${SAFE_X},${SAFE_Y}"
+        else
+            echo "CarPlay map: the $VA_NAME view's insets leave too little of the window; that view uses the main area"
+        fi
+    done
+    if [ "$VA_N" -eq 0 ]; then
+        rm -f "$CARPLAY_VIEWAREAS" 2>/dev/null || true
+        echo "CarPlay map: view areas need GAL_SECONDARY_LARGE_INSETS or GAL_SECONDARY_SPORT_INSETS; left off"
+    else
+        echo "CarPlay map: follows the cockpit view ($VA_N more view areas, CLUSTERMAP_CARPLAY_VIEW_AREAS=1)"
+    fi
 fi
 
 # CLUSTERMAP_CARPLAY_RECENTER=1 (#290, off by default, not car-tested on an

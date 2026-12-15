@@ -13,6 +13,7 @@ carplay-map
 carplay-off
 carplay-scale
 carplay-switch
+carplay-view-areas
 carplay-zoom
 change-setting
 cockpit-views

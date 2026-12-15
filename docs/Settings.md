@@ -643,6 +643,26 @@ lines. Install again after changing it.
 </details>
 
 <details>
+<summary><code>CLUSTERMAP_CARPLAY_VIEW_AREAS</code>: the CarPlay map follows the cockpit view (shipped: off)</summary>
+
+`1` gives the iPhone one view area per cockpit view, from the same per-view
+insets Android Auto uses: `GAL_SECONDARY_LARGE_INSETS` and
+`GAL_SECONDARY_SPORT_INSETS`, or `CLUSTERMAP_CARPLAY_LARGE_INSETS` and
+`CLUSTERMAP_CARPLAY_SPORT_INSETS` for CarPlay alone (same four numbers). The
+Classic view uses the main safe area. When the view changes, the iPhone moves
+the car and its card into the part of the window that view shows, for
+example above the dials in the Sport view.
+
+The view comes from the A3's view sync (`CLUSTERMAP_VC_VIEW_SYNC=1`) or from
+the green menu's view entries (ClusterMapSupport > 7, 8, 9: Classic, Large,
+Sport view). On other cars, those menu entries are the way to switch until a view
+watcher exists for them. Not car-tested yet; the CarPlay log shows `gen2 view
+areas` lines. Idea from tayler-king/r8-wireless-carplay. Install again after
+changing it.
+
+</details>
+
+<details>
 <summary><code>CLUSTERMAP_CARPLAY_HIDE_NAV</code>: the CarPlay map goes when a route starts (shipped: auto per car)</summary>
 
 If the cockpit leaves the CarPlay map when the iPhone starts a route, `1`
@@ -877,6 +897,14 @@ GAL_FOCUS_WAIT_KOMBI=0
 
 10 is NAV, 89 is NAV with an Audi route (window 20, the Audi turn arrow,
 stays).
+
+The Audi R8 (`MHI2_ER_AU62x_P5099`) runs the TT's software file for file, so
+the same lines should work there (no R8 has run it yet). Its cockpit is a
+1440×540 panel; where the map sits in each cockpit view, as
+tayler-king/r8-wireless-carplay measured it (x, y, width, height): full
+`360,92,720,355`, Sport `100,92,350,351`, Classic `498,92,440,358`. Those are
+the starting point for per-view insets (`GAL_SECONDARY_LARGE_INSETS`,
+`GAL_SECONDARY_SPORT_INSETS`) on the TT and the R8.
 
 </details>
 
