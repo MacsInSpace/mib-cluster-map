@@ -178,7 +178,18 @@ static void note_view(int x)
             best = i;
         }
     }
-    if (best < 0 || best == g_view) return;
+    if (best < 0) {
+        /* A map position none of the views match (other car, other
+         * numbers): log each new one once, so a Save logs from a tester
+         * without a shell shows the numbers for CLUSTERMAP_DM_VIEWS_X. */
+        static int last_unknown = -100000;
+        if (x != last_unknown) {
+            last_unknown = x;
+            dm_log("dm_follow: map x %d matches no view (CLUSTERMAP_DM_VIEWS_X)", x);
+        }
+        return;
+    }
+    if (best == g_view) return;
     g_view = best;
     snprintf(line, sizeof line, "%s\n", k_view_names[best]);
     write_file(VIEW_STATE, line);
