@@ -1935,7 +1935,11 @@ fi
 # "navasiazoom" there adds ClusterMapNavAsiaZoom.jar instead: a copy of the
 # stock NavAsiaModelListener (tests/navasiazoom_check.sh) that logs each
 # roller step's id and sends only the roller's (model 82137 in that lsd.jxe,
-# from a car's log) to CarPlay.
+# from a car's log) to CarPlay. Trains with the VW navigation (Skoda P4526)
+# have "vwwheelzoom": ClusterMapVWWheelZoom.jar replaces the cockpit-map
+# state that gets the roller (MapViewerKombiStateVisible) with this
+# project's own, which sends single steps to CarPlay
+# (tests/vwwheelzoom_check.sh).
 #   CLUSTERMAP_CARPLAY_WHEEL_ZOOM=auto (default) | 1 | reverse | 0
 #   CLUSTERMAP_CARPLAY_WHEEL_ZOOM_ID=<number> (navasiazoom only; default 82137)
 # WHEELZOOM_TRY_SIZES: lsd.jxe builds the wheelzoom jar passed
@@ -1987,6 +1991,9 @@ if train_has "$PROFILES" "$TRAIN" wheelzoom; then
 elif train_has "$PROFILES" "$TRAIN" navasiazoom; then
     WZ_NAME=navasiazoom WHEELZOOM_JAR=ClusterMapNavAsiaZoom.jar WHEELZOOM_LSD_SIZE=43229093
     WZ_ID=${WZ_ID:-82137}
+elif train_has "$PROFILES" "$TRAIN" vwwheelzoom; then
+    WZ_NAME=vwwheelzoom WHEELZOOM_JAR=ClusterMapVWWheelZoom.jar WHEELZOOM_LSD_SIZE=55840933
+    WZ_ID=   # the roller id is for navasiazoom only
 else
     for WZ_TRY in $WHEELZOOM_TRY_SIZES; do
         if [ "$WZ_LSD" = "$WZ_TRY" ]; then
@@ -2015,7 +2022,7 @@ elif [ ! -r "$CARD_ROOT/carplay/$WHEELZOOM_JAR" ] || [ ! -r "$LSD_SH" ] || [ ! -
 fi
 # Taken out again only where this installer put it: any zoom jar but the one
 # that fits now.
-for WZ_EXTRA in wheelzoom:ClusterMapWheelZoom.jar navasiazoom:ClusterMapNavAsiaZoom.jar; do
+for WZ_EXTRA in wheelzoom:ClusterMapWheelZoom.jar navasiazoom:ClusterMapNavAsiaZoom.jar vwwheelzoom:ClusterMapVWWheelZoom.jar; do
     WZ_OLD=${WZ_EXTRA%%:*}
     WZ_OLD_JAR=${WZ_EXTRA#*:}
     WZ_OLD_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_${WZ_OLD}_added
@@ -2062,7 +2069,7 @@ if [ -z "$WZ_WHY" ]; then
     fi
 else
     case "$TRAIN" in
-        *_AU57x_*) echo "CarPlay map: steering-wheel zoom not installed, $WZ_WHY." ;;
+        *_AU57x_*|*_SKG13_P4526) echo "CarPlay map: steering-wheel zoom not installed, $WZ_WHY." ;;
     esac
 fi
 
