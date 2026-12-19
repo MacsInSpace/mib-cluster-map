@@ -15,24 +15,24 @@ public class VCViewWatcher {
     private static Object clusterService;
     private static Object combiListener;
     private static Object combiNavi;
-    private static Object viewSizeManager;
+    private static Object lastmodeStorage;
     private static Object bapStatus;
-    private static Object viewSizeManagerOwner;
     private static Class appClass;
+    private static Vector extraRoots = new Vector();
     private static Field listenerLargeMapField;
-    private static Field viewSizeManagerField;
     private static Field bapContainerField;
     private static Field bapLargeMapField;
     private static Field bapStatusLargeMapField;
     private static Method bapPropertyMethod;
     private static Method bapStatusMethod;
-    private static Method sportMethod;
+    private static Method getSkinMethod;
     private static Object[] bapFct54Args = new Object[]{new Integer(54)};
     private static Timer timer;
     private static boolean loggedClusterService;
     private static boolean loggedCombiListener;
     private static boolean loggedCombiNavi;
-    private static boolean loggedViewSizeManager;
+    private static boolean loggedLastmodeStorage;
+    private static int lastLoggedSkin = -999;
     private static long lastDiscoveryMs;
     private static int discoveryAttempts;
     private static boolean pollRunning;
@@ -51,6 +51,16 @@ public class VCViewWatcher {
         synchronized (VCViewWatcher.class) {
             discoveryAttempts = 0;
             lastDiscoveryMs = 0L;
+            if (obj != null && extraRoots.size() < 16) {
+                boolean exists = false;
+                for (int i = 0; i < extraRoots.size(); i++) {
+                    if (extraRoots.elementAt(i) == obj) {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists) extraRoots.addElement(obj);
+            }
         }
         discoverObject(obj);
     }
@@ -83,7 +93,7 @@ public class VCViewWatcher {
             pollRunning = true;
             long now = System.currentTimeMillis();
             doDiscover = ((combiListener == null && combiNavi == null) ||
-                viewSizeManager == null) && now - lastDiscoveryMs >= 2000L &&
+                lastmodeStorage == null) && now - lastDiscoveryMs >= 2000L &&
                 discoveryAttempts < 30;
             if (doDiscover) {
                 lastDiscoveryMs = now;
@@ -91,146 +101,160 @@ public class VCViewWatcher {
             }
         }
         try {
-        if (doDiscover) discoverObjects();
-        synchronized (VCViewWatcher.class) {
-            listener = combiListener;
-            navi = combiNavi;
-        }
-        if (listener == null && navi == null) return;
-
-        boolean largeFound = false;
-        boolean large = false;
-
-        if (listener != null) {
-            Field largeField = listenerLargeMapField;
-            if (largeField == null) {
-                largeField = findField(listener.getClass(), "largeMapView");
-                synchronized (VCViewWatcher.class) {
-                    if (listenerLargeMapField == null) listenerLargeMapField = largeField;
-                    largeField = listenerLargeMapField;
-                }
+            if (doDiscover) discoverObjects();
+            synchronized (VCViewWatcher.class) {
+                listener = combiListener;
+                navi = combiNavi;
             }
-            if (largeField != null) {
-                try {
-                    Object value = largeField.get(listener);
-                    if (value instanceof Boolean) {
-                        large = ((Boolean)value).booleanValue();
-                        largeFound = true;
-                    }
-                } catch (Throwable t) {}
-            }
-        }
+            if (listener == null && navi == null) return;
 
-        if (navi != null) {
-            try {
-                Method propertyMethod = bapPropertyMethod;
-                if (propertyMethod == null) {
-                    propertyMethod = navi.getClass().getMethod(
-                        "getBAPFunctionPropertyFSG", new Class[]{int.class});
-                    propertyMethod.setAccessible(true);
+            boolean largeFound = false;
+            boolean large = false;
+
+            if (listener != null) {
+                Field largeField = listenerLargeMapField;
+                if (largeField == null) {
+                    largeField = findField(listener.getClass(), "largeMapView");
                     synchronized (VCViewWatcher.class) {
-                        if (bapPropertyMethod == null) bapPropertyMethod = propertyMethod;
-                        propertyMethod = bapPropertyMethod;
+                        if (listenerLargeMapField == null) listenerLargeMapField = largeField;
+                        largeField = listenerLargeMapField;
                     }
                 }
-                Method statusMethod = bapStatusMethod;
-                if (statusMethod == null && propertyMethod != null) {
-                    Object property = propertyMethod.invoke(navi, bapFct54Args);
-                    if (property != null) {
-                        statusMethod = property.getClass().getMethod("getLastStatus", new Class[0]);
-                        statusMethod.setAccessible(true);
-                        synchronized (VCViewWatcher.class) {
-                            if (bapStatusMethod == null) bapStatusMethod = statusMethod;
-                            statusMethod = bapStatusMethod;
-                        }
-                    }
-                }
-                if (propertyMethod != null && statusMethod != null) {
-                    Object property = propertyMethod.invoke(navi, bapFct54Args);
-                    if (property != null) {
-                        Object currentStatus = statusMethod.invoke(property, new Object[0]);
-                        synchronized (VCViewWatcher.class) {
-                            bapStatus = currentStatus;
-                        }
-                    }
-                }
-                Object currentStatus;
-                synchronized (VCViewWatcher.class) {
-                    currentStatus = bapStatus;
-                }
-                if (currentStatus != null) {
-                    Field containerField = bapContainerField;
-                    if (containerField == null) {
-                        containerField = findField(currentStatus.getClass(), "asg_Hmi_State");
-                        synchronized (VCViewWatcher.class) {
-                            if (bapContainerField == null) bapContainerField = containerField;
-                            containerField = bapContainerField;
-                        }
-                    }
-                    Object container = containerField != null ?
-                        containerField.get(currentStatus) : currentStatus;
-                    Field activeLargeField;
-                    if (container != null && container != currentStatus) {
-                        activeLargeField = bapLargeMapField;
-                        if (activeLargeField == null) {
-                            activeLargeField = findField(container.getClass(), "largeMapView");
-                            synchronized (VCViewWatcher.class) {
-                                if (bapLargeMapField == null) bapLargeMapField = activeLargeField;
-                                activeLargeField = bapLargeMapField;
-                            }
-                        }
-                    } else {
-                        activeLargeField = bapStatusLargeMapField;
-                        if (activeLargeField == null) {
-                            activeLargeField = findField(currentStatus.getClass(), "largeMapView");
-                            synchronized (VCViewWatcher.class) {
-                                if (bapStatusLargeMapField == null) bapStatusLargeMapField = activeLargeField;
-                                activeLargeField = bapStatusLargeMapField;
-                            }
-                        }
-                    }
-                    Object largeOwner = container != null ? container : currentStatus;
-                    if (activeLargeField != null) {
-                        Object value = activeLargeField.get(largeOwner);
+                if (largeField != null) {
+                    try {
+                        Object value = largeField.get(listener);
                         if (value instanceof Boolean) {
                             large = ((Boolean)value).booleanValue();
                             largeFound = true;
                         }
-                    }
+                    } catch (Throwable t) {}
                 }
-            } catch (Throwable t) {}
-        }
+            }
 
-        if (!largeFound) return;
-        if (large) {
-            writeGalView("large");
-            return;
-        }
-
-        Object manager;
-        synchronized (VCViewWatcher.class) {
-            manager = viewSizeManager;
-        }
-        if (manager != null) {
-            try {
-                Method currentSportMethod = sportMethod;
-                if (currentSportMethod == null) {
-                    currentSportMethod = manager.getClass().getMethod(
-                        "isSportskinSmallStage", new Class[0]);
+            if (navi != null) {
+                try {
+                    Method propertyMethod = bapPropertyMethod;
+                    if (propertyMethod == null) {
+                        propertyMethod = navi.getClass().getMethod(
+                            "getBAPFunctionPropertyFSG", new Class[]{int.class});
+                        propertyMethod.setAccessible(true);
+                        synchronized (VCViewWatcher.class) {
+                            if (bapPropertyMethod == null) bapPropertyMethod = propertyMethod;
+                            propertyMethod = bapPropertyMethod;
+                        }
+                    }
+                    Method statusMethod = bapStatusMethod;
+                    if (statusMethod == null && propertyMethod != null) {
+                        Object property = propertyMethod.invoke(navi, bapFct54Args);
+                        if (property != null) {
+                            statusMethod = property.getClass().getMethod("getLastStatus", new Class[0]);
+                            statusMethod.setAccessible(true);
+                            synchronized (VCViewWatcher.class) {
+                                if (bapStatusMethod == null) bapStatusMethod = statusMethod;
+                                statusMethod = bapStatusMethod;
+                            }
+                        }
+                    }
+                    if (propertyMethod != null && statusMethod != null) {
+                        Object property = propertyMethod.invoke(navi, bapFct54Args);
+                        if (property != null) {
+                            Object currentStatus = statusMethod.invoke(property, new Object[0]);
+                            synchronized (VCViewWatcher.class) {
+                                bapStatus = currentStatus;
+                            }
+                        }
+                    }
+                    Object currentStatus;
                     synchronized (VCViewWatcher.class) {
-                        if (sportMethod == null) sportMethod = currentSportMethod;
-                        currentSportMethod = sportMethod;
+                        currentStatus = bapStatus;
                     }
+                    if (currentStatus != null) {
+                        Field containerField = bapContainerField;
+                        if (containerField == null) {
+                            containerField = findField(currentStatus.getClass(), "asg_Hmi_State");
+                            synchronized (VCViewWatcher.class) {
+                                if (bapContainerField == null) bapContainerField = containerField;
+                                containerField = bapContainerField;
+                            }
+                        }
+                        Object container = containerField != null ?
+                            containerField.get(currentStatus) : currentStatus;
+                        Field activeLargeField;
+                        if (container != null && container != currentStatus) {
+                            activeLargeField = bapLargeMapField;
+                            if (activeLargeField == null) {
+                                activeLargeField = findField(container.getClass(), "largeMapView");
+                                synchronized (VCViewWatcher.class) {
+                                    if (bapLargeMapField == null) bapLargeMapField = activeLargeField;
+                                    activeLargeField = bapLargeMapField;
+                                }
+                            }
+                        } else {
+                            activeLargeField = bapStatusLargeMapField;
+                            if (activeLargeField == null) {
+                                activeLargeField = findField(currentStatus.getClass(), "largeMapView");
+                                synchronized (VCViewWatcher.class) {
+                                    if (bapStatusLargeMapField == null) bapStatusLargeMapField = activeLargeField;
+                                    activeLargeField = bapStatusLargeMapField;
+                                }
+                            }
+                        }
+                        Object largeOwner = container != null ? container : currentStatus;
+                        if (activeLargeField != null) {
+                            Object value = activeLargeField.get(largeOwner);
+                            if (value instanceof Boolean) {
+                                large = ((Boolean)value).booleanValue();
+                                largeFound = true;
+                            }
+                        }
+                    }
+                } catch (Throwable t) {}
+            }
+
+            if (!largeFound) return;
+            if (large) {
+                writeGalView("large");
+                return;
+            }
+
+            Object storage;
+            synchronized (VCViewWatcher.class) {
+                storage = lastmodeStorage;
+            }
+            if (storage != null) {
+                try {
+                    Method skinMethod = getSkinMethod;
+                    if (skinMethod == null) {
+                        skinMethod = storage.getClass().getMethod("getSkin", new Class[0]);
+                        skinMethod.setAccessible(true);
+                        synchronized (VCViewWatcher.class) {
+                            if (getSkinMethod == null) getSkinMethod = skinMethod;
+                            skinMethod = getSkinMethod;
+                        }
+                    }
+                    Object value = skinMethod.invoke(storage, new Object[0]);
+                    if (value instanceof Integer) {
+                        int skin = ((Integer)value).intValue();
+                        if (skin != lastLoggedSkin) {
+                            lastLoggedSkin = skin;
+                            debugLog("getSkin() returned: " + skin);
+                        }
+                        if (skin == 1) {
+                            writeGalView("sport");
+                            return;
+                        } else if (skin == 0) {
+                            writeGalView("classic");
+                            return;
+                        }
+                    }
+                } catch (Throwable t) {
+                    debugLog("getSkin() failed: " + t);
                 }
-                Object value = currentSportMethod.invoke(manager, new Object[0]);
-                if (value instanceof Boolean) {
-                    boolean sport = ((Boolean)value).booleanValue();
-                    writeGalView(sport ? "sport" : "classic");
-                    return;
-                }
-            } catch (Throwable t) {}
-        }
-        return;
+            }
+
+            if (lastView.length() > 0) {
+                writeGalView("classic");
+            }
         } finally {
             synchronized (VCViewWatcher.class) {
                 pollRunning = false;
@@ -246,28 +270,68 @@ public class VCViewWatcher {
         Object currentCluster;
         Object currentListener;
         Object currentNavi;
+        Object[] rootsSnapshot;
         synchronized (VCViewWatcher.class) {
             currentCluster = clusterService;
             currentListener = combiListener;
             currentNavi = combiNavi;
+            rootsSnapshot = new Object[extraRoots.size()];
+            for (int i = 0; i < extraRoots.size(); i++) {
+                rootsSnapshot[i] = extraRoots.elementAt(i);
+            }
         }
         enqueue(current, currentCluster);
         enqueue(current, currentListener);
         enqueue(current, currentNavi);
+        for (int i = 0; i < rootsSnapshot.length; i++) {
+            enqueue(current, rootsSnapshot[i]);
+        }
 
         resolveBundleContext();
+        queryNamedServices(current, services, serviceRefs);
         scanBundleContext(current, services, serviceRefs);
 
         discoverServices(current, visited);
 
-        resolveViewSizeManager();
         releaseUnmatchedServices(services, serviceRefs);
+    }
+
+    private static void queryNamedServices(Vector current, Vector services, Vector serviceRefs) {
+        if (lastmodeStorage != null) return;
+        Object context;
+        synchronized (VCViewWatcher.class) {
+            context = bundleContext;
+        }
+        if (context == null) return;
+        String[] targets = new String[]{
+            "de.audi.atip.start.ILastmodeStorage",
+            "de.audi.atip.start.ILastmodeHandler",
+            "de.audi.atip.base.IFrameworkAccess"
+        };
+        try {
+            Method getRef = context.getClass().getMethod(
+                "getServiceReference", new Class[]{String.class});
+            Method getService = context.getClass().getMethod(
+                "getService", new Class[]{Class.forName("org.osgi.framework.ServiceReference")});
+            for (int i = 0; i < targets.length; i++) {
+                Object ref = getRef.invoke(context, new Object[]{targets[i]});
+                if (ref != null) {
+                    Object svc = getService.invoke(context, new Object[]{ref});
+                    if (svc != null) {
+                        services.addElement(svc);
+                        serviceRefs.addElement(ref);
+                        discoverObject(svc);
+                        enqueue(current, svc);
+                    }
+                }
+            }
+        } catch (Throwable t) {}
     }
 
     private static void discoverServices(Vector current, Vector visited) {
         Vector next = new Vector();
         int depth = 0;
-        while (!current.isEmpty() && depth < 5) {
+        while (!current.isEmpty() && depth < 6) {
             for (int i = 0; i < current.size(); i++) {
                 Object obj = current.elementAt(i);
                 if (obj == null) continue;
@@ -359,7 +423,11 @@ public class VCViewWatcher {
             "de.audi.tghu.navi.app.cluster.CombiBAPListener".equals(name) ||
             name.indexOf("CombiModuleNavi") >= 0 ||
             name.indexOf("CombiBAPServiceNavi") >= 0 ||
-            name.indexOf("AppConnectorNavi") >= 0;
+            name.indexOf("AppConnectorNavi") >= 0 ||
+            implementsInterface(service, "de.audi.atip.base.IFrameworkAccess") ||
+            implementsInterface(service, "de.audi.atip.start.ILastmodeStorage") ||
+            implementsInterface(service, "de.audi.atip.start.ILastmodeHandler") ||
+            name.indexOf("Lastmode") >= 0;
     }
 
     private static void discoverObject(Object obj) {
@@ -412,9 +480,91 @@ public class VCViewWatcher {
                 }
             }
         }
+
+        if (lastmodeStorage == null) {
+            resolveLastmodeStorageFrom(obj, 0);
+        }
+
         if (logCluster) debugLog("discovery: ClusterService found");
         if (logListener) debugLog("discovery: CombiBAPListener found");
         if (logNavi) debugLog("discovery: CombiModuleNavi found");
+    }
+
+    private static void resolveLastmodeStorageFrom(Object obj, int depth) {
+        if (obj == null || depth > 2) return;
+        Object found = null;
+        if (implementsInterface(obj, "de.audi.atip.start.ILastmodeStorage")) {
+            found = obj;
+        } else if (implementsInterface(obj, "de.audi.atip.start.ILastmodeHandler") ||
+            obj.getClass().getName().indexOf("Lastmode") >= 0) {
+            try {
+                Method m = obj.getClass().getMethod("getLastmodeStorage", new Class[0]);
+                m.setAccessible(true);
+                found = m.invoke(obj, new Object[0]);
+            } catch (Throwable t) {}
+        }
+        if (found == null) {
+            try {
+                Method getHandler = obj.getClass().getMethod("getLastmodeHandler", new Class[0]);
+                getHandler.setAccessible(true);
+                Object handler = getHandler.invoke(obj, new Object[0]);
+                if (handler != null) {
+                    Method getStorage = handler.getClass().getMethod("getLastmodeStorage", new Class[0]);
+                    getStorage.setAccessible(true);
+                    found = getStorage.invoke(handler, new Object[0]);
+                }
+            } catch (Throwable t) {}
+        }
+        if (found == null) {
+            try {
+                Method getFw = obj.getClass().getMethod("getFramework", new Class[0]);
+                getFw.setAccessible(true);
+                Object fw = getFw.invoke(obj, new Object[0]);
+                if (fw != null && fw != obj) {
+                    resolveLastmodeStorageFrom(fw, depth + 1);
+                    return;
+                }
+            } catch (Throwable t) {}
+        }
+        if (found != null) {
+            boolean log = false;
+            synchronized (VCViewWatcher.class) {
+                if (lastmodeStorage == null) {
+                    lastmodeStorage = found;
+                    getSkinMethod = null;
+                }
+                if (!loggedLastmodeStorage) {
+                    loggedLastmodeStorage = true;
+                    log = true;
+                }
+            }
+            if (log) {
+                debugLog("discovery: ILastmodeStorage found via " + found.getClass().getName());
+            }
+        }
+    }
+
+    private static boolean implementsInterface(Object obj, String ifaceName) {
+        if (obj == null || ifaceName == null) return false;
+        Class cls = obj.getClass();
+        while (cls != null) {
+            Class[] ifaces = cls.getInterfaces();
+            for (int i = 0; i < ifaces.length; i++) {
+                if (interfaceMatches(ifaces[i], ifaceName)) return true;
+            }
+            cls = cls.getSuperclass();
+        }
+        return false;
+    }
+
+    private static boolean interfaceMatches(Class iface, String targetName) {
+        if (iface == null) return false;
+        if (targetName.equals(iface.getName())) return true;
+        Class[] parents = iface.getInterfaces();
+        for (int i = 0; i < parents.length; i++) {
+            if (interfaceMatches(parents[i], targetName)) return true;
+        }
+        return false;
     }
 
     private static void resolveBundleContext() {
@@ -440,81 +590,6 @@ public class VCViewWatcher {
                 }
             }
         } catch (Throwable t) {}
-    }
-
-    private static void resolveViewSizeManager() {
-        Object[] roots;
-        synchronized (VCViewWatcher.class) {
-            if (viewSizeManager != null) return;
-            roots = new Object[]{combiListener, clusterService, combiNavi};
-        }
-        for (int i = 0; i < roots.length; i++) {
-            Object root = roots[i];
-            if (root == null) continue;
-            Object[] result = findFieldValue(root, "viewSizeManagerFPK");
-            if (result != null) {
-                Object owner = result[0];
-                Field field = (Field)result[1];
-                Object manager;
-                try {
-                    manager = field.get(owner);
-                } catch (Throwable t) {
-                    manager = null;
-                }
-                if (manager != null) {
-                    boolean log = false;
-                    synchronized (VCViewWatcher.class) {
-                        if (viewSizeManager == null) {
-                            viewSizeManagerOwner = owner;
-                            viewSizeManagerField = field;
-                            viewSizeManager = manager;
-                        }
-                        if (!loggedViewSizeManager) {
-                            loggedViewSizeManager = true;
-                            log = true;
-                        }
-                    }
-                    if (log) debugLog("discovery: viewSizeManagerFPK found");
-                    return;
-                }
-            }
-        }
-    }
-
-    private static Object[] findFieldValue(Object start, String fieldName) {
-        Vector current = new Vector();
-        Vector next = new Vector();
-        Vector visited = new Vector();
-        current.addElement(start);
-        int depth = 0;
-        while (!current.isEmpty() && depth < 5) {
-            for (int i = 0; i < current.size(); i++) {
-                Object obj = current.elementAt(i);
-                if (obj == null) continue;
-                if (isFrameworkObject(obj)) continue;
-                boolean seen = false;
-                for (int j = 0; j < visited.size(); j++) {
-                    if (visited.elementAt(j) == obj) {
-                        seen = true;
-                        break;
-                    }
-                }
-                if (seen) continue;
-                visited.addElement(obj);
-                Field field = findField(obj.getClass(), fieldName);
-                if (field != null) {
-                    try {
-                        Object value = field.get(obj);
-                        if (value != null) return new Object[]{obj, field};
-                    } catch (Throwable t) {}
-                }
-                walkFields(obj, next);
-            }
-            current = next;
-            next = new Vector();
-            depth++;
-        }
-        return null;
     }
 
     private static void walkFields(Object obj, Vector next) {
