@@ -648,6 +648,14 @@ static void check_map_window() {
         return;
     }
     if (w == windowWidth && h == windowHeight) return;
+    /* The installer kept this size on purpose: the owner's GAL_PLAYER_WINDOW,
+     * or a makewindow train (Q7 K0730: window 1440x542, but 1440x454 fills
+     * the cockpit, #290). */
+    if (access("/eso/lib/gal_dualscreen/window_keep", F_OK) == 0) {
+        LOG("display: the cockpit's map window is %dx%d; keeping %dx%d from the settings, chosen on purpose (window_keep)",
+            w, h, windowWidth, windowHeight);
+        return;
+    }
     LOG("display: the cockpit's map window is %dx%d, the settings say %dx%d; using %dx%d and correcting the settings for the next start",
         w, h, windowWidth, windowHeight, w, h);
     windowWidth = w;

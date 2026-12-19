@@ -81,6 +81,15 @@ fi
 if [ -z "$WANT_WIN" ]; then res install.window PASS "not listed: $GOT_WIN"
 elif [ "$GOT_WIN" = "$WANT_WIN" ]; then res install.window PASS "$GOT_WIN"
 else res install.window FAIL "window $GOT_WIN (want $WANT_WIN)"; fi
+# A deliberate size is kept from the player's correction (window_keep, #290):
+# only when the owner set GAL_PLAYER_WINDOW or the train is makewindow.
+GOT_KEEP=`cat /mnt/app/eso/lib/gal_dualscreen/window_keep 2>/dev/null`
+WANT_KEEP=`echo " $CONF_EDIT " | sed -n 's/.* GAL_PLAYER_WINDOW=\([0-9]*x[0-9]*\) .*/\1/p'`
+if [ -z "$WANT_KEEP" ]; then
+    case "`cat /net/rcc/dev/shmem/version.txt`" in *_CN_AUG22_K0730*) WANT_KEEP=1440x454 ;; esac
+fi
+if [ "$GOT_KEEP" = "$WANT_KEEP" ]; then res install.window_keep PASS "${GOT_KEEP:-none}"
+else res install.window_keep FAIL "window_keep '$GOT_KEEP' (want '$WANT_KEEP')"; fi
 # CarPlay's frame is even (#301: an odd 455 made the iPhone end every session).
 SIJ=/mnt/system/etc/eso/production/smartphone_integrator.json
 CPWH="`sed -n 's/.*ALTSCREEN111_WIDTH=\([0-9]*\).*/\1/p' $SIJ | head -1` `sed -n 's/.*ALTSCREEN111_HEIGHT=\([0-9]*\).*/\1/p' $SIJ | head -1`"

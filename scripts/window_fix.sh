@@ -23,6 +23,13 @@ if [ ! -r "$LIB" ]; then
     exit 1
 fi
 . "$LIB"
+# A size the installer kept on purpose (window_keep: the owner's
+# GAL_PLAYER_WINDOW, or a makewindow train) is not changed (#290).
+KEEP=`sed -n 's/^\([0-9]*x[0-9]*\)[ 	]*$/\1/p' "$HERE/window_keep" 2>/dev/null | tail -1`
+if [ -n "$KEEP" ]; then
+    echo "window_fix: ${W}x${H} not written: $KEEP was chosen on purpose (window_keep)" >> $LOG
+    exit 0
+fi
 CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 FULL=`sed -n 's/^CLUSTERMAP_FULL_FRAME=\([01]\)[ 	]*$/\1/p' "$CONF" | tail -1`
 [ "$FULL" = 1 ] || FULL=0

@@ -235,6 +235,11 @@ installer uses 1440×454 there by itself from v1.2.21 (1440×542 from v1.2.19,
 #290).
 Example: `GAL_PLAYER_WINDOW=1010x376`.
 
+A size set here (or the K0730's own) is kept. Up to v1.2.22 the player
+changed it to the window it found at its first start, so on the K0730 the
+next drive was 1440×542 again (#290). The player now logs
+`keeping ... chosen on purpose (window_keep)` instead.
+
 </details>
 
 <details>
@@ -473,6 +478,14 @@ and each may go above 127. Unset, CarPlay uses `GAL_SECONDARY_INSETS`. If the
 arrival time is cut off at the bottom, raise the second number in small
 steps. Too large and the iPhone drops the arrival line altogether. Example
 from an A6: `40,80,140,127` (#200).
+
+These numbers count in Android Auto's 800×480 picture, margins included,
+and are then scaled to CarPlay's. On a wide, short cockpit the margins take
+a big bite: on a Q7 K0730 (1440×454) a top inset under 114 comes out as 0
+(#290). `CLUSTERMAP_CARPLAY_INSETS_PX` takes the same four numbers in
+pixels of CarPlay's own picture, used as they are, and wins when both are
+set. The install log prints the picture's size ("CarPlay map: installed,
+1440x454").
 
 </details>
 
