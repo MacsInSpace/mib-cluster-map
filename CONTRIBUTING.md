@@ -230,6 +230,19 @@ and the green menu, must also run where every mode passes: in
 `routeMessage`, rate-limited. v1.2.21 moved the view poll to the ACK thread
 only, and views stopped switching (#253).
 
+### 17. A refused picture never flips the cockpit to the stock map and back (guard 20)
+
+When the unit's decoder refuses a picture (`GAL_PLAYER_NVSS_SURVIVE`,
+#169), the player keeps the last picture and waits for the next keyframe.
+If it gives up, it switches to the stock map once and that map stays: it
+never shows the stock map for a moment and comes back, which would be
+jarring while driving. The setting stays off by default until car logs show
+it working. The decision logic lives in `player/nvss_refused.h`, and
+`tests/nvss_refused_test.c` tests it against the phones' keyframe patterns
+from testers' logs. Change the two together. The same goes for
+`GAL_PLAYER_NVSS_SPLIT` (`player/nvss_split.h`, `tests/nvss_split_test.c`):
+every piece must fit the decoder's 512,000-byte input buffer.
+
 ## Port your own car
 
 A port is a set of numbers, a "profile", that tells the hook where things

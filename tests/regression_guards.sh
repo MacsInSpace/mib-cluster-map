@@ -263,5 +263,22 @@ grep -q 'pidin ar 2>&1 | sed' /tmp/guard18.txt && grep -qF '[Vv][Ii][Nn]' /tmp/g
     bad "collect_logs.sh: pidin ar must go through the VIN/IMSI redaction (guard 18, #322)"
 rm -f /tmp/guard18.txt
 
+# 20. GAL_PLAYER_NVSS_SURVIVE (#169): off by default until car-tested (rule
+#     17), and its simulation keeps passing: never the stock map and back,
+#     no hold past the limit, every picture acknowledged.
+grep -q 'nr->on = 0;' player/nvss_refused.h ||
+    bad "nvss_refused.h: GAL_PLAYER_NVSS_SURVIVE must default off (guard 20, rule 17)"
+grep -q 'static bool g_nvssSplit = false;' player/opengl_gpu.cc ||
+    bad "opengl_gpu.cc: GAL_PLAYER_NVSS_SPLIT must default off (guard 20, rule 17)"
+if command -v cc >/dev/null 2>&1; then
+    cc -std=c99 -Wall -Wextra -Werror -Iplayer tests/nvss_refused_test.c -o /tmp/guard20_nr 2>/dev/null &&
+        /tmp/guard20_nr >/dev/null ||
+        bad "tests/nvss_refused_test.c fails: a refused picture must keep the map or give up once (guard 20, #169)"
+    cc -std=c99 -Wall -Wextra -Werror -Iplayer tests/nvss_split_test.c -o /tmp/guard20_ns 2>/dev/null &&
+        /tmp/guard20_ns >/dev/null ||
+        bad "tests/nvss_split_test.c fails: every piece must fit the decoder's 512,000-byte buffer (guard 20, #169)"
+    rm -f /tmp/guard20_nr /tmp/guard20_ns
+fi
+
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

@@ -17,4 +17,5 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 - [ ] New `train` lines in `profiles.conf` have no `_1`/`_2` suffix (rule 13)
 - [ ] The jars in `thirdparty/` are untouched, and `.gitignore` doesn't ignore `*.jar` (rule 14)
 - [ ] Nothing every mode needs runs only on the ACK thread; with focus control it isn't started (rule 15)
+- [ ] A refused picture never shows the stock map and then the phone's map again; `tests/nvss_refused_test.c` passes (rule 17)
 - [ ] `sh tests/regression_guards.sh`, both linters and `./build_local.sh simtest` pass

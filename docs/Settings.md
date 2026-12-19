@@ -311,6 +311,65 @@ instead (about 25 fps there, with `GAL_PLAYER_HW_HD=1` for 1080p).
 
 </details>
 
+<details id="gal_player_nvss_split">
+<summary><code>GAL_PLAYER_NVSS_SPLIT</code>: the car's map comes back mid-drive at 1080p, "Buffer is too large" in the log (shipped: off, test build)</summary>
+
+The unit's decoder holds each incoming picture in a buffer of exactly
+512,000 bytes. The size is fixed inside the unit's own library, and nothing
+the player passes to it changes it. Now and then, at 1080p on a busy map,
+the phone sends a bigger keyframe (#169: 565,144 and 683,771 bytes), the
+decoder refuses it, and the car's map comes back for the rest of the drive.
+
+With `1` a picture over 500,000 bytes goes to the decoder in two or more
+pieces, each cut just before the next part of the picture where it can be.
+The decoder reads its input as a stream, so it should put the pieces back
+together. Whether it does on the car is what this test is for.
+
+There are three things to test, one drive each:
+
+| Test | Lines | What it does |
+|---|---|---|
+| A | `GAL_PLAYER_NVSS_SPLIT=1` | big pictures in pieces |
+| B | `GAL_PLAYER_NVSS_DIRECT=0` and `GAL_PLAYER_HW_HD=1` | decodes into memory, which has no 512,000-byte limit, but is slower (about 25 fps on the TT) |
+| C | `GAL_PLAYER_NVSS_SURVIVE=1` | keeps the last picture and asks the phone for a new one (below) |
+
+What to send back for A: Save logs. `stream-player.log` has `giving it N
+pieces` and `all N pieces taken`, or which piece failed. Also tell us
+whether the map ever showed a smeared or blocky picture for a moment.
+
+</details>
+
+<details id="gal_player_nvss_survive">
+<summary><code>GAL_PLAYER_NVSS_SURVIVE</code>: the car's map comes back mid-drive and stays, "Buffer is too large" in the log (shipped: off, test build)</summary>
+
+The unit's decoder takes pictures up to about 512 KiB. Now and then a phone
+sends a bigger one, most often a keyframe on a busy map (wiskiw's A4, #169:
+565 and 684 KB refused, 482 KB the largest taken). Until now the player then
+stopped, the car's map came back for the rest of the drive, and the next
+start used a smaller picture.
+
+With `1` the player keeps the last picture on the cockpit, skips the
+pictures that need the refused one, and carries on from the next keyframe.
+It never switches to the car's map and back. It asks the phone for that
+keyframe (`GAL_PLAYER_NVSS_ASK_IDR`):
+
+- `focus` (default): grants the video focus again. Phones answer the
+  grant with a keyframe when a session starts.
+- `ui`: sends the safe area again.
+- `off`: waits for the phone's own keyframe. Most phones send one every
+  60 s, the TT's 80-120 s (#99), and one phone in #232 none in two minutes,
+  so `off` needs a long `GAL_PLAYER_NVSS_HOLD_S` and a long frozen picture.
+
+If no keyframe comes in `GAL_PLAYER_NVSS_HOLD_S` seconds (1-120, default 3),
+or the decoder refuses three pictures in a row, it gives up as before.
+
+What to send back: Save logs after a drive. `stream-player.log` has
+`refused ... picture skipped`, `asked the phone for a keyframe` and
+`decoding again; the last picture was held N ms`, and `gal_dualscreen.log`
+has `event=idr.request` and the `event=stream.idr` that answered it.
+
+</details>
+
 <details>
 <summary><code>GAL_ACK_EVERY_FRAME</code>: cockpit map lagging the centre screen (shipped: <code>auto</code>)</summary>
 
