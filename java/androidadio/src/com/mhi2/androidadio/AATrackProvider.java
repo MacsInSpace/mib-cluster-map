@@ -46,7 +46,8 @@ public class AATrackProvider {
     private int currentSourceType;
     // Instance fields read by IPictureProvider proxy so it always serves the
     // latest track's cover art (registered once, not per-track).
-    private boolean pictureProviderRegistered;
+    private Object pictureProviderProxy;
+    private Object registeredOnPictureManager;
 
     private synchronized void cancelPendingTimer() {
         if (pendingStationTimer != null) {
@@ -74,7 +75,8 @@ public class AATrackProvider {
         currentCoverPath = "";
         currentPicId = 0;
         currentSourceType = 21;
-        pictureProviderRegistered = false;
+        pictureProviderProxy = null;
+        registeredOnPictureManager = null;
         debugLog("AATrackProvider.<init> entered (lazy service lookup)");
     }
 
@@ -585,14 +587,23 @@ public class AATrackProvider {
         debugLog("AATrackProvider.startDSI() entered");
     }
 
-    private void deleteOldCoverFiles() {
+    private void deleteOldCoverFiles(final int keepPicId) {
         // Remove stale aa_cover_*.png files so a track change never leaves
         // old artwork sitting under /var/app/icab/tmp/37/.
         File dir = new File("/var/app/icab/tmp/37");
         if (!dir.exists()) return;
         File[] old = dir.listFiles(new FilenameFilter() {
             public boolean accept(File d, String name) {
-                return name.startsWith("aa_cover_") && name.endsWith(".png");
+                if (!name.startsWith("aa_cover_") || !name.endsWith(".png")) return false;
+                if (keepPicId != 0) {
+                    StringBuffer keepName = new StringBuffer("aa_cover_");
+                    keepName.append(keepPicId);
+                    keepName.append(".png");
+                    if (name.equals(keepName.toString())) {
+                        return false;
+                    }
+                }
+                return true;
             }
         });
         if (old != null) {
@@ -673,7 +684,11 @@ public class AATrackProvider {
     }
 
     private long newListRef() {
-        lastListRef = ((System.currentTimeMillis() & 0x7FFFFFFFL) % 65533L) + 1;
+        long next = ((System.currentTimeMillis() & 0x7FFFFFFFL) % 65533L) + 1;
+        if (next == lastListRef) {
+            next = ((next % 65533L) + 1);
+        }
+        lastListRef = next;
         return lastListRef;
     }
 
@@ -706,8 +721,7 @@ public class AATrackProvider {
                         ticks++;
                         try {
                             File artwork = findNewCompleteArtworkFile();
-                            if (artwork != null &&
-                                System.currentTimeMillis() - lastZeroSentMs >= 175L) {
+                            if (artwork != null) {
                                 String coverPath = normalizeCoverArtUrl(artwork.getAbsolutePath());
                                 if (currentPicId != 0 && coverPath.length() > 0) {
                                     cancelPendingTimer();
@@ -725,7 +739,7 @@ public class AATrackProvider {
                                 }
                                 debugLog("artwork sampling: complete PNG could not be staged; continuing");
                             }
-                            if (ticks >= 12) {
+                            if (ticks >= 15) {
                                 cancelPendingTimer();
                                 debugLog("artwork sampling: timed out after 300ms");
                             }
@@ -733,11 +747,11 @@ public class AATrackProvider {
                             StringBuffer sb = new StringBuffer("artwork sampling failed: ");
                             sb.append(t);
                             debugLog(sb.toString());
-                            if (ticks >= 12) cancelPendingTimer();
+                            if (ticks >= 15) cancelPendingTimer();
                         }
                     }
                 }
-            }, 25L, 25L);
+            }, 15L, 20L);
         }
     }
 
@@ -771,6 +785,7 @@ public class AATrackProvider {
                 int picId = (int)(crcVal & 0x7FFFFFFFL);
                 if (picId == 0) picId = 1;
                 currentPicId = picId;
+                deleteOldCoverFiles(picId);
                 // Audi MHI2's DSIKombiPictureServer reads cover art from
                 // /var/app/icab/tmp/37/aa_cover_<picId>.png (not /tmp/). Copy
                 // the PNG there atomically when /var/app/icab/tmp exists,
@@ -995,89 +1010,91 @@ public class AATrackProvider {
     }
 
     private void registerPictureProviderProxy() {
-        if (pictureManager == null || pictureProviderRegistered) return;
+        if (pictureManager == null) return;
         try {
             Class<?> ipcCls = forName("de.audi.app.combi.bap.app.kombipictures.IPictureProvider");
             ClassLoader cl = ipcCls.getClassLoader();
             final Object pmRef = pictureManager;
-            Object proxy = Proxy.newProxyInstance(cl, new Class[]{ipcCls}, new InvocationHandler() {
-                public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-                    String mn = method.getName();
-                    if ("requestPicture".equals(mn)) {
-                        long bapEntryID2 = 0;
-                        int instanceId2 = 255;
-                        if (args != null && args.length >= 1 && args[0] instanceof Long) {
-                            bapEntryID2 = ((Long) args[0]).longValue();
-                        }
-                        if (args != null && args.length >= 2 && args[1] instanceof Integer) {
-                            instanceId2 = ((Integer) args[1]).intValue();
-                        }
-                        // Read latest instance fields dynamically (not stale finals)
-                        Object pm2 = pmRef;
-                        int st2 = currentSourceType;
-                        String cv2 = currentCoverPath;
-                        int pid2 = currentPicId;
-                        StringBuffer sbp = new StringBuffer("IPictureProvider.proxy.requestPicture bapEntryID=");
-                        sbp.append(bapEntryID2);
-                        sbp.append(" instanceId=");
-                        sbp.append(instanceId2);
-                        sbp.append(" sourceType=");
-                        sbp.append(st2);
-                        sbp.append(" picId=");
-                        sbp.append(pid2);
-                        debugLog(sbp.toString());
-                        if (pm2 != null) {
-                            try {
-                                Class<?> locatorCls3 = forName("org.dsi.ifc.global.ResourceLocator");
-                                Object locator3 = locatorCls3.getDeclaredConstructor(
-                                    new Class[]{int.class, String.class}).newInstance(new Object[]{new Integer(pid2), cv2});
-                                Method rc2 = null;
-                                java.lang.reflect.Method[] pmMethods = pm2.getClass().getMethods();
-                                for (int i = 0; i < pmMethods.length; i++) {
-                                    java.lang.reflect.Method m = pmMethods[i];
-                                    if ("responseCoverArt".equals(m.getName())
-                                        && m.getParameterTypes().length == 4) {
-                                        rc2 = m;
-                                        break;
+            if (pictureProviderProxy == null || registeredOnPictureManager != pictureManager) {
+                pictureProviderProxy = Proxy.newProxyInstance(cl, new Class[]{ipcCls}, new InvocationHandler() {
+                    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+                        String mn = method.getName();
+                        if ("requestPicture".equals(mn)) {
+                            long bapEntryID2 = 0;
+                            int instanceId2 = 255;
+                            if (args != null && args.length >= 1 && args[0] instanceof Long) {
+                                bapEntryID2 = ((Long) args[0]).longValue();
+                            }
+                            if (args != null && args.length >= 2 && args[1] instanceof Integer) {
+                                instanceId2 = ((Integer) args[1]).intValue();
+                            }
+                            // Read latest instance fields dynamically (not stale finals)
+                            Object pm2 = pmRef;
+                            int st2 = currentSourceType;
+                            String cv2 = currentCoverPath;
+                            int pid2 = currentPicId;
+                            StringBuffer sbp = new StringBuffer("IPictureProvider.proxy.requestPicture bapEntryID=");
+                            sbp.append(bapEntryID2);
+                            sbp.append(" instanceId=");
+                            sbp.append(instanceId2);
+                            sbp.append(" sourceType=");
+                            sbp.append(st2);
+                            sbp.append(" picId=");
+                            sbp.append(pid2);
+                            debugLog(sbp.toString());
+                            if (pm2 != null) {
+                                try {
+                                    Class<?> locatorCls3 = forName("org.dsi.ifc.global.ResourceLocator");
+                                    Object locator3 = locatorCls3.getDeclaredConstructor(
+                                        new Class[]{int.class, String.class}).newInstance(new Object[]{new Integer(pid2), cv2});
+                                    Method rc2 = null;
+                                    java.lang.reflect.Method[] pmMethods = pm2.getClass().getMethods();
+                                    for (int i = 0; i < pmMethods.length; i++) {
+                                        java.lang.reflect.Method m = pmMethods[i];
+                                        if ("responseCoverArt".equals(m.getName())
+                                            && m.getParameterTypes().length == 4) {
+                                            rc2 = m;
+                                            break;
+                                        }
                                     }
-                                }
-                                if (rc2 != null) {
-                                    rc2.setAccessible(true);
-                                    // Pass bapEntryID2 verbatim (e.g. 65535) — matching
-                                    // AppConnectorMedia.CoverArtProvider.requestPicture,
-                                    // so PictureManagerEvo matches the response to its
-                                    // pending request. stationArt = false.
-                                    rc2.invoke(pm2, new Object[]{new Long(bapEntryID2), new Integer(st2), locator3, new Boolean(false)});
-                                    StringBuffer sb2 = new StringBuffer("IPictureProvider.proxy.responseCoverArt called bapEntryID=");
-                                    sb2.append(bapEntryID2);
-                                    sb2.append(" sourceType=");
-                                    sb2.append(st2);
-                                    debugLog(sb2.toString());
-                                    if (instanceId2 != st2) {
-                                        rc2.invoke(pm2, new Object[]{new Long(bapEntryID2), new Integer(instanceId2), locator3, new Boolean(false)});
-                                        StringBuffer sb3 = new StringBuffer("IPictureProvider.proxy.responseCoverArt called bapEntryID=");
-                                        sb3.append(bapEntryID2);
-                                        sb3.append(" instanceId=");
-                                        sb3.append(instanceId2);
-                                        debugLog(sb3.toString());
+                                    if (rc2 != null) {
+                                        rc2.setAccessible(true);
+                                        // Pass bapEntryID2 verbatim (e.g. 65535) — matching
+                                        // AppConnectorMedia.CoverArtProvider.requestPicture,
+                                        // so PictureManagerEvo matches the response to its
+                                        // pending request. stationArt = false.
+                                        rc2.invoke(pm2, new Object[]{new Long(bapEntryID2), new Integer(st2), locator3, new Boolean(false)});
+                                        StringBuffer sb2 = new StringBuffer("IPictureProvider.proxy.responseCoverArt called bapEntryID=");
+                                        sb2.append(bapEntryID2);
+                                        sb2.append(" sourceType=");
+                                        sb2.append(st2);
+                                        debugLog(sb2.toString());
+                                        if (instanceId2 != st2) {
+                                            rc2.invoke(pm2, new Object[]{new Long(bapEntryID2), new Integer(instanceId2), locator3, new Boolean(false)});
+                                            StringBuffer sb3 = new StringBuffer("IPictureProvider.proxy.responseCoverArt called bapEntryID=");
+                                            sb3.append(bapEntryID2);
+                                            sb3.append(" instanceId=");
+                                            sb3.append(instanceId2);
+                                            debugLog(sb3.toString());
+                                        }
                                     }
+                                } catch (Throwable t) {
+                                    StringBuffer sbx = new StringBuffer("IPictureProvider.proxy.responseCoverArt threw ");
+                                    sbx.append(t);
+                                    debugLog(sbx.toString());
                                 }
-                            } catch (Throwable t) {
-                                StringBuffer sbx = new StringBuffer("IPictureProvider.proxy.responseCoverArt threw ");
-                                sbx.append(t);
-                                debugLog(sbx.toString());
                             }
                         }
+                        return null;
                     }
-                    return null;
-                }
-            });
+                });
+            }
+            registeredOnPictureManager = pictureManager;
             Method reg = pictureManager.getClass().getMethod(
                 "registerPictureProvider", new Class[]{int.class, ipcCls});
             reg.setAccessible(true);
-            reg.invoke(pictureManager, new Object[]{new Integer(0), proxy});
-            reg.invoke(pictureManager, new Object[]{new Integer(currentSourceType), proxy});
-            pictureProviderRegistered = true;
+            reg.invoke(pictureManager, new Object[]{new Integer(0), pictureProviderProxy});
+            reg.invoke(pictureManager, new Object[]{new Integer(currentSourceType), pictureProviderProxy});
             StringBuffer sbReg = new StringBuffer("AATrackProvider: IPictureProvider proxy registered with type=0 and type=");
             sbReg.append(currentSourceType);
             debugLog(sbReg.toString());
@@ -1187,19 +1204,24 @@ public class AATrackProvider {
             }
         }
         boolean changed = !title.equals(lastTitle) || !artist.equals(lastArtist) || !album.equals(lastAlbum);
+        int prevPicId = currentPicId;
         final boolean deferStationUpdate = changed && embeddedCoverLocator == null;
         if (changed) {
             cancelPendingTimer();
             lastTitle = title;
             lastArtist = artist;
             lastAlbum = album;
+            lastListRef = 0;
+        }
+        if (currentPicId != prevPicId) {
+            lastListRef = 0;
         }
         if (deferStationUpdate) {
             lastCoverUrl = "";
             currentCoverPath = "";
             currentPicId = 0;
             lastListRef = 0;
-            deleteOldCoverFiles();
+            deleteOldCoverFiles(0);
             readSourceType();
             boolean sentArtworkImmediately = false;
             File artwork = findNewCompleteArtworkFile();
@@ -1303,15 +1325,7 @@ public class AATrackProvider {
 
     private int effectivePicId(String coverUrl) {
         if (coverUrl != null && coverUrl.length() > 0 && currentPicId != 0) {
-            if (sentWithoutCover) {
-                int ep = currentPicId + 1;
-                if (ep <= 0) ep = 1;
-                sentWithoutCover = false;
-                StringBuffer sbw = new StringBuffer("effectivePicId: late cover art, ep=");
-                sbw.append(ep);
-                debugLog(sbw.toString());
-                return ep;
-            }
+            sentWithoutCover = false;
             return currentPicId;
         }
         return 0;
@@ -1331,9 +1345,14 @@ public class AATrackProvider {
         }
         String url = resourceLocator.getUrl();
         if (url == null) url = "";
-        boolean changed = !url.equals(lastCoverUrl);
+        boolean urlChanged = !url.equals(lastCoverUrl);
         lastCoverUrl = url;
+        int prevPicId = currentPicId;
         String coverPath = normalizeCoverArtUrl(lastCoverUrl);
+        boolean changed = urlChanged || (currentPicId != 0 && currentPicId != prevPicId);
+        if (changed) {
+            lastListRef = 0;
+        }
         // Read live activeSource.sourceType from BAP Function 16
         readSourceType();
         StringBuffer sb3 = new StringBuffer("handleCoverArtUrl: url='");
