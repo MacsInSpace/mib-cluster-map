@@ -237,7 +237,9 @@ public class VCViewWatcher {
                         int skin = ((Integer)value).intValue();
                         if (skin != lastLoggedSkin) {
                             lastLoggedSkin = skin;
-                            debugLog("getSkin() returned: " + skin);
+                            StringBuffer message = new StringBuffer("getSkin() returned: ");
+                            message.append(skin);
+                            debugLog(message.toString());
                         }
                         if (skin == 1) {
                             writeGalView("sport");
@@ -248,7 +250,9 @@ public class VCViewWatcher {
                         }
                     }
                 } catch (Throwable t) {
-                    debugLog("getSkin() failed: " + t);
+                    StringBuffer message = new StringBuffer("getSkin() failed: ");
+                    message.append(t);
+                    debugLog(message.toString());
                 }
             }
 
@@ -539,7 +543,9 @@ public class VCViewWatcher {
                 }
             }
             if (log) {
-                debugLog("discovery: ILastmodeStorage found via " + found.getClass().getName());
+                StringBuffer message = new StringBuffer("discovery: ILastmodeStorage found via ");
+                message.append(found.getClass().getName());
+                debugLog(message.toString());
             }
         }
     }
