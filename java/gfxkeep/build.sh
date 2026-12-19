@@ -36,7 +36,7 @@ if [ -z "$ASM_JAR" ]; then
   done
 fi
 [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
-OURS=('de/audi/tghu/navi/app/cluster/UpdateGfxState.class' 'local/clustermap/GfxKeep.class' 'local/clustermap/ManeuverMapper.class' 'local/clustermap/SideStreets.class')
+OURS=('de/audi/tghu/navi/app/cluster/UpdateGfxState.class' 'local/clustermap/GfxKeep.class' 'local/clustermap/ManeuverMapper.class' 'local/clustermap/SideStreets.class' 'local/clustermap/HudTelemetry.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }
