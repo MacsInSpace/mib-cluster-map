@@ -1996,6 +1996,38 @@ done:
 }
 
 /*
+ * mib-cluster-map: the other ViewAreas reachable from this one. Without it iOS
+ * acknowledges updateViewArea (status 0) and keeps the old layout: seen on a
+ * SEAT MU1447, and found before by 1mikew/mst2-altscreen-carplay and
+ * kamgurgul/mib2q-carplay. The AirPlay library does not export CFNumberCreate,
+ * so a dictionary makes the numbers; the array keeps them.
+ */
+static void set_adjacent_views(CFMutableDictionaryRef d, int self, int count)
+{
+    CFMutableArrayRef a;
+    CFStringRef n, k;
+    int i, added=0;
+    if(!d || count<2) return;
+    a=p_CFArrayCreateMutable(NULL,0,p_array_callbacks);
+    n=s_cf("n");
+    k=s_cf("adjacentViewAreas");
+    for(i=0;a&&n&&k&&i<count;i++){
+        CFMutableDictionaryRef one;
+        CFTypeRef v;
+        if(i==self || !(one=dict_new())) continue;
+        set_i64(one,"n",i);
+        v=p_CFDictionaryGetValue(one,n);
+        if(v){ p_CFArrayAppendValue(a,v); added++; }
+        p_CFRelease(one);
+    }
+    if(added==count-1) p_CFDictionarySetValue(d,k,a);
+    else logf_u2("GEN2 view areas: adjacentViewAreas omitted");
+    if(k)p_CFRelease(k);
+    if(n)p_CFRelease(n);
+    if(a)p_CFRelease(a);
+}
+
+/*
  * Keep the recovered reference ViewArea/SafeArea structure, but do not import
  * the Audi-specific 420x330 safe window into the 1010x376 Skoda VC baseline.
  *
@@ -2125,6 +2157,7 @@ static void add_reference_viewarea(CFMutableDictionaryRef alt)
     p_CFDictionarySetValue(alt,k,areas);
     p_CFRelease(k); k=NULL;
     set_i64(alt,"initialViewArea",0);
+    if(g2_view_areas>0) set_adjacent_views(alt,0,g2_view_areas+1);
     logf_u2("GEN2 ViewArea full=%dx%d safe=%dx%d@%d,%d",
             g_width,g_height,safe_w,safe_h,safe_x,safe_y);
 
@@ -2654,6 +2687,7 @@ static CFMutableDictionaryRef command_update_view(unsigned view)
     set_str(params,"uuid",g_alt_uuid);
     set_i64(params,"viewAreaIndex",(int64_t)view);
     set_i64(params,"animationDurationMillis",0);
+    if(g2_view_areas>0) set_adjacent_views(params,(int)view,g2_view_areas+1);
     { CFStringRef k=s_cf("params"); p_CFDictionarySetValue(req,k,params); p_CFRelease(k); }
     p_CFRelease(params); return req;
 }
