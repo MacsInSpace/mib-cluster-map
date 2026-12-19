@@ -50,9 +50,14 @@ public final class TouchCursor {
     private static final int CURSOR_GAIN_DIVIDE = 2;
     // The joystick event of a press near the pad edge comes about 20 ms after the press
     private static final long JOYSTICK_AFTER_PRESS_MS = 150;
+    // A tap moves the cursor less than this; a swipe moves it further and
+    // must not click on release. The touchpad's own TAPPED gesture can lag
+    // after a swipe, so a tap is also sent on the touchpad RELEASED event.
+    private static final int TAP_MOVE_MAX_PX = 12;
 
     // de.audi.atip.hmi.event.TouchEvent IDs
     private static final int TOUCH_PAD_PRESSED = 10904;
+    private static final int TOUCH_PAD_RELEASED = 10905;
     private static final int TOUCH_PAD_TAPPED = 10906;
     private static final int TOUCH_PAD_CHARS_RECOGNIZED = 10908;
     private static final int TOUCH_PAD_APPROACHED = 10909;
@@ -79,8 +84,12 @@ public final class TouchCursor {
     private static int cursorX = 400;
     private static int cursorY = 240;
     private static long lastPress = 0;
+    private static int pressMovePx = 0;
+    private static boolean pressActive = false;
+    private static boolean tapSentForPress = false;
     private static boolean failureLogged = false;
     private static boolean tapLogged = false;
+    private static boolean releaseTapLogged = false;
     private static boolean modeLogged = false;
     private static boolean offLogged = false;
     private static boolean pressedLogged = false;
@@ -130,6 +139,9 @@ public final class TouchCursor {
                         .append(AaTouch.nightState()).toString());
             }
             lastPress = System.currentTimeMillis();
+            pressMovePx = 0;
+            pressActive = true;
+            tapSentForPress = false;
             applyMode(event);
             showCursor(receiver);
         } else if (id == TOUCH_PAD_MOVED_REL) {
@@ -138,12 +150,32 @@ public final class TouchCursor {
                 log(new StringBuffer("first touchpad move x=").append(event.getX())
                         .append(" y=").append(event.getY()).toString());
             }
-            cursorX = clamp(cursorX + step(event.getX()), windowWidth);
-            cursorY = clamp(cursorY + step(event.getY()), windowHeight);
+            int dx = step(event.getX());
+            int dy = step(event.getY());
+            if (pressActive) {
+                pressMovePx += abs(dx) + abs(dy);
+            }
+            cursorX = clamp(cursorX + dx, windowWidth);
+            cursorY = clamp(cursorY + dy, windowHeight);
             showCursor(receiver);
+        } else if (id == TOUCH_PAD_RELEASED) {
+            boolean click = pressActive && !tapSentForPress && isTapMove(pressMovePx);
+            pressActive = false;
+            tapSentForPress = true;
+            if (click) {
+                showCursor(receiver);
+                if (!releaseTapLogged) {
+                    releaseTapLogged = true;
+                    log("tap on touchpad release");
+                }
+                tap();
+            }
         } else if (id == TOUCH_PAD_TAPPED) {
-            showCursor(receiver);
-            tap();
+            if (!tapSentForPress) {
+                tapSentForPress = true;
+                showCursor(receiver);
+                tap();
+            }
         }
         return true;
     }
@@ -272,6 +304,15 @@ public final class TouchCursor {
         int signed = value > 127 ? value - 256 : value;
         // The pad counts the other way round than the screen on both axes
         return -signed * CURSOR_GAIN_TIMES / CURSOR_GAIN_DIVIDE;
+    }
+
+    private static int abs(int value) {
+        return value < 0 ? -value : value;
+    }
+
+    /** True when the finger stayed inside the tap slop since the press. */
+    static boolean isTapMove(int movedPx) {
+        return movedPx <= TAP_MOVE_MAX_PX;
     }
 
     private static int clamp(int value, int size) {

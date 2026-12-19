@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
+import java.lang.reflect.Method;
 import local.clustermap.AaTouch;
 import org.dsi.ifc.androidauto2.TouchEvent;
 
@@ -45,6 +46,11 @@ public class Driver {
         if (p.calls != 2) fail("tap calls " + p.calls);
         if (p.source != 1 || p.action != 1 || p.pointer != 0 || p.x != 12 || p.y != 34 || p.pid != 0)
             fail("tap values " + p.source + " " + p.action + " " + p.pointer + " " + p.x + "," + p.y + " " + p.pid);
+        Class<?> tc = Class.forName("de.audi.atip.hmi.event.TouchCursor");
+        Method tapMove = tc.getDeclaredMethod("isTapMove", int.class);
+        tapMove.setAccessible(true);
+        if (!((Boolean) tapMove.invoke(null, 12)).booleanValue()) fail("tap move at limit");
+        if (((Boolean) tapMove.invoke(null, 13)).booleanValue()) fail("drag treated as tap");
         System.out.println("AATOUCH_TEST_OK");
     }
 }
