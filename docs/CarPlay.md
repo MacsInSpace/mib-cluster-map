@@ -144,8 +144,9 @@ a smaller, denser UI ([ipaifix/mst2-carplay-scale](https://github.com/ipaifix/ms
 many percent larger: above 100 the text, icons and card get smaller and more
 map fits; below 100 they get larger. The frame stays the window's size, so it
 costs no decoding time. On a SEAT, 130 declares 260x96 mm for the 1010x376
-window. Whether iOS treats the cluster display like the main screen here
-still has to be shown on a car.
+window. Whether iOS treats the cluster display like the main screen here is
+open: on a SEAT `P4709` with Google Maps, 300x111 mm instead of 200x74 changed
+neither the card nor the text by a pixel (cockpit screenshots, 2026-12-19).
 
 `CLUSTERMAP_CARPLAY_FRAME_SCALE=<percent>` (100 to 200) is the beta13 way,
 kept as an option: the iPhone is asked for a larger frame and the player
