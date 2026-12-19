@@ -2080,6 +2080,16 @@ case "$WZ" in
     *) echo "CarPlay map: CLUSTERMAP_CARPLAY_WHEEL_ZOOM=$WZ not understood (auto, 1, reverse or 0); using auto"
        WZ=auto ;;
 esac
+# The same jar carries the Android Auto touchpad cursor and the soft keys as
+# a D-pad; either one asking for it also installs it on a try-size build.
+WZ_FEATURE=0
+for _wzk in CLUSTERMAP_AA_TOUCH_CURSOR CLUSTERMAP_SOFTKEY_DPAD; do
+    _wzv=`sed -n "s/^${_wzk}=\([a-z0-9]*\)[ 	]*$/\1/p" \
+        "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+    case "$_wzv" in
+        1|on) WZ_FEATURE=1 ;;
+    esac
+done
 WZ_ID=`sed -n 's/^CLUSTERMAP_CARPLAY_WHEEL_ZOOM_ID=\([0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 WZ_LSD=`file_size /ifs/lsd.jxe`
@@ -2097,7 +2107,7 @@ elif train_has "$PROFILES" "$TRAIN" vwwheelzoom; then
 else
     for WZ_TRY in $WHEELZOOM_TRY_SIZES; do
         if [ "$WZ_LSD" = "$WZ_TRY" ]; then
-            if [ "$WZ_ASKED" = 1 ]; then
+            if [ "$WZ_ASKED" = 1 ] || [ "$WZ_FEATURE" = 1 ]; then
                 WZ_NAME=wheelzoom WHEELZOOM_JAR=ClusterMapWheelZoom.jar WHEELZOOM_LSD_SIZE=$WZ_TRY
                 WZ_ID=
             else

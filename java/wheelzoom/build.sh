@@ -37,7 +37,14 @@ OURS=('de/audi/tghu/navi/app/map/CtxShown$ZoomUpdateDelayTimer.class' 'local/clu
       'local/clustermap/CarKey.class' 'local/clustermap/CarKeyFilter.class'
       'local/clustermap/Hmi.class' 'local/clustermap/HmiJob.class'
       'local/clustermap/CallLog.class' 'local/clustermap/CallLog$1.class'
-      'local/clustermap/HeaterKey.class' 'local/clustermap/HeaterKeyFilter.class')
+      'local/clustermap/HeaterKey.class' 'local/clustermap/HeaterKeyFilter.class'
+      'local/clustermap/AaTouch.class'
+      'de/audi/app/terminalmode/keyevents/TMVirtualButtonListener.class'
+      'de/audi/app/terminalmode/dsi/androidauto2/DSIAndroidAuto2Proxy.class'
+      'de/audi/atip/hmi/event/ATIPEvent.class'
+      'de/audi/atip/hmi/event/TouchCursor.class'
+      'de/audi/atip/hmi/event/TouchCursorView.class'
+      'de/audi/atip/hmi/event/TouchCursorView$1.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }

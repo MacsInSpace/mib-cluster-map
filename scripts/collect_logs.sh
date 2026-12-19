@@ -36,6 +36,7 @@ limited()
     wait $LP 2>/dev/null || :
 }
 cp /tmp/gal_dualscreen.log /tmp/stream-player.log /tmp/gal_kombi_ready /tmp/clustermap_final.txt /tmp/VCAndroidAuto.log /tmp/vcviewswitch.log /tmp/mib-settings-ui.log /tmp/mib-settings.log $OUT/ 2>/dev/null
+cp /mnt/persist/aa_touchcursor.log /tmp/clustermap-softkeys.log $OUT/ 2>/dev/null
 sloginfo > $OUT/sloginfo.txt 2>&1
 # The Java start-up line carries the car's VIN and SIM IMSI
 # (-DmyAudi.VIN=..., -DmyAudi.IMSI=...): owners post this file publicly
