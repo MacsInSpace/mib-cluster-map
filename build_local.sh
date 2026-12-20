@@ -55,6 +55,9 @@ build_hook() {
         $A/src/alt111_video.c $A/src/alt111_resync.c carplay/carplay_launcher.c \
         -Wl,-soname,libcarplay_cluster.so -lsocket -o build/libcarplay_cluster.so
     $P-strip --strip-debug build/libcarplay_cluster.so
+    # CarPlay cover art (CLUSTERMAP_CARPLAY_COVER): a program of its own.
+    sh carplay/cover/build.sh $P-gcc build/carplay_cover
+    $P-strip -s build/carplay_cover
     $P-gcc -O2 -Wall -Wextra -I./src tools/profile_check.c src/profile_table.c -o build/profile_check
     $P-strip -s build/profile_check
     # The hardware decoder check (green menu, ClusterMapSupport).
@@ -203,7 +206,7 @@ package() {
   # from a decoder that fails (#94: 44 of 62656 bytes reached the decoder).
   wc -c < "$ROOT/tools/nvprobe/clip_800x480.h264" | tr -d ' ' > "$D/hwcheck/clip_800x480.size"
   mkdir -p "$D/carplay"
-  cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
+  cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/build/carplay_cover" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
   cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapVWWheelZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
   cp "$ROOT/thirdparty/mhi2_altscreen_carplay/LICENSE" "$D/carplay/mhi2_altscreen_carplay.LICENSE"
   # The install scripts treat their own folder as the package root.
@@ -272,9 +275,10 @@ package() {
      "$ROOT/build/nav_rgd_test" >/dev/null || { echo "REJECTED: tests/nav_rgd_test.c failed"; exit 1; }
   cc -O1 -I "$ROOT/src" -DFC_YIELD_TEST "$ROOT/tests/fc_yield_test.c" "$ROOT/src/fc_yield.c" -o "$ROOT/build/fc_yield_test" &&
      "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
+  bash "$ROOT/tests/carplay_cover_test.sh" >/dev/null 2>&1 || { echo "REJECTED: tests/carplay_cover_test.sh failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
-  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
+  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/carplay_cover carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
   # The zip goes beside sdcard/, not into it: sdcard/ is what owners copy.

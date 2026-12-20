@@ -323,6 +323,7 @@ for F in "$CARD_ROOT/libgal_hook.so":"$PRELOAD_WRITE_DIR/libgal_hook.so" \
          "$CARD_ROOT/lib/libdmdt_flush.so":"$APP_MOUNT/eso/lib/libdmdt_flush.so" \
          "$CARD_ROOT/carplay/libcarplay_cluster.so":"$PRELOAD_WRITE_DIR/libcarplay_cluster.so" \
          "$CARD_ROOT/carplay/carplay_cluster.sh":"$PRELOAD_WRITE_DIR/carplay_cluster.sh" \
+         "$CARD_ROOT/carplay/carplay_cover":"$PRELOAD_WRITE_DIR/carplay_cover" \
          "$CARD_ROOT/gal_dualscreen.conf":"$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
          "$PROFILES":"$PRELOAD_WRITE_DIR/profiles.conf" \
          "$APP_MOUNT/eso/hmi/lsd/lsd.sh":"" ; do
@@ -2332,6 +2333,59 @@ elif [ -f "$A3_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $A3_JAR; then
 fi
 
 
+
+# ---- CarPlay: cover art on the cockpit's media page -------------------------
+# CLUSTERMAP_CARPLAY_COVER=1: carplay_cover (carplay/cover) fetches each
+# track's cover from the unit's iPod driver, which gets it from the iPhone;
+# the car's CarPlay never asks for it (#19, #162). carplay_cluster.sh starts it
+# when the file is there, and the track-info jar hands the picture to the
+# cockpit. Only with a loaded jar that can (class CarPlayCover): without one
+# the program would run for nothing. Off by default.
+COVER_DST=$PRELOAD_WRITE_DIR/carplay_cover
+COVER=`sed -n 's/^CLUSTERMAP_CARPLAY_COVER=\([01]\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+COVER_JAR=
+COVER_OLD_JAR=
+if [ "$COVER" = 1 ] && [ -r "$CARD_ROOT/lsd_jar.sh" ]; then
+    for COVER_TRY in VCAndroidAutoMusic.jar VCAndroidAutoTurns.jar VCAndroidAuto.jar; do
+        if sh "$CARD_ROOT/lsd_jar.sh" loaded $COVER_TRY; then
+            # A jar's list of files is plain text.
+            if grep -q CarPlayCover "/mnt/app/eso/hmi/lsd/jars/$COVER_TRY" 2>/dev/null; then
+                COVER_JAR=$COVER_TRY
+            else
+                COVER_OLD_JAR=$COVER_TRY
+            fi
+        fi
+    done
+fi
+COVER_WHY=
+if [ "$COVER" != 1 ]; then
+    COVER_WHY=off
+elif [ "$CARPLAY_OK" -ne 1 ]; then
+    COVER_WHY="the CarPlay map is not installed"
+elif [ ! -r "$CARD_ROOT/carplay/carplay_cover" ]; then
+    COVER_WHY="its file is not in this package"
+elif [ -z "$COVER_JAR" ] && [ -n "$COVER_OLD_JAR" ]; then
+    COVER_WHY="$COVER_OLD_JAR is a build without CarPlay covers"
+elif [ -z "$COVER_JAR" ]; then
+    COVER_WHY="it needs the track info: CLUSTERMAP_MUSIC_INFO=1 (or CLUSTERMAP_TURN_INFO=1)"
+fi
+if mount -uw "$APP_MOUNT" 2>/dev/null; then
+    if [ -n "$COVER_WHY" ]; then
+        rm -f "$COVER_DST"
+    elif cp "$CARD_ROOT/carplay/carplay_cover" "$COVER_DST.new" 2>/dev/null && \
+         [ "`wc -c < $CARD_ROOT/carplay/carplay_cover`" = "`wc -c < $COVER_DST.new`" ] && \
+         chmod 755 "$COVER_DST.new" && mv "$COVER_DST.new" "$COVER_DST"; then
+        echo "CarPlay cover art: on, shown by $COVER_JAR."
+    else
+        rm -f "$COVER_DST.new"
+        COVER_WHY="copying its file failed"
+    fi
+    mount -ur "$APP_MOUNT" 2>/dev/null || true
+fi
+if [ -n "$COVER_WHY" ] && [ "$COVER_WHY" != off ]; then
+    echo "CarPlay cover art: not installed, $COVER_WHY."
+fi
 
 # ---- CarPlay map: keep it when the iPhone starts a route --------------------
 # CLUSTERMAP_CARPLAY_HIDE_NAV=1: the CarPlay hook does not pass on to the car

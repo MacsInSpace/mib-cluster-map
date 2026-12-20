@@ -811,8 +811,9 @@ Yes, on the cockpit's own media page (not on the map):
   itself. Android Auto track info on the Audi cockpit is on the to-do list
   (#182); the A3 8V `P5089` has it as an opt-in (`CLUSTERMAP_AU37X_COVER=1`,
   #195).
-- **CarPlay cover art** doesn't reach the cockpit on any car so far: the
-  car's CarPlay service passes on title, artist and album only (#19, #162).
+- **CarPlay cover art** on VW, SEAT and Skoda: set
+  `CLUSTERMAP_CARPLAY_COVER=1` as well. Tested on one SEAT `P4709` so far. Not
+  on Audi yet (#19, #162).
 
 </details>
 

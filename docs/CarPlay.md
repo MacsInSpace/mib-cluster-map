@@ -394,6 +394,20 @@ RGD inactive [stock] (route ended (route_state=0, prev=0, support=-1)): clearing
 stand-ins of the stock classes; `tests/gfxkeep_check.sh` checks the jar
 against a converted stock `lsd.jar`, which is not in the repository.
 
+<a id="cover-art"></a>
+### Cover art on the media page (VW, SEAT, Skoda)
+
+The iPhone sends each track's cover over iAP2 and the unit's iPod driver keeps
+it, but CarPlay never asks for it. With `CLUSTERMAP_CARPLAY_COVER=1`,
+`carplay_cluster.sh` starts `carplay_cover` (`carplay/cover/`). It reads the
+cover through the unit's own `libiap2client.so.1`, writes a 256x256 PNG to
+`/var/app/icab/tmp` and names it in `/tmp/clustermap-cover`. The track-info jar
+(class `CarPlayCover`) hands it to the cockpit with a new track number; without
+one the cockpit shows no cover. Failures are in `/tmp/clustermap-cover.log`.
+
+A cover the car's own media player still holds (SD card, USB) comes first.
+Test without a car: `bash tests/carplay_cover_test.sh`.
+
 ### Delay
 
 The iPhone sends a keyframe only when asked (2 in 5540 pictures in one

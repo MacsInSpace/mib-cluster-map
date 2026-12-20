@@ -29,6 +29,7 @@ Car support is a separate question: see
 | <a id="keep-map-on-route"></a>The map stays when a route starts | Most trains by itself | `CLUSTERMAP_ADD_NAVIGNORE=1` elsewhere | [FAQ](FAQ.md#map-goes-on-route) |
 | <a id="day-night"></a>Day/night following the headlights, or forced | All (Waze stays dark) | `GAL_SECONDARY_UI_THEME`, green menu `ClusterMapPicture` | #16 |
 | <a id="music-vw"></a>Track info on the cockpit's media page | VW, SEAT, Skoda, VW `K3342` | `CLUSTERMAP_MUSIC_INFO=1` | #18, #62 |
+| <a id="carplay-cover"></a><a id="todo-carplay-cover"></a>CarPlay album cover on the cockpit's media page | VW, SEAT, Skoda, VW `K3342` with the CarPlay map; car-tested on one SEAT `P4709` | `CLUSTERMAP_CARPLAY_COVER=1` with `CLUSTERMAP_MUSIC_INFO=1` | #19, #162 |
 | <a id="music-a3"></a>Android Auto cover art and track info | Audi A3 8V `P5089` | `CLUSTERMAP_AU37X_COVER=1` | #195 |
 | <a id="turn-info"></a>Android Auto turn arrow, distance and road name in the dials (and on a factory HUD) | VW, SEAT, Skoda | `CLUSTERMAP_TURN_INFO=1` | #119, discussion #197 |
 | <a id="waze-roundabout"></a>Waze roundabouts drawn from the exit number (no U-turn) | VW, SEAT, Skoda with turn info | Since v1.2.14, by itself | #216 |
@@ -63,7 +64,7 @@ Car support is a separate question: see
 | <a id="todo-k3342-music"></a>Android Auto track title with the turn-info build | VW `K3342` | Cover shows, title missing on one car | #65 |
 | <a id="todo-carplay-hud"></a>CarPlay turn arrows on the factory HUD and in the dials | VW, Audi | Leads in PR #180 | #179 |
 | <a id="todo-vw-wheel-zoom"></a>Steering-wheel roller zooms the CarPlay map | VW, SEAT, Skoda trains other than `P4526` | Done for Skoda `P4526` ([CarPlay](CarPlay.md#steering-wheel-zoom-vw-navigation)); other trains need their `lsd.jxe` checked (`tests/vwwheelzoom_check.sh`) and an iPhone owner to test | #19, discussion #186, discussion #193 |
-| <a id="todo-carplay-cover"></a>CarPlay cover art on the cockpit | All | The car's CarPlay service passes on title, artist and album only | #19, #162 |
+| <a id="todo-audi-carplay-cover"></a>CarPlay cover art on the Audi cockpit | Audi | The iPhone sends the cover to the car ([how](CarPlay.md#cover-art)); the Audi cockpit's media page needs its own way in | #162 |
 | <a id="todo-carplay-views"></a>CarPlay insets per cockpit view, like the Android Auto ones | All with the CarPlay map | Idea from SEAT `P4709` comparisons | discussion #241 |
 
 ## Being looked at

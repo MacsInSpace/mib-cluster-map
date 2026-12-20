@@ -109,6 +109,10 @@ if grep -q 'libcarplay_cluster.so' "$CONFIG" 2>/dev/null; then
         [ -f /mnt/app/eso/lib/gal_dualscreen/wheel_zoom_reverse ] && echo "    reversed"
         if [ -r /tmp/clustermap-wheelzoom.log ]; then tail -4 /tmp/clustermap-wheelzoom.log | sed 's/^/    /'; fi
     fi
+    if [ -x /mnt/app/eso/lib/gal_dualscreen/carplay_cover ]; then
+        echo "  cover art on the media page: installed"
+        if [ -r /tmp/clustermap-cover.log ]; then tail -2 /tmp/clustermap-cover.log | sed 's/^/    /'; fi
+    fi
     if sh "$PKG/lsd_jar.sh" loaded ClusterMapGfxKeep.jar; then
         echo "  cockpit map view: loaded (the nav tab goes to map view while the CarPlay map is up)"
         if grep -q '^GAL_NAV_RGD_STATE=1' /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf 2>/dev/null; then

@@ -470,6 +470,16 @@ was added.
 </details>
 
 <details>
+<summary><code>CLUSTERMAP_CARPLAY_COVER</code>: album cover with CarPlay (shipped: off)</summary>
+
+`1` adds the album cover when the music comes from CarPlay, a few seconds after
+the title. Needs the CarPlay map and `CLUSTERMAP_MUSIC_INFO=1` (or
+`CLUSTERMAP_TURN_INFO=1`). Tested on one SEAT `P4709`. `update_result.txt` says
+whether it was added. How it works: [CarPlay map](CarPlay.md#cover-art).
+
+</details>
+
+<details>
 <summary><code>CLUSTERMAP_KEEP_ARROWS</code>: the full turn-arrows jar (shipped: <code>0</code>)</summary>
 
 `1` keeps the original turn-arrows jar with the map (map, arrows and music
