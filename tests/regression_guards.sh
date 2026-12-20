@@ -185,7 +185,7 @@ grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
 # 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
 #     must start over past a cap; a new one is listed here with how it is
 #     capped, or this fails.
-LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log"
+LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log mib-settings-ui.log mib-settings.log"
 for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
     case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
         *" $L "*) ;;
@@ -199,6 +199,8 @@ grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carpla
 [ `grep -rl 'capped.length() > 65536L' java/androidadio/src java/a3bootstrap/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
 grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
 for J in WheelZoom CarKey TelKey MediaText WheelKeys CallLog HeaterKey; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
+# mib-settings' own logs: capped at 64 KB in its UiLog.java and mset.sh; the setter is checked when a card carries it.
+if [ -d dist/sdcard/ClusterMap/settings ]; then for f in dist/sdcard/ClusterMap/settings/*/mset.sh; do grep -q '^LOG_MAX=65536$' "$f" || bad "$f lost its log cap"; done; fi
 #grep -q 'LOG_MAX = ' java/wheelzoom/src/local/clustermap/WheelZoom.java || bad "clustermap-wheelzoom.log lost its cap"
 
 # 13. 2026-12-01: the untouched config is saved before the first write to the
@@ -262,6 +264,15 @@ awk '/^pidin ar/ { print; getline; print }' scripts/collect_logs.sh > /tmp/guard
 grep -q 'pidin ar 2>&1 | sed' /tmp/guard18.txt && grep -qF '[Vv][Ii][Nn]' /tmp/guard18.txt && grep -qF '[Ii][Mm][Ss][Ii]' /tmp/guard18.txt ||
     bad "collect_logs.sh: pidin ar must go through the VIN/IMSI redaction (guard 18, #322)"
 rm -f /tmp/guard18.txt
+
+# 19. The settings page (mib-settings) replaces a class of the unit's own menu, so
+#     it goes on only when the owner picks it in the green menu: never from an
+#     install or update. Uninstall takes it off only where this menu put it on.
+grep -lE 'settings_app_on|opt_settings_on|settings/(vw|audi)' scripts/*.sh swdl/*.sh greenmenu/GEM/*.sh 2>/dev/null |
+    grep -v -e '^scripts/lib_settings_app\.sh$' -e '^greenmenu/GEM/opt_settings_on\.sh$' > /tmp/guard19.txt
+[ -s /tmp/guard19.txt ] && { cat /tmp/guard19.txt; bad "the settings page is installed by its green menu switch only (guard 19)"; }
+rm -f /tmp/guard19.txt
+grep -q 'mibsettings/BY_CLUSTERMAP' greenmenu/GEM/uninstall.sh || bad "uninstall.sh must check who installed the settings page (guard 19)"
 
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

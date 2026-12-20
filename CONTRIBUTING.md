@@ -153,6 +153,10 @@ a default (`hwdecode`, `hd1080`, `aacover`, `makewindow`) are pinned to their
 trains in `tests/regression_guards.sh`: adding a train to one needs that
 train's car test.
 
+The on-screen settings page (mib-settings, its own repository) goes on only from
+its green menu switch, never from an install or update (guard 19). Change it in
+that repository; here only the pinned build moves (`thirdparty/mib-settings/PINS`).
+
 ### 8. Java add-ons
 
 - Built for the unit's JVM (class version 46, frames stripped), through the

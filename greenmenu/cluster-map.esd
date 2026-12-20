@@ -116,6 +116,14 @@ script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_carplay_on.sh"
     label   "8. CarPlay map ON (installs again, then reboot)"
 
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_settings_on.sh"
+    label   "9. Settings page on the screen ON, test (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_settings_off.sh"
+    label   "10. Settings page on the screen OFF (needs reboot)"
+
 ###########################################################################################
 screen ClusterMapSupport ClusterMap
 

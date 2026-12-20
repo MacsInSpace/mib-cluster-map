@@ -11,7 +11,7 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 - [ ] No `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`; no `/fs/sda0` as the only path (rules 3, 4)
 - [ ] Every new `/tmp` log has a size cap and is listed in `LOGS_CAPPED` (rule 5)
 - [ ] No addresses, caller names, phone numbers, VINs or IMSIs in logs or commits; new collected files are redacted (rule 6)
-- [ ] Off by default (rule 7)
+- [ ] Off by default; the settings page is installed only by its green menu switch (rule 7)
 - [ ] No firmware files or classes taken from them; no build output (rule 9)
 - [ ] Any frame size offered to a phone is even (rule 12)
 - [ ] New `train` lines in `profiles.conf` have no `_1`/`_2` suffix (rule 13)

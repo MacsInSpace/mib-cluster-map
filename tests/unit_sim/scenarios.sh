@@ -151,7 +151,37 @@ done
 sh $PKG/GEM/install.sh > /tmp/gem_install.out 2>&1; echo "CODE install $?"
 if N=`shell_noise /tmp/gem_install.out`; then res gem.install.shell FAIL "`echo "$N" | head -2`"; fi
 
+# 5b. the settings page: not there after an install, on and off by its own switch, and the
+#     uninstall takes it along. Only on cards that carry it.
+L=/mnt/app/eso/hmi/lsd
+settings_there() { [ -f $L/jars/MibSettings.jar ] || [ -d $L/mibsettings ] || grep -q 'mib-settings' $L/lsd.sh; }
+if [ -d $PKG/settings ]; then
+    if settings_there; then res settings.off_by_default FAIL "installed without asking"; else res settings.off_by_default PASS -; fi
+    snap /tmp/snaps0
+    sh $PKG/GEM/opt_settings_on.sh > /tmp/gem_settings_on.out 2>&1
+    if grep -q 'not made for this firmware' /tmp/gem_settings_on.out; then
+        snap /tmp/snaps1
+        if $T/cmp -s /tmp/snaps0 /tmp/snaps1; then res settings.refused PASS -; else res settings.refused FAIL "unit files changed"; fi
+    else
+        if grep -q '^MSET_INSTALL_OK' /tmp/gem_settings_on.out && [ -f $L/mibsettings/BY_CLUSTERMAP ]; then res settings.on PASS -
+        else res settings.on FAIL "`tail -3 /tmp/gem_settings_on.out`"; fi
+        sh $PKG/GEM/opt_settings_off.sh > /tmp/gem_settings_off.out 2>&1
+        snap /tmp/snaps1
+        if settings_there; then res settings.off FAIL "still there"; else res settings.off PASS -; fi
+        $T/diff /tmp/snaps0 /tmp/snaps1 | grep '^[<>]' > /tmp/settings_diff
+        if [ -s /tmp/settings_diff ]; then res settings.restores FAIL "`$T/cut -c37- /tmp/settings_diff | $T/tr '\n' ' '`"; else res settings.restores PASS -; fi
+        # from its own card: neither the switch nor the uninstall removes it
+        mkdir -p $L/mibsettings; sh $PKG/GEM/opt_settings_off.sh > /tmp/gem_settings_own.out 2>&1
+        if [ -d $L/mibsettings ]; then res settings.own_card_kept PASS -; else res settings.own_card_kept FAIL removed; fi
+        rmdir $L/mibsettings
+        sh $PKG/GEM/opt_settings_on.sh >> /tmp/gem_settings_on.out 2>&1
+    fi
+    if N=`shell_noise /tmp/gem_settings_*.out`; then res settings.shell FAIL "`echo "$N" | head -2`"; fi
+fi
 sh $PKG/GEM/uninstall.sh > /tmp/gem_uninstall.out 2>&1; echo "CODE uninstall $?"
+if [ -d $PKG/settings ]; then
+    if settings_there; then res settings.uninstalled FAIL "left behind"; else res settings.uninstalled PASS -; fi
+fi
 if N=`shell_noise /tmp/gem_uninstall.out`; then res gem.uninstall.shell FAIL "`echo "$N" | head -2`"; fi
 
 # 6-10: every state a unit can be left in (#66). The unit is uninstalled here.

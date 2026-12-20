@@ -3,6 +3,11 @@
 echo "Phone map on the digital cluster: uninstall and restore the original state"
 CONFIG=/mnt/system/etc/eso/production/smartphone_integrator.json
 RC=0
+# The settings page, when this menu put it there.
+if [ -f /mnt/app/eso/hmi/lsd/mibsettings/BY_CLUSTERMAP ] && [ -r "$PKG/scripts/lib_settings_app.sh" ]; then
+    . "$PKG/scripts/lib_settings_app.sh"
+    settings_app_off || RC=1
+fi
 # Anything of ours on the unit, including what an install that stopped part
 # way left (#66): the system file is then untouched and only files go.
 LEFT=
