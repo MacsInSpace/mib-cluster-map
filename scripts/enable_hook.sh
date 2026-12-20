@@ -1085,6 +1085,15 @@ fi
 # much larger, at the same pixel density, and the player shrinks it into the
 # window. More map, smaller everything, at a cost in decoding time: the
 # player decodes in software (#19). It replaces CLUSTERMAP_CARPLAY_SCALE.
+#
+# Trains with the "cpframe130" word (profiles.conf) get 130 and the insets
+# measured with it, in a 1010x376 window, until the owner sets any of the three.
+CP_DEFAULT=0
+if [ "${MAP_W}x$MAP_H" = 1010x376 ] && train_has "$PROFILES" "$TRAIN" cpframe130 &&
+   [ -z "`sed -n -e '/^CLUSTERMAP_CARPLAY_SCALE=/p' -e '/^CLUSTERMAP_CARPLAY_FRAME_SCALE=/p' \
+        -e '/^CLUSTERMAP_CARPLAY_INSETS=/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null`" ]; then
+    CP_DEFAULT=1
+fi
 CP_SCALE=`sed -n 's/^CLUSTERMAP_CARPLAY_SCALE=\([0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 case "$CP_SCALE" in
@@ -1097,6 +1106,7 @@ CP_FRAME=`sed -n 's/^CLUSTERMAP_CARPLAY_FRAME_SCALE=\([0-9]*\)[ 	]*$/\1/p' \
 case "$CP_FRAME" in
     '') CP_FRAME=100 ;;
 esac
+if [ "$CP_DEFAULT" -eq 1 ]; then CP_FRAME=130; fi
 [ "$CP_FRAME" -gt 200 ] && CP_FRAME=200
 CP_W=$MAP_W; CP_H=$MAP_H
 # Even sizes: H.264 frames are encoded in 2x2 chroma blocks.
@@ -1153,6 +1163,9 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
         "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
     if [ -n "$INSETS" ]; then
         echo "CarPlay map: insets from CLUSTERMAP_CARPLAY_INSETS"
+    elif [ "$CP_DEFAULT" -eq 1 ]; then
+        INSETS="123 161 290 291"
+        echo "CarPlay map: picture size and insets are the tested default on $TRAIN (CLUSTERMAP_CARPLAY_FRAME_SCALE=100 turns them off)"
     else
         INSETS=`sed -n 's/^GAL_SECONDARY_INSETS=\([0-9]*\),\([0-9]*\),\([0-9]*\),\([0-9]*\)[ 	]*$/\1 \2 \3 \4/p' \
             "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`

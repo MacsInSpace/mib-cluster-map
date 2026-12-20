@@ -458,7 +458,7 @@ and the text exactly the same size. Then use
 </details>
 
 <details>
-<summary><code>CLUSTERMAP_CARPLAY_FRAME_SCALE</code>: the older way to fit more (shipped: off)</summary>
+<summary><code>CLUSTERMAP_CARPLAY_FRAME_SCALE</code>: the older way to fit more (shipped: off; SEAT P4709: 130)</summary>
 
 The iPhone draws a larger picture and the player shrinks it into the window,
 100 to 200. Replaces `CLUSTERMAP_CARPLAY_SCALE` when set. **It costs
@@ -468,10 +468,15 @@ the player fell behind, and the map jumped every few seconds (Discussion
 quarter smaller at the same 18 to 19 pictures a second, parked; once the
 player fell up to a second behind, twice in two minutes, and caught up.
 
+On a SEAT `P4709` with the 1010×376 window the installer uses 130 and the
+insets below by itself, as long as `CLUSTERMAP_CARPLAY_SCALE`, `_FRAME_SCALE`
+and `_INSETS` are all unset. `CLUSTERMAP_CARPLAY_FRAME_SCALE=100` turns that
+off.
+
 </details>
 
 <details>
-<summary><code>CLUSTERMAP_CARPLAY_INSETS</code>: keeping CarPlay's card and arrival line clear (shipped: off)</summary>
+<summary><code>CLUSTERMAP_CARPLAY_INSETS</code>: keeping CarPlay's card and arrival line clear (shipped: off; SEAT P4709: 123,161,290,291)</summary>
 
 Top, bottom, left, right, like `GAL_SECONDARY_INSETS`, but for CarPlay only,
 and each may go above 127. Unset, CarPlay uses `GAL_SECONDARY_INSETS`. If the
