@@ -213,9 +213,12 @@ package() {
   if [ -n "${CLUSTER_MENU_LSD_JAR:-}" ]; then
     LC_ALL=C grep -aq 'profile_check --cksum' "$ROOT/build/profile_check" ||
         { echo "REJECTED: rebuild profile_check from this tree (build_local.sh hook)"; exit 1; }
+    LC_ALL=C grep -aq 'K3663 source menu: ready' "$ROOT/build/stream-player" ||
+        { echo "REJECTED: rebuild stream-player from this tree (build_local.sh player)"; exit 1; }
     MENU_JAR=carplay/ClusterMapMenuDraft.jar
     java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
-        "$ROOT/tools/ClusterMenuOverlay.java" "$CLUSTER_MENU_LSD_JAR" "$D/$MENU_JAR"
+        "$ROOT/tools/ClusterMenuOverlay.java" "$CLUSTER_MENU_LSD_JAR" "$D/$MENU_JAR" \
+        "$ROOT/java/clustermenu/ClusterMenuActions.java"
     java -Xverify:all --class-path "$D/$MENU_JAR:$CLUSTER_MENU_LSD_JAR" \
         "$ROOT/tests/ClusterMenuTest.java"
     cksum < "$D/$MENU_JAR" > "$D/$MENU_JAR.cksum"

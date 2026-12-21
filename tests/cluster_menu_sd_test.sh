@@ -119,7 +119,7 @@ removed
 failed_after_hook
 install
 grep -q 'MAP_INSTALL_FIXTURE_RAN' "$T/result"
-grep -q 'Android Auto / CarPlay row installed' "$T/result"
+grep -q 'AA/CP row installed (Android Auto only' "$T/result"
 grep -q 'CLUSTERMAP_INSTALL_OK' "$T/result"
 cmp "$SRC" "$DEST"
 [ -f "$MARKER" ]

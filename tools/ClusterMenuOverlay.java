@@ -6,10 +6,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
+import javax.tools.ToolProvider;
 import jdk.internal.org.objectweb.asm.ClassReader;
 import jdk.internal.org.objectweb.asm.ClassVisitor;
 import jdk.internal.org.objectweb.asm.ClassWriter;
@@ -23,12 +25,14 @@ public final class ClusterMenuOverlay implements Opcodes {
     private static final String DDP2 = "de/audi/tghu/hmi/view/combi/ddp2/";
     private static final String MENU = DDP2 + "CombiMenu";
     private static final String ACTION = DDP2 + "CombiAction";
+    private static final String ACTIONS = "local/clustermap/ClusterMenuActions";
     private static final String ADD = "(Lde/audi/tghu/hmi/view/AbstractWidget;)V";
     private static final String SIGNATURE = "(L" + FACTORY + ";)Lde/audi/atip/hmi/view/Screen;";
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) {
-            throw new IllegalArgumentException("Usage: ClusterMenuOverlay.java <stock-lsd.jar> <new-overlay.jar>");
+        if (args.length != 3) {
+            throw new IllegalArgumentException(
+                    "Usage: ClusterMenuOverlay.java <stock-lsd.jar> <new-overlay.jar> <ClusterMenuActions.java>");
         }
         String member = FACTORY + ".class";
         byte[] stock;
@@ -46,12 +50,40 @@ public final class ClusterMenuOverlay implements Opcodes {
             throw new IllegalArgumentException("Stock CombiScreenFactory does not match K3663/MU1425: " + hash);
         }
         byte[] patched = patch(stock);
-        try (var output = Files.newOutputStream(Path.of(args[1]), StandardOpenOption.CREATE_NEW);
-             var jar = new JarOutputStream(output)) {
-            jar.putNextEntry(new JarEntry(member));
-            jar.write(patched);
-            jar.closeEntry();
+        Path target = Path.of(args[1]).toAbsolutePath();
+        Path classes = Files.createTempDirectory(target.getParent(), "menu-classes-");
+        try {
+            int status = ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                    "--release", "8", "-Xlint:-options", "-classpath", args[0], "-d", classes.toString(), args[2]);
+            if (status != 0) throw new IllegalStateException("Compiling the menu actions failed");
+            try (var paths = Files.list(classes.resolve("local/clustermap"));
+                 var output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW);
+                 var jar = new JarOutputStream(output)) {
+                putClass(jar, member, patched);
+                for (Path path : paths.sorted().toList()) {
+                    // Same version and frame format as the existing AU57x Java add-ons.
+                    var writer = new ClassWriter(0);
+                    new ClassReader(Files.readAllBytes(path)).accept(new ClassVisitor(ASM8, writer) {
+                        @Override
+                        public void visit(int version, int access, String name, String sig,
+                                          String parent, String[] interfaces) {
+                            super.visit(V1_2, access, name, sig, parent, interfaces);
+                        }
+                    }, ClassReader.SKIP_FRAMES);
+                    putClass(jar, "local/clustermap/" + path.getFileName(), writer.toByteArray());
+                }
+            }
+        } finally {
+            try (var paths = Files.walk(classes)) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
         }
+    }
+
+    private static void putClass(JarOutputStream jar, String name, byte[] bytes) throws Exception {
+        jar.putNextEntry(new JarEntry(name));
+        jar.write(bytes);
+        jar.closeEntry();
     }
 
     private static byte[] patch(byte[] stock) {
@@ -69,63 +101,56 @@ public final class ClusterMenuOverlay implements Opcodes {
                 }
                 switch (name) {
                     case "kombiNavMenu":
-                        return appendRow(method, 4);
+                        return addSourceRows(method, 4);
                     case "kombiNavMenuActiveRG":
-                        return appendRow(method, 5);
+                        return addSourceRows(method, 5);
                     default:
                         return method;
                 }
             }
 
-            private MethodVisitor appendRow(MethodVisitor method, int stockRows) {
+            private MethodVisitor addSourceRows(MethodVisitor method, int stockRows) {
                 return new MethodVisitor(ASM8, method) {
                     private int rows;
+                    private int actions;
+                    private boolean mapConstructor;
+                    private boolean replaced;
                     private boolean added;
 
                     @Override
                     public void visitMethodInsn(int opcode, String owner, String name,
                                                 String descriptor, boolean isInterface) {
-                        if (opcode == INVOKEVIRTUAL && MENU.equals(owner) &&
-                                "add".equals(name) && ADD.equals(descriptor)) {
-                            rows++;
+                        if (mapConstructor && opcode == INVOKESPECIAL && ACTION.equals(owner) &&
+                                "<init>".equals(name) && "()V".equals(descriptor)) {
+                            mapConstructor = false;
+                            replaced = true;
+                            owner = ACTIONS + "$Map";
                         }
                         super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                        if (opcode == INVOKEVIRTUAL && MENU.equals(owner) &&
+                                "add".equals(name) && ADD.equals(descriptor) && ++rows == 3) {
+                            // Local 14 is the CombiMenu in both pinned methods.
+                            method.visitVarInsn(ALOAD, 14);
+                            method.visitMethodInsn(INVOKESTATIC, ACTIONS, "addPhoneRow",
+                                    "(L" + MENU + ";)V", false);
+                            added = true;
+                        }
                     }
 
                     @Override
                     public void visitTypeInsn(int opcode, String type) {
-                        if (opcode == NEW && (DDP2 + "CombiController").equals(type)) {
-                            if (added || rows != stockRows) {
-                                throw new IllegalStateException("Unexpected stock navigation menu layout");
-                            }
-                            // Local 14 is the CombiMenu in both pinned methods.
-                            method.visitVarInsn(ALOAD, 14);
-                            method.visitTypeInsn(NEW, ACTION);
-                            method.visitInsn(DUP);
-                            method.visitMethodInsn(INVOKESPECIAL, ACTION, "<init>", "()V", false);
-                            method.visitInsn(DUP);
-                            method.visitLdcInsn("Android Auto / CarPlay");
-                            method.visitMethodInsn(INVOKEVIRTUAL, ACTION, "setText", "(Ljava/lang/String;)V", false);
-                            method.visitInsn(DUP);
-                            method.visitInsn(ICONST_5);
-                            method.visitMethodInsn(INVOKEVIRTUAL, ACTION, "setWidgetID", "(I)V", false);
-                            method.visitInsn(DUP);
-                            method.visitInsn(ICONST_0);
-                            method.visitMethodInsn(INVOKEVIRTUAL, ACTION, "setEnabled", "(Z)V", false);
-                            method.visitMethodInsn(INVOKEVIRTUAL, MENU, "add", ADD, false);
-                            added = true;
+                        // In both pinned layouts, the second CombiAction is Map
+                        // (text 190783, widget 2, choice 2).
+                        if (opcode == NEW && ACTION.equals(type) && ++actions == 2) {
+                            mapConstructor = true;
+                            type = ACTIONS + "$Map";
                         }
                         super.visitTypeInsn(opcode, type);
                     }
 
                     @Override
-                    public void visitMaxs(int maxStack, int maxLocals) {
-                        super.visitMaxs(Math.max(maxStack, 4), maxLocals);
-                    }
-
-                    @Override
                     public void visitEnd() {
-                        if (!added || rows != stockRows) {
+                        if (!added || !replaced || rows != stockRows || actions != stockRows - 1) {
                             throw new IllegalStateException("Missing or unexpected navigation menu rows");
                         }
                         patchedMenus++;

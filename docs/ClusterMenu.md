@@ -1,11 +1,17 @@
-# K3663 cockpit navigation menu draft
+# K3663 cockpit map selection
 
 On the Audi A6/A7 C7.5 with a MOST cluster and K3663/MU1425, open the
-Navigation tab on the cluster and press the left thumbwheel. The draft
-appends an **Android Auto / CarPlay** row to both standard menus (with and
-without an active Audi route). The row is disabled regardless of phone state.
-There is no setting to enable it yet. The factory choices, including Map,
-keep their existing actions.
+Navigation tab on the cluster and press the left thumbwheel. The private overlay
+adds **AA/CP** just below the factory **Map** row in both menus (with and without
+active Audi guidance). **Map** runs the Audi action and asks the player to give
+the map back. **AA/CP** selects the Android Auto picture when the player is ready
+and the cluster is in the Map view. `AA/CP *` marks a selection confirmed by the
+display manager. The row stays disabled when there is no eligible AA player
+or the Map view is unavailable. CarPlay source selection is pending.
+
+The private switch is limited to the K3663 layout: phone window 3, Audi map
+window 33 and context 73. The player keeps its existing H.264 and ACK paths running
+and suspends `GAL_PLAYER_REASSERT` for the duration of this private player session.
 
 ## Build a private SD update
 
@@ -30,7 +36,7 @@ It refuses a startup that already loads `AU57xHmiExtensions-v1.jar`:
 that overlay also supplies the navigation screen factory. The update
 does not merge or replace existing HMI overlays.
 
-On success, `update_result.txt` reports the disabled row was installed.
+On success, `update_result.txt` reports that the AA/CP row was installed.
 After the normal reboot, open the Navigation tab and press the left
 thumbwheel to find it. A reinstall with a package from this branch
 without the draft, or its Uninstall mode, takes the owned overlay out of
@@ -50,22 +56,28 @@ Run this on the host from the repository root with JDK 17+ (the host tool
 uses the JDK's bundled ASM, like `tools/StripFrames.java`):
 
 ```sh
-java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED tools/ClusterMenuOverlay.java /path/to/stock-lsd.jar /path/to/new/ClusterMapMenuDraft.jar
+java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
+  tools/ClusterMenuOverlay.java /path/to/stock-lsd.jar /path/to/new/ClusterMapMenuDraft.jar \
+  java/clustermenu/ClusterMenuActions.java
 ```
 
 Use a locally converted stock `lsd.jxe` from K3663/MU1425. The generator
 checks the exact stock `CombiScreenFactory.class` SHA-256, preserves its
 class version and changes only `kombiNavMenu` and `kombiNavMenuActiveRG`
-(screens 190141 and 190198). It refuses to overwrite an existing output.
+(screens 190141 and 190198). The bundled action classes target Java 1.2 bytecode.
+The generator refuses to overwrite an existing output.
 Do not publish the stock input or generated overlay. J9 loading, rendering
 and cursor behavior on the physical cluster have not been tested.
 
 Run the host check with the overlay first on the classpath (`;` instead of
-`:` on Windows). It invokes both factory methods and checks their row order,
-the disabled state and the action's response to OK:
+`:` on Windows). `--ipc` also tests both selections and status handling with a
+local mock player:
 
 ```sh
-java -Xverify:all --class-path "/path/to/new/ClusterMapMenuDraft.jar:/path/to/stock-lsd.jar" tests/ClusterMenuTest.java
+java -Xverify:all --class-path "/path/to/new/ClusterMapMenuDraft.jar:/path/to/stock-lsd.jar" \
+  tests/ClusterMenuTest.java --ipc
+c++ -std=c++11 -o /path/to/build/cluster_source_test tests/cluster_source_test.cc
+/path/to/build/cluster_source_test
 ```
 
 ## HMI interfaces
@@ -80,11 +92,12 @@ Menu widget IDs, choice models and DDP2 elements are not CAN message IDs.
 | MMI → route guidance | `ClusterService` and KOMO (`DSIKOMOView.setRouteInfoElement`) | Maneuver, distance and other route guidance data. See [CarPlay](CarPlay.md#turn-arrows-on-the-a6a7-head-up-display) for the existing bridge. |
 | MMI → map picture | `GfxStreamController`, then H.264 over MOST | The stock MAP picture uses context 73. The video path is separate from the menu and guidance. |
 
-The draft appends widget ID `5` **without binding it to choice model
-`40112`**. The stock row action has neither a choice nor an event to fire.
-For a future interactive row, give it an owned `CombiAction` handler and
-derive its enabled state from current projection availability. The handler
-should request a switch from the active cluster-map owner; the menu should
-not change stream routes itself or persist a new OEM choice. A queued
-request is not an acknowledgement that the picture switched. The draft
-implements no source selection, status bridge or phone commands.
+Widget ID `5` is not bound to choice model `40112`. Only the factory Map row
+dispatches OEM choice `2`. A local player worker serializes source commands;
+the HMI waits for the observed source off its event thread. If the player
+cannot confirm a display mutation, it stops accepting source commands for that
+player instance.
+
+The physical check is **AA → Audi → AA** in one session, including a wait
+on the Audi map, with the main MMI view active. Verify the second switch,
+continued frame acknowledgements and disconnect recovery on the actual unit.
