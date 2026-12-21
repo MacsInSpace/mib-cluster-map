@@ -57,6 +57,7 @@ Car support is a separate question: see
 |---|---|---|---|
 | <a id="todo-audi-music"></a>Android Auto track info on the Audi cockpit | Audi | Next for the music add-on | #182 |
 | <a id="todo-map-switch"></a>Switch between the phone's map and the car's map without the green menu (steering wheel or car menu) | All | The buttons differ per car; the green-menu switch came first | #183, #23, discussion #153, discussion #166 |
+| <a id="todo-key-shortcuts"></a>Button shortcuts, each an opt-in green-menu switch: Audi INAV opens Android Auto / CarPlay; long press on Audi * (favourite); VW long press on View (the owner picks: swap the cockpit map, or bring the phone screen to the front) | Audi A6/A7 C7.5 `K3663` (INAV, *), VW `P4521` (View) | INAV and * from Lukasz (sledziu1); VW needs a logging build first | #183 |
 | <a id="todo-follow-view"></a>Follow the cockpit's own view button for the per-view insets | A3 8V `P5089`: opt-in since v1.2.21 (`CLUSTERMAP_VC_VIEW_SYNC=1`, kashavsehra); other cars | Other cars being worked out | #183, #205, #253 |
 | <a id="todo-k3342-carplay-track"></a>CarPlay track info that refreshes by itself | VW `K3342` | The title changes only when you go back into the media page | #62 |
 | <a id="todo-k3342-music"></a>Android Auto track title with the turn-info build | VW `K3342` | Cover shows, title missing on one car | #65 |
