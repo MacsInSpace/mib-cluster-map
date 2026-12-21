@@ -52,7 +52,7 @@ the logs from a first drive). These install without a trial line:
 
 - Android Auto: Audi TT 8S US `P5124`, `P5180` (the TT needs its own
   settings, #99; the European `P5098` is car-tested), `AU62x` `P5099`, `K3331`, US `P5125`, `P5181`, Q2
-  `P5088`, US Q2 `P5083`, US A3 `P5107`, `K5512_1`, `P4219`, US A4 B9 `K3345`,
+  `P5088`, `P5510` (#330), US Q2 `P5083`, US A3 `P5107`, `K5512_1`, `P4219`, US A4 B9 `K3345`,
   `K3347`; SEAT `P4193`; Skoda `K3333`, `K3343`;
   Chinese VW `MHI2_CN_VW48x_P1102`; Porsche `K5126`, `K4196`, US `K5136`
   (Porsche cockpit window and settings not known yet: shipped defaults).
