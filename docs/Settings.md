@@ -205,11 +205,12 @@ and it costs processor time. Use one or the other; both take precedence over
 <summary><code>CLUSTERMAP_HD_RECOVERY</code>: when 720p/1080p decoding fails (shipped: <code>nextboot</code>)</summary>
 
 Every mode first retries once. On a second failure: `stock` goes back to the
-car's own map until the next reboot; `nextboot` does that and starts the
-next boot one size smaller (1080p > 720p > 800×480); `restart` restarts
-Android Auto straight away one size smaller (the centre screen is without it
-for about 15 s). The smaller size is kept until the next install. Not
-car-tested yet.
+car's own map until the next reboot; `nextboot` does that, and the phone's
+next connection (plugging it in again, or the next boot) runs one size
+smaller (1080p > 720p > 800×480), once; after that the chosen size is tried
+again. `restart` restarts Android Auto straight away one size smaller (the
+centre screen is without it for about 15 s). With `GAL_PLAYER_NVSS_SPLIT=1`
+the usual cause, a picture too big for the decoder, no longer fails.
 
 </details>
 
@@ -308,6 +309,65 @@ With `GAL_PLAYER_DECODER=hw` the player can draw straight to the cockpit.
 On an Audi TT 8S (#99) that held the decoder Android Auto's own screen
 needs, and that screen closed after a few seconds. `0` decodes into memory
 instead (about 25 fps there, with `GAL_PLAYER_HW_HD=1` for 1080p).
+
+</details>
+
+<details id="gal_player_nvss_split">
+<summary><code>GAL_PLAYER_NVSS_SPLIT</code>: the car's map comes back mid-drive at 1080p, "Buffer is too large" in the log (shipped: on)</summary>
+
+The unit's decoder holds each incoming picture in a buffer of exactly
+512,000 bytes. The size is fixed inside the unit's own library, and nothing
+the player passes to it changes it. Now and then, at 1080p on a busy map,
+the phone sends a bigger keyframe (#169: 565,144 and 683,771 bytes), the
+decoder refuses it, and the car's map comes back for the rest of the drive.
+
+A picture over 500,000 bytes goes to the decoder in as many pieces as it
+needs, each cut just before the next part of the picture where it can be,
+and the decoder puts them back together. On wiskiw's A4 B9 (#169) the
+pieces were taken every time, with no smeared picture and no change in frame
+rate, so it is on by default from v1.2.23; `0` turns it off. The beta tested
+three ways round the limit, one drive each:
+
+| Test | Lines | What it does |
+|---|---|---|
+| A | `GAL_PLAYER_NVSS_SPLIT=1` | big pictures in pieces |
+| B | `GAL_PLAYER_NVSS_DIRECT=0` and `GAL_PLAYER_HW_HD=1` | decodes into memory, which has no 512,000-byte limit, but is slower (about 25 fps on the TT) |
+| C | `GAL_PLAYER_NVSS_SURVIVE=1` | keeps the last picture and asks the phone for a new one (below) |
+
+What to send back for A: Save logs. `stream-player.log` has `giving it N
+pieces` and `all N pieces taken`, or which piece failed. Also tell us
+whether the map ever showed a smeared or blocky picture for a moment.
+
+</details>
+
+<details id="gal_player_nvss_survive">
+<summary><code>GAL_PLAYER_NVSS_SURVIVE</code>: the car's map comes back mid-drive and stays, "Buffer is too large" in the log (shipped: off, test build)</summary>
+
+The unit's decoder takes pictures up to about 512 KiB. Now and then a phone
+sends a bigger one, most often a keyframe on a busy map (wiskiw's A4, #169:
+565 and 684 KB refused, 482 KB the largest taken). Until now the player then
+stopped, the car's map came back for the rest of the drive, and the next
+start used a smaller picture.
+
+With `1` the player keeps the last picture on the cockpit, skips the
+pictures that need the refused one, and carries on from the next keyframe.
+It never switches to the car's map and back. It asks the phone for that
+keyframe (`GAL_PLAYER_NVSS_ASK_IDR`):
+
+- `focus` (default): grants the video focus again. Phones answer the
+  grant with a keyframe when a session starts.
+- `ui`: sends the safe area again.
+- `off`: waits for the phone's own keyframe. Most phones send one every
+  60 s, the TT's 80-120 s (#99), and one phone in #232 none in two minutes,
+  so `off` needs a long `GAL_PLAYER_NVSS_HOLD_S` and a long frozen picture.
+
+If no keyframe comes in `GAL_PLAYER_NVSS_HOLD_S` seconds (1-120, default 3),
+or the decoder refuses three pictures in a row, it gives up as before.
+
+What to send back: Save logs after a drive. `stream-player.log` has
+`refused ... picture skipped`, `asked the phone for a keyframe` and
+`decoding again; the last picture was held N ms`, and `gal_dualscreen.log`
+has `event=idr.request` and the `event=stream.idr` that answered it.
 
 </details>
 

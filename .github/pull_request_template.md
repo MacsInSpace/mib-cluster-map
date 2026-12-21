@@ -8,7 +8,7 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 **Checklist** ([rules](https://github.com/MacsInSpace/mib-cluster-map/blob/main/CONTRIBUTING.md#rules-for-every-pull-request)):
 - [ ] Nothing is written to the unit before the checks and the backup (rule 1)
 - [ ] The uninstall removes everything this adds (rule 2)
-- [ ] No `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`; no `/fs/sda0` as the only path (rules 3, 4)
+- [ ] No `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`; no `mkdir` or `rename` in `/tmp`, scripts or C; no `/fs/sda0` as the only path (rules 3, 4)
 - [ ] Every new `/tmp` log has a size cap and is listed in `LOGS_CAPPED` (rule 5)
 - [ ] No addresses, caller names, phone numbers, VINs or IMSIs in logs or commits; new collected files are redacted (rule 6)
 - [ ] Off by default; the settings page is installed only by its green menu switch (rule 7)
@@ -17,4 +17,5 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 - [ ] New `train` lines in `profiles.conf` have no `_1`/`_2` suffix (rule 13)
 - [ ] The jars in `thirdparty/` are untouched, and `.gitignore` doesn't ignore `*.jar` (rule 14)
 - [ ] Nothing every mode needs runs only on the ACK thread; with focus control it isn't started (rule 15)
+- [ ] A refused picture never shows the stock map and then the phone's map again; `tests/nvss_refused_test.c` passes (rule 17)
 - [ ] `sh tests/regression_guards.sh`, both linters and `./build_local.sh simtest` pass

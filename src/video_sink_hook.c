@@ -1971,6 +1971,7 @@ static struct timespec g_last_ack_rx_time;
 static struct timespec g_last_real_ack_rx_time;
 static struct timespec g_last_frame_rx_time;
 static void view_switch_poll(void);
+static void idr_request_poll(void);
 
 static void on_frames_rendered(unsigned count)
 {
@@ -2712,6 +2713,9 @@ void _ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE(
      * on the ACK thread and the view button did nothing (Kash, 2026-12-14).
      * Guard 17 keeps this call. */
     if (gal_hook_views_enabled()) view_switch_poll();
+    /* The player's keyframe request (GAL_PLAYER_NVSS_SURVIVE), on gal's own
+     * reader thread like every other focus write. */
+    idr_request_poll();
 
     (void)resolve_symbol("_ZN13MessageRouter12routeMessageEhRK10shared_ptrI8IoBufferE",
                          (void **)&g_route_message);
@@ -3457,6 +3461,67 @@ int gal_video_send_ui_config(unsigned top, unsigned bottom, unsigned left,
     g_queue_outgoing(router, (unsigned char)g_secondary_service_id, out, (unsigned)(len + 2u));
     fc_write_unlock();
     return 0;
+}
+
+/*
+ * GAL_PLAYER_NVSS_SURVIVE (#169): the player writes /tmp/gal_request_idr
+ * ("focus" or "ui") when the unit's decoder refused a keyframe and it is
+ * holding the last picture for the next one. "focus" writes the video focus
+ * grant again (the phone answers the grant at session start with a keyframe
+ * within ~125 ms, #232); "ui" re-sends the UiConfig the session already has.
+ * Only into a live session, only while the cockpit has the focus, at most
+ * once a second. Whether the phone answers mid-drive is what the logs show:
+ * the stream.idr line after this one.
+ */
+static void idr_request_poll(void)
+{
+    static pthread_mutex_t poll_mutex = PTHREAD_MUTEX_INITIALIZER;
+    static struct timespec last_check, last_sent;
+    struct timespec now;
+    char buf[16];
+    size_t n;
+    FILE *f;
+    long since_ms;
+    int focus;
+
+    if (pthread_mutex_trylock(&poll_mutex) != 0) return;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if ((now.tv_sec - last_check.tv_sec) * 1000L + (now.tv_nsec - last_check.tv_nsec) / 1000000L < 20L)
+        goto done;
+    last_check = now;
+    if (access("/tmp/gal_request_idr", F_OK) != 0) goto done;
+    f = fopen("/tmp/gal_request_idr", "r");
+    if (f == NULL) goto done;
+    if (fgets(buf, sizeof buf, f) == NULL) buf[0] = 0;
+    fclose(f);
+    unlink("/tmp/gal_request_idr");
+    n = strlen(buf);
+    while (n > 0u && (buf[n - 1u] == '\n' || buf[n - 1u] == '\r' || buf[n - 1u] == ' ')) buf[--n] = 0;
+    focus = strcmp(buf, "ui") != 0;
+    since_ms = (now.tv_sec - last_sent.tv_sec) * 1000L + (now.tv_nsec - last_sent.tv_nsec) / 1000000L;
+    if (last_sent.tv_sec != 0 && since_ms < 1000L) {
+        gal_hook_logf("event=idr.request how=%s result=skipped reason=too_soon", focus ? "focus" : "ui");
+        goto done;
+    }
+    if (g_secondary_sink == NULL || g_secondary_focus_mode != 1) {
+        gal_hook_logf("event=idr.request how=%s result=skipped reason=no_focus mode=%d",
+                      focus ? "focus" : "ui", g_secondary_focus_mode);
+        goto done;
+    }
+    last_sent = now;
+    if (focus) {
+        int alive;
+        fc_write_lock();
+        alive = ack_session_alive(g_secondary_sink);
+        if (alive && g_set_video_focus != NULL) fc_write_focus(g_secondary_sink, 1, 0);
+        fc_write_unlock();
+        gal_hook_logf("event=idr.request how=focus result=%s", alive ? "sent" : "no_session");
+    } else {
+        int rc = gal_hook_resend_ui_config();
+        gal_hook_logf("event=idr.request how=ui result=%s", rc == 0 ? "sent" : "not_sent");
+    }
+done:
+    pthread_mutex_unlock(&poll_mutex);
 }
 
 /* Reads /tmp/gal_view with the views on; the file is removed once read. */

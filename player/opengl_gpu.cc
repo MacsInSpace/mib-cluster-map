@@ -54,6 +54,8 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/avutil.h>
 #include <libavutil/cpu.h>
+#include "nvss_refused.h"
+#include "nvss_split.h"
 }
 
 // ---------------- Configuration & Performance Knobs ----------------
@@ -809,6 +811,34 @@ static bool g_nvssActive = false;
  * (#99) the player then held the decoder Android Auto's own screen needs:
  * that screen gave up after a few seconds until the player lost NvSS. */
 static bool g_nvssDirect = true;
+/* GAL_PLAYER_NVSS_SURVIVE (off by default; player/nvss_refused.h): keep the
+ * last picture through a refused one and decode again from the next
+ * keyframe, asking the phone for one (#169, #312, #232). */
+static nvss_refused g_nr;
+/* GAL_PLAYER_NVSS_SPLIT (off by default; player/nvss_split.h). */
+/* On by default from v1.2.23: car-tested on an A4 B9 K3346 (wiskiw, #169).
+ * Without it a picture over the buffer is refused anyway and the map goes;
+ * pictures that fit are untouched. 0 turns it off. */
+static bool g_nvssSplit = true;
+static unsigned g_nvssSplitPictures __attribute__((unused)) = 0;
+static const char* kIdrRequestMarker = "/tmp/gal_request_idr";
+
+/* Read by the hook from routeMessage: "focus" or "ui". */
+static void nvss_ask_keyframe(int how) {
+    const char* what = how == NR_ASK_FOCUS ? "focus\n" : "ui\n";
+    /* Written in place with one write(): /tmp on the unit is /dev/shmem,
+     * which has no rename() (rule 3). v1.2.23-beta.1 wrote a temporary file
+     * and renamed it, the rename failed, and the hook never saw a request
+     * (wiskiw, #169). The hook reads the first word; a half-written file
+     * reads as "focus", the default. */
+    int fd = open(kIdrRequestMarker, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    if (fd >= 0) {
+        (void)write(fd, what, strlen(what));
+        close(fd);
+    }
+    LOG("hwdecode: asked the phone for a keyframe (%s, %u of %u) t=%llu.%03llu",
+        how == NR_ASK_FOCUS ? "focus grant" : "UiConfig", g_nr.asks, g_nr.ask_max, T_ARGS(now_us()));
+}
 
 #ifdef __QNX__
 struct NvssOpenParams { uint32_t output, reserved; uint8_t priority, useLayer, layer, pad; uint32_t buffers, r2, r3; };
@@ -940,8 +970,9 @@ static bool nvss_open(int frameW, int frameH, int windowW, int windowH,
     return true;
 }
 
-/* 0 = decoded, <0 = failed. */
-static int nvss_decode(const uint8_t* data, int size) {
+/* 0 = decoded, -2 = refused for its size (kNvssNoBuffer, still after the
+ * retry), -1 = any other failure. */
+static int nvss_decode_one(const uint8_t* data, int size) {
     NvssInput in;
     memset(&in, 0, sizeof(in));
     in.data = (void*)data; in.length = (uint32_t)size; in.timestamp = UINT64_MAX;   /* no timestamp scheduling */
@@ -965,10 +996,38 @@ static int nvss_decode(const uint8_t* data, int size) {
     if (rc != 0) {
         LOGE("hwdecode: NvSSVideoDecode=0x%x after %u retries (picture %d bytes, largest before it %d)",
              (unsigned)rc, retries, size, g_nvssLargestAu);
-        return -1;
+        return (uint32_t)rc == kNvssNoBuffer ? -2 : -1;
     }
-    if (size > g_nvssLargestAu) g_nvssLargestAu = size;
     return 0;
+}
+
+/* GAL_PLAYER_NVSS_SPLIT (player/nvss_split.h): a picture over the decoder's
+ * 512,000-byte input buffer goes in pieces. */
+static int nvss_decode(const uint8_t* data, int size) {
+    int rc;
+    if (!g_nvssSplit || size <= kNvssSplitMax) {
+        rc = nvss_decode_one(data, size);
+    } else {
+        size_t off = 0, len;
+        unsigned piece = 0, pieces = nvss_split_count(data, (size_t)size, kNvssSplitMax);
+        LOG("hwdecode: a %d-byte picture is over the decoder's 512000-byte buffer; giving it %u pieces (GAL_PLAYER_NVSS_SPLIT) t=%llu.%03llu",
+            size, pieces, T_ARGS(now_us()));
+        rc = 0;
+        while (off < (size_t)size && rc == 0) {
+            len = nvss_split_next(data, (size_t)size, off, kNvssSplitMax);
+            ++piece;
+            rc = nvss_decode_one(data + off, (int)len);
+            if (rc != 0)
+                LOGE("hwdecode: piece %u of %u (%u bytes) failed", piece, pieces, (unsigned)len);
+            off += len;
+        }
+        if (rc == 0) {
+            g_nvssSplitPictures++;
+            LOG("hwdecode: all %u pieces taken (%u split pictures so far)", pieces, g_nvssSplitPictures);
+        }
+    }
+    if (rc == 0 && size > g_nvssLargestAu) g_nvssLargestAu = size;
+    return rc;
 }
 
 static void nvss_close() {
@@ -1039,17 +1098,19 @@ static void hd_recover(int w, int h, const char* why) {
     }
 }
 
-/* The smaller frame lasts one boot (#169, #94): the hook read hd_step when
- * gal started, before any player, so the first player of that gal removes
- * it and the next boot tries the chosen frame again. A failure there saves
- * the step again. The failures seen are single oversized pictures at
- * random, not a frame the unit can never decode. */
-static void hd_step_consume() {
+/* The smaller frame is used once (#169, #94): the hook reads hd_step at each
+ * session start, before the player, so a player running at a frame other
+ * than the one that failed is already using it and removes it; the next
+ * boot tries the chosen frame again. A failure there saves the step again.
+ * The failures seen are single oversized pictures at random, not a frame
+ * the unit can never decode. Until v1.2.23-beta.1 the step was kept while
+ * the failure marker existed, so a phone reconnected on the same boot ran
+ * smaller and so did the whole next boot (wiskiw, #169). */
+static void hd_step_consume(int w, int h) {
     if (access(HD_STEP_PATH, F_OK) != 0) return;
-    /* A failure on this boot saved the step for the next one (or for the
-     * gal that "restart" starts): a phone reconnecting now must not take it
-     * away before it is used. */
-    if (access(HD_FAILED_MARKER, F_OK) == 0) return;
+    /* Still at the frame that failed: this session started before the
+     * failure saved the step, so it hasn't been used yet. */
+    if (hd_failed_this_boot(w, h)) return;
     char buf[16] = {0};
     int fd = open(HD_STEP_PATH, O_RDONLY);
     if (fd >= 0) { (void)read(fd, buf, sizeof(buf) - 1); close(fd); }
@@ -2064,8 +2125,39 @@ static void* DecoderThreadFunc(void* arg) {
                         hasDecodedKeyframe = true;
                         LOG("decoder: first keyframe for the hardware decoder t=%llu.%03llu", T_ARGS(now_us()));
                     }
+                    /* GAL_PLAYER_NVSS_SURVIVE: while holding the last picture
+                     * after a refused one, skip to the next keyframe. */
+                    int nrAsk = NR_ASK_NONE;
+                    enum nr_action nrAct = nr_before(&g_nr, parser->key_frame == 1,
+                                                     now_us() / 1000ULL, &nrAsk);
+                    if (nrAsk != NR_ASK_NONE) nvss_ask_keyframe(nrAsk);
+                    if (nrAct == NR_SKIP) {
+                        /* Still acknowledged: the phone stops at its unacknowledged limit. */
+                        if (g_ackEveryFrame) ack_settle(false); else write_ack();
+                        continue;
+                    }
+                    int decRc = nrAct == NR_GIVE_UP ? -3 : 0;
+                    if (decRc == -3) {
+                        LOGE("hwdecode: no keyframe came within %llu s of the refused picture; giving up as before (GAL_PLAYER_NVSS_HOLD_S)",
+                             (unsigned long long)(g_nr.hold_ms / 1000ULL));
+                    }
                     uint64_t t_dec_start = now_us();
-                    if (nvss_decode(packet->data, packet->size) != 0) {
+                    if (decRc == 0) decRc = nvss_decode(packet->data, packet->size);
+                    if (decRc == -2) {
+                        nrAsk = NR_ASK_NONE;
+                        if (nr_refused(&g_nr, 1, (unsigned long)g_decodedFrameCount,
+                                       now_us() / 1000ULL, &nrAsk) == NR_SKIP) {
+                            LOG("hwdecode: refused %d-byte picture skipped; keeping the last picture until the next keyframe (%u of %u in a row, GAL_PLAYER_NVSS_SURVIVE) t=%llu.%03llu",
+                                packet->size, g_nr.in_row, g_nr.max_in_row, T_ARGS(now_us()));
+                            if (nrAsk != NR_ASK_NONE) nvss_ask_keyframe(nrAsk);
+                            if (g_ackEveryFrame) ack_settle(false); else write_ack();
+                            continue;
+                        }
+                        if (g_nr.on)
+                            LOGE("hwdecode: %u refused pictures in a row; giving up as before (GAL_PLAYER_NVSS_SURVIVE)",
+                                 g_nr.in_row);
+                    }
+                    if (decRc != 0) {
                         if (g_streamFrameWidth > 800 || g_streamFrameHeight > 480)
                             hd_recover(g_streamFrameWidth, g_streamFrameHeight,
                                        g_decodedFrameCount ? "decode failed" : "first decode failed");
@@ -2074,6 +2166,12 @@ static void* DecoderThreadFunc(void* arg) {
                         g_running = false;
                         pthread_cond_broadcast(&g_frameCond);
                         break;
+                    }
+                    {
+                        uint64_t heldMs = nr_decoded(&g_nr, now_us() / 1000ULL);
+                        if (heldMs)
+                            LOG("hwdecode: decoding again; the last picture was held %llu ms (keyframe asked %u times) t=%llu.%03llu",
+                                (unsigned long long)heldMs, g_nr.asks, T_ARGS(now_us()));
                     }
                     if (g_decodedFrameCount == 0) request_display_switch();
                     pthread_mutex_lock(&g_frameMutex);
@@ -2457,6 +2555,20 @@ static void load_player_config() {
                 g_ackEveryFrame = atoi(val) == 1;
             } else if (strcmp(key, "GAL_PLAYER_NVSS_DIRECT") == 0) {
                 g_nvssDirect = atoi(val) != 0;
+            } else if (strcmp(key, "GAL_PLAYER_NVSS_SPLIT") == 0) {
+                /* 1: pictures over the decoder's 512,000-byte buffer go in pieces (#169). */
+                g_nvssSplit = atoi(val) == 1;
+            } else if (strcmp(key, "GAL_PLAYER_NVSS_SURVIVE") == 0) {
+                /* 1: keep the last picture through a refused one (#169). */
+                g_nr.on = atoi(val) == 1;
+            } else if (strcmp(key, "GAL_PLAYER_NVSS_HOLD_S") == 0) {
+                int v = atoi(val);
+                if (v >= 1 && v <= 120) g_nr.hold_ms = (uint64_t)v * 1000ULL;
+            } else if (strcmp(key, "GAL_PLAYER_NVSS_ASK_IDR") == 0) {
+                /* focus (default), ui, or off */
+                if (strcmp(val, "focus") == 0) g_nr.ask = NR_ASK_FOCUS;
+                else if (strcmp(val, "ui") == 0) g_nr.ask = NR_ASK_UI;
+                else if (strcmp(val, "off") == 0 || strcmp(val, "0") == 0) g_nr.ask = NR_ASK_NONE;
             } else if (strcmp(key, "GAL_PLAYER_HW_HD") == 0) {
                 /* 1: the unit's decoder into memory for 720p/1080p frames too. */
                 g_hwHd = atoi(val) == 1;
@@ -2692,8 +2804,14 @@ int main(int argc, char* argv[]) {
         LOG("stream-player: another instance is already running, exiting immediately to prevent duplicate renderers");
         return 0;
     }
+    nr_init(&g_nr);
     load_player_config();
-    hd_step_consume();
+    if (g_nvssSplit)
+        LOG("hwdecode: pictures over %d bytes go to the decoder in pieces (GAL_PLAYER_NVSS_SPLIT)", kNvssSplitMax);
+    if (g_nr.on)
+        LOG("hwdecode: a refused picture keeps the last picture up to %llu s while waiting for a keyframe (asking: %s) (GAL_PLAYER_NVSS_SURVIVE)",
+            (unsigned long long)(g_nr.hold_ms / 1000ULL),
+            g_nr.ask == NR_ASK_FOCUS ? "focus grant" : g_nr.ask == NR_ASK_UI ? "UiConfig" : "no");
     apply_player_priority();
 
     for (int i = 1; i < argc; ++i) {
@@ -2811,6 +2929,7 @@ int main(int argc, char* argv[]) {
             windowWidth, windowHeight);
         g_hwDecoder = false;
     }
+    hd_step_consume(g_streamFrameWidth, g_streamFrameHeight);
     if (hdStream && hd_failed_this_boot(g_streamFrameWidth, g_streamFrameHeight)) {
         /* No software HD after a hardware failure (#169): leave the car's
          * map, draw nothing, ACK nothing, until gal ends this player. */

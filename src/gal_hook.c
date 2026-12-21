@@ -978,6 +978,15 @@ static int view_send(const unsigned ins[4], const char *what)
     return rc;
 }
 
+/* GAL_PLAYER_NVSS_SURVIVE's "ui" keyframe request: the UiConfig the session
+ * already has, sent again. */
+int gal_hook_resend_ui_config(void)
+{
+    return gal_video_send_ui_config(g_config.insets_top, g_config.insets_bottom,
+                                    g_config.insets_left, g_config.insets_right,
+                                    g_config.ui_theme);
+}
+
 /* One line from /tmp/gal_view: a view's name, or top,bottom,left,right. */
 int gal_hook_view_command(const char *line)
 {
