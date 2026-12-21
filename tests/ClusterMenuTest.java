@@ -126,7 +126,7 @@ public final class ClusterMenuTest {
         } finally {
             AbstractWidget.hmiService = null;
         }
-        System.out.println("PASS: AA/CP and OEM Map send selections; only observed AA is marked active");
+        System.out.println("PASS: AA/CP and OEM Map send selections; only observed phone video is marked active");
     }
 
     private static void reply(DatagramSocket socket, char request, char response) throws Exception {

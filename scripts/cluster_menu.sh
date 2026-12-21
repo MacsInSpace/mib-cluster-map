@@ -134,7 +134,7 @@ case "${1:-}" in
         claim
         LSD_JAR_CKSUM_BIN="$CHECKER" LSD_JAR_EXPECT_CKSUM="$CHECKSUM" sh "$LSD_JAR" add "$NAME" "$SRC" ||
             refuse "could not add the startup overlay"
-        echo "Cockpit menu: AA/CP row installed (Android Auto only; visible after reboot)."
+        echo "Cockpit menu: AA/CP row installed (Android Auto and CarPlay; visible after reboot)."
         ;;
     remove)
         remove

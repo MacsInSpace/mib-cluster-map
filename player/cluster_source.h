@@ -9,6 +9,15 @@ namespace cluster_source {
 // Local, one-byte requests and replies. Only a readback may report a source.
 enum { port = 19824, query = '?', audi = 'A', phone = 'P', unavailable = '-' };
 
+inline bool supports_input(const char* url, bool no_ack) {
+    // carplay_cluster.sh starts the buffered, no-ACK player on this endpoint.
+    // Other no-ACK inputs (e.g. diagnostic streams) must not gain menu control.
+    if (no_ack) return strcmp(url, "tcp://127.0.0.1:19820") == 0;
+    const char loopback[] = "tcp://127.0.0.1:";
+    return strcmp(url, "unix:///tmp/gal_video.sock") == 0 ||
+           strncmp(url, loopback, sizeof(loopback) - 1) == 0;
+}
+
 struct View {
     int main;
     int cluster;

@@ -753,7 +753,7 @@ static void* menu_switch_thread() {
 
     // Keep the existing initial phone selection, with a live Map check.
     // Afterwards only a new menu selection may reclaim the window.
-    LOG("K3663 source menu: ready");
+    LOG("K3663 AA/CP source menu: ready");
     if (source_menu_open()) menu_request(route, source::phone);
     while (source_menu_open()) {
         fd_set read_fds;
@@ -3036,9 +3036,8 @@ int main(int argc, char* argv[]) {
     LOG("stream-player starting (source: %s, loop: %d, pool: %d)",
         g_videoSource, g_loopFile ? 1 : 0, kBufferPoolSize);
 #ifdef __QNX__
-    bool local_aa = strcmp(g_videoSource, "unix:///tmp/gal_video.sock") == 0 ||
-                    strncmp(g_videoSource, "tcp://127.0.0.1:", 16) == 0;
-    g_sourceMenu = !g_noAck && local_aa && g_vcContext == 73u && g_vcDisplay == 4u &&
+    g_sourceMenu = cluster_source::supports_input(g_videoSource, g_noAck) &&
+        g_vcContext == 73u && g_vcDisplay == 4u &&
         g_vcRestore == 33u && g_vcDisplayable == 3u && !g_vcLayouts[0] && menu_overlay_in_startup();
     /*
      * FFmpeg is built with its hand-written NEON routines (build_local.sh);

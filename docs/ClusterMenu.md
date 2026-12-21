@@ -4,14 +4,15 @@ On the Audi A6/A7 C7.5 with a MOST cluster and K3663/MU1425, open the
 Navigation tab on the cluster and press the left thumbwheel. The private overlay
 adds **AA/CP** just below the factory **Map** row in both menus (with and without
 active Audi guidance). **Map** runs the Audi action and asks the player to give
-the map back. **AA/CP** selects the Android Auto picture when the player is ready
-and the cluster is in the Map view. `AA/CP *` marks a selection confirmed by the
-display manager. The row stays disabled when there is no eligible AA player
-or the Map view is unavailable. CarPlay source selection is pending.
+the map back. **AA/CP** selects the active Android Auto or CarPlay picture when
+its player is ready and the cluster is in the Map view. `AA/CP *` marks a
+selection confirmed by the display manager. If the row is disabled because
+the cockpit is in Route Map or Compass, select **Map** first and reopen the menu.
 
 The private switch is limited to the K3663 layout: phone window 3, Audi map
-window 33 and context 73. The player keeps its existing H.264 and ACK paths running
-and suspends `GAL_PLAYER_REASSERT` for the duration of this private player session.
+window 33 and context 73. Both inputs keep their existing H.264 and receiver
+modes, including CarPlay's buffered `--no-ack` mode. The switch suspends
+`GAL_PLAYER_REASSERT` for the lifetime of the private player instance.
 
 ## Build a private SD update
 
@@ -98,6 +99,9 @@ the HMI waits for the observed source off its event thread. If the player
 cannot confirm a display mutation, it stops accepting source commands for that
 player instance.
 
-The physical check is **AA → Audi → AA** in one session, including a wait
-on the Audi map, with the main MMI view active. Verify the second switch,
-continued frame acknowledgements and disconnect recovery on the actual unit.
+The physical check is **AA → Audi → AA** and **CarPlay → Audi → CarPlay**, each
+in one phone session, including a wait on the Audi map with the main MMI view
+active. Check continued Android Auto acknowledgements, CarPlay video, and
+disconnect recovery. For CarPlay with `CLUSTERMAP_CARPLAY_GFX_KEEP=1`, also
+check an active Audi route: the watcher can move the OEM view from Route Map
+to Map while CarPlay streams and restores the previous view after it stops.

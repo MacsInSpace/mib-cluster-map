@@ -37,6 +37,15 @@ static std::vector<char> load(const char* path) {
 }
 
 int main(int argc, char** argv) {
+    assert(source::supports_input("unix:///tmp/gal_video.sock", false));
+    assert(source::supports_input("tcp://127.0.0.1:12346", false));
+    assert(source::supports_input("tcp://127.0.0.1:19820", true));
+    assert(!source::supports_input("tcp://127.0.0.1:19821", true));
+    assert(!source::supports_input("tcp://127.0.0.1:198200", true));
+    assert(!source::supports_input("tcp://192.0.2.1:19820", true));
+    assert(!source::supports_input("unix:///tmp/gal_video.sock", true));
+    assert(!source::supports_input("/tmp/replay.h264", true));
+
     const char* format = "number of displays: 2\r\n display 0:\r\n  context id: %d\r\n"
                          "    %d (MMI)\r\n display 1:\r\n  context id: 73\r\n    33 (Map)\r\n%s";
     char text[512];
@@ -84,5 +93,5 @@ int main(int argc, char** argv) {
     assert(route.held());
     lose_readback = false;
     assert(route.request(source::audi, true) == source::unavailable && writes == 1);
-    puts("PASS: live Map guard, AA/Audi/AA, inactive restore, and unconfirmed write");
+    puts("PASS: AA and CarPlay input guards, phone/Audi/phone, inactive restore, and unconfirmed write");
 }
