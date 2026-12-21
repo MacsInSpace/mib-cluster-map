@@ -205,11 +205,12 @@ and it costs processor time. Use one or the other; both take precedence over
 <summary><code>CLUSTERMAP_HD_RECOVERY</code>: when 720p/1080p decoding fails (shipped: <code>nextboot</code>)</summary>
 
 Every mode first retries once. On a second failure: `stock` goes back to the
-car's own map until the next reboot; `nextboot` does that and starts the
-next boot one size smaller (1080p > 720p > 800×480); `restart` restarts
-Android Auto straight away one size smaller (the centre screen is without it
-for about 15 s). The smaller size is kept until the next install. Not
-car-tested yet.
+car's own map until the next reboot; `nextboot` does that, and the phone's
+next connection (plugging it in again, or the next boot) runs one size
+smaller (1080p > 720p > 800×480), once; after that the chosen size is tried
+again. `restart` restarts Android Auto straight away one size smaller (the
+centre screen is without it for about 15 s). With `GAL_PLAYER_NVSS_SPLIT=1`
+the usual cause, a picture too big for the decoder, no longer fails.
 
 </details>
 
@@ -312,7 +313,7 @@ instead (about 25 fps there, with `GAL_PLAYER_HW_HD=1` for 1080p).
 </details>
 
 <details id="gal_player_nvss_split">
-<summary><code>GAL_PLAYER_NVSS_SPLIT</code>: the car's map comes back mid-drive at 1080p, "Buffer is too large" in the log (shipped: off, test build)</summary>
+<summary><code>GAL_PLAYER_NVSS_SPLIT</code>: the car's map comes back mid-drive at 1080p, "Buffer is too large" in the log (shipped: on)</summary>
 
 The unit's decoder holds each incoming picture in a buffer of exactly
 512,000 bytes. The size is fixed inside the unit's own library, and nothing
@@ -320,12 +321,12 @@ the player passes to it changes it. Now and then, at 1080p on a busy map,
 the phone sends a bigger keyframe (#169: 565,144 and 683,771 bytes), the
 decoder refuses it, and the car's map comes back for the rest of the drive.
 
-With `1` a picture over 500,000 bytes goes to the decoder in two or more
-pieces, each cut just before the next part of the picture where it can be.
-The decoder reads its input as a stream, so it should put the pieces back
-together. Whether it does on the car is what this test is for.
-
-There are three things to test, one drive each:
+A picture over 500,000 bytes goes to the decoder in as many pieces as it
+needs, each cut just before the next part of the picture where it can be,
+and the decoder puts them back together. On wiskiw's A4 B9 (#169) the
+pieces were taken every time, with no smeared picture and no change in frame
+rate, so it is on by default from v1.2.23; `0` turns it off. The beta tested
+three ways round the limit, one drive each:
 
 | Test | Lines | What it does |
 |---|---|---|

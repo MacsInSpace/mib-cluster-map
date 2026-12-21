@@ -816,20 +816,25 @@ static bool g_nvssDirect = true;
  * keyframe, asking the phone for one (#169, #312, #232). */
 static nvss_refused g_nr;
 /* GAL_PLAYER_NVSS_SPLIT (off by default; player/nvss_split.h). */
-static bool g_nvssSplit = false;
+/* On by default from v1.2.23: car-tested on an A4 B9 K3346 (wiskiw, #169).
+ * Without it a picture over the buffer is refused anyway and the map goes;
+ * pictures that fit are untouched. 0 turns it off. */
+static bool g_nvssSplit = true;
 static unsigned g_nvssSplitPictures __attribute__((unused)) = 0;
 static const char* kIdrRequestMarker = "/tmp/gal_request_idr";
 
 /* Read by the hook from routeMessage: "focus" or "ui". */
 static void nvss_ask_keyframe(int how) {
     const char* what = how == NR_ASK_FOCUS ? "focus\n" : "ui\n";
-    char tmp[64];
-    snprintf(tmp, sizeof tmp, "%s.%d", kIdrRequestMarker, (int)getpid());
-    int fd = open(tmp, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    /* Written in place with one write(): /tmp on the unit is /dev/shmem,
+     * which has no rename() (rule 3). v1.2.23-beta.1 wrote a temporary file
+     * and renamed it, the rename failed, and the hook never saw a request
+     * (wiskiw, #169). The hook reads the first word; a half-written file
+     * reads as "focus", the default. */
+    int fd = open(kIdrRequestMarker, O_CREAT | O_WRONLY | O_TRUNC, 0644);
     if (fd >= 0) {
         (void)write(fd, what, strlen(what));
         close(fd);
-        if (rename(tmp, kIdrRequestMarker) != 0) unlink(tmp);
     }
     LOG("hwdecode: asked the phone for a keyframe (%s, %u of %u) t=%llu.%03llu",
         how == NR_ASK_FOCUS ? "focus grant" : "UiConfig", g_nr.asks, g_nr.ask_max, T_ARGS(now_us()));
@@ -1093,17 +1098,19 @@ static void hd_recover(int w, int h, const char* why) {
     }
 }
 
-/* The smaller frame lasts one boot (#169, #94): the hook read hd_step when
- * gal started, before any player, so the first player of that gal removes
- * it and the next boot tries the chosen frame again. A failure there saves
- * the step again. The failures seen are single oversized pictures at
- * random, not a frame the unit can never decode. */
-static void hd_step_consume() {
+/* The smaller frame is used once (#169, #94): the hook reads hd_step at each
+ * session start, before the player, so a player running at a frame other
+ * than the one that failed is already using it and removes it; the next
+ * boot tries the chosen frame again. A failure there saves the step again.
+ * The failures seen are single oversized pictures at random, not a frame
+ * the unit can never decode. Until v1.2.23-beta.1 the step was kept while
+ * the failure marker existed, so a phone reconnected on the same boot ran
+ * smaller and so did the whole next boot (wiskiw, #169). */
+static void hd_step_consume(int w, int h) {
     if (access(HD_STEP_PATH, F_OK) != 0) return;
-    /* A failure on this boot saved the step for the next one (or for the
-     * gal that "restart" starts): a phone reconnecting now must not take it
-     * away before it is used. */
-    if (access(HD_FAILED_MARKER, F_OK) == 0) return;
+    /* Still at the frame that failed: this session started before the
+     * failure saved the step, so it hasn't been used yet. */
+    if (hd_failed_this_boot(w, h)) return;
     char buf[16] = {0};
     int fd = open(HD_STEP_PATH, O_RDONLY);
     if (fd >= 0) { (void)read(fd, buf, sizeof(buf) - 1); close(fd); }
@@ -2805,7 +2812,6 @@ int main(int argc, char* argv[]) {
         LOG("hwdecode: a refused picture keeps the last picture up to %llu s while waiting for a keyframe (asking: %s) (GAL_PLAYER_NVSS_SURVIVE)",
             (unsigned long long)(g_nr.hold_ms / 1000ULL),
             g_nr.ask == NR_ASK_FOCUS ? "focus grant" : g_nr.ask == NR_ASK_UI ? "UiConfig" : "no");
-    hd_step_consume();
     apply_player_priority();
 
     for (int i = 1; i < argc; ++i) {
@@ -2923,6 +2929,7 @@ int main(int argc, char* argv[]) {
             windowWidth, windowHeight);
         g_hwDecoder = false;
     }
+    hd_step_consume(g_streamFrameWidth, g_streamFrameHeight);
     if (hdStream && hd_failed_this_boot(g_streamFrameWidth, g_streamFrameHeight)) {
         /* No software HD after a hardware failure (#169): leave the car's
          * map, draw nothing, ACK nothing, until gal ends this player. */

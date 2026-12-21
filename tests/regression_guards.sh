@@ -173,10 +173,13 @@ grep -q '^GAL_SECONDARY_\(LARGE_INSETS\|SPORT_INSETS\|DEFAULT_VIEW\)=' config/ga
 #     install, and the green menu's 1080p said "already on" (#169, #94). The
 #     player removes it once used, never on a boot that failed (the step is
 #     for the next one), and the green menu's frame entries clear it.
-grep -q '^    hd_step_consume();' player/opengl_gpu.cc ||
-    bad "the player no longer removes hd_step after one boot (#169)"
-awk '/^static void hd_step_consume/,/^}/' player/opengl_gpu.cc | grep -q 'access(HD_FAILED_MARKER' ||
-    bad "hd_step_consume would remove a step saved on this boot (#169)"
+#     From beta.2: kept only while the player still runs the frame that
+#     failed (the session started before the step was saved); a smaller
+#     frame is the step in use, so it goes (wiskiw, #169).
+grep -q '^    hd_step_consume(g_streamFrameWidth, g_streamFrameHeight);' player/opengl_gpu.cc ||
+    bad "the player no longer removes hd_step once used (#169)"
+awk '/^static void hd_step_consume/,/^}/' player/opengl_gpu.cc | grep -q 'if (hd_failed_this_boot(w, h)) return;' ||
+    bad "hd_step_consume would remove a step the failed session hasn't used yet (#169)"
 grep -q 'rm -f "$PRELOAD_WRITE_DIR/hd_step"' scripts/full_frame.sh ||
     bad "full_frame.sh no longer clears hd_step (#169)"
 grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
@@ -268,8 +271,10 @@ rm -f /tmp/guard18.txt
 #     no hold past the limit, every picture acknowledged.
 grep -q 'nr->on = 0;' player/nvss_refused.h ||
     bad "nvss_refused.h: GAL_PLAYER_NVSS_SURVIVE must default off (guard 20, rule 17)"
-grep -q 'static bool g_nvssSplit = false;' player/opengl_gpu.cc ||
-    bad "opengl_gpu.cc: GAL_PLAYER_NVSS_SPLIT must default off (guard 20, rule 17)"
+# SPLIT was car-tested (wiskiw, #169) and is on by default from v1.2.23; the
+# owner chose every car (2026-12-22): without it the picture is refused anyway.
+grep -q 'static bool g_nvssSplit = true;' player/opengl_gpu.cc ||
+    bad "opengl_gpu.cc: GAL_PLAYER_NVSS_SPLIT is on by default from v1.2.23 (guard 20, #169)"
 if command -v cc >/dev/null 2>&1; then
     cc -std=c99 -Wall -Wextra -Werror -Iplayer tests/nvss_refused_test.c -o /tmp/guard20_nr 2>/dev/null &&
         /tmp/guard20_nr >/dev/null ||
@@ -279,6 +284,16 @@ if command -v cc >/dev/null 2>&1; then
         bad "tests/nvss_split_test.c fails: every piece must fit the decoder's 512,000-byte buffer (guard 20, #169)"
     rm -f /tmp/guard20_nr /tmp/guard20_ns
 fi
+
+# 21. /tmp on the units is /dev/shmem: no rename() (rule 3). The player's
+#     keyframe request (GAL_PLAYER_NVSS_SURVIVE) was written to a temporary
+#     file and renamed; the rename failed on the car and the hook never saw
+#     a request (wiskiw, #169). No rename() in the hook or the player.
+if grep -n 'rename *(' player/*.cc player/*.h src/*.c src/*.h 2>/dev/null |
+        grep -v -e ':[0-9]*: *\*' -e ':[0-9]*: */[*/]' -e 'has no rename()' >/tmp/guard21.txt; then
+    bad "rename() in the hook or player; /tmp has no rename on the unit, write the file in place (guard 21, rule 3): `head -1 /tmp/guard21.txt`"
+fi
+rm -f /tmp/guard21.txt
 
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL
