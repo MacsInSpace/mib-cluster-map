@@ -39,6 +39,11 @@ copying the JAR so uninstall also handles an interrupted install. It
 leaves files and startup entries without its marker alone. Stock `lsd.jxe`
 is not replaced.
 
+If the map hook installs but the menu step fails, the update reports a
+partial install. Keep the card: correcting the reported error and running
+the update again can complete the overlay; Uninstall can remove an owned
+JAR even if its startup entry was never added.
+
 ## Generate or test the overlay on its own
 
 Run this on the host from the repository root with JDK 17+ (the host tool

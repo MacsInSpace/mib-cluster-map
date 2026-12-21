@@ -18,6 +18,15 @@ DEST=$LSD_DIR/jars/$NAME
 MARKER=$LSD_DIR/.aacluster_clustermenu_added
 STARTUP_BACKUP=$LSD.before_ClusterMapMenuDraft
 mkdir -p "$PKG"/{GEM,carplay,scripts} "$LSD_DIR/jars" "$LSD_JAR_TEST_APP/ifs"
+mkdir "$T/bin"
+cat > "$T/bin/mkdir" <<'EOF'
+#!/bin/sh
+for arg do
+    case "$arg" in /tmp/clustermap_menu_check.*) echo "mkdir: Function not implemented" >&2; exit 1 ;; esac
+done
+exec /bin/mkdir "$@"
+EOF
+chmod +x "$T/bin/mkdir"
 cp "$CARD/ClusterMap/GEM/install.sh" "$PKG/GEM/"
 cp "$CARD/ClusterMap/lsd_jar.sh" "$PKG/"
 cp "$CARD/ClusterMap/scripts/cluster_menu.sh" "$PKG/scripts/"
@@ -38,10 +47,13 @@ train_supported() { return 0; }
 menu_follow_card() { :; }
 EOF
 cat > "$PKG/enable_hook.sh" <<'EOF'
+if [ "${TEST_MENU_EDIT_FAIL:-0}" = 1 ]; then
+    mkdir "$LSD_JAR_TEST_APP/eso/hmi/lsd/lsd.sh.jar_new" || exit 1
+fi
 echo "MAP_INSTALL_FIXTURE_RAN"
 EOF
 
-install() { sh "$PKG/GEM/install.sh" > "$T/result" 2>&1; }
+install() { PATH="$T/bin:$PATH" sh "$PKG/GEM/install.sh" > "$T/result" 2>&1; }
 remove() { sh "$PKG/scripts/cluster_menu.sh" remove > "$T/remove" 2>&1; }
 removed() {
     cmp "$STARTUP" "$LSD"
@@ -83,6 +95,28 @@ printf 'partial' > "$DEST.new"
 remove
 removed
 
+failed_after_hook() {
+    TEST_MENU_EDIT_FAIL=1 install
+    grep -q '^MAP_INSTALL_FIXTURE_RAN$' "$T/result"
+    grep -Fq 'CLUSTERMAP_INSTALL_FAILED (cockpit menu install); the map hook was installed.' "$T/result"
+    if grep -q '^CLUSTERMAP_INSTALL_OK$' "$T/result"; then
+        echo 'FAIL: partial install was reported as successful'
+        exit 1
+    fi
+    cmp "$STARTUP" "$LSD"
+    cmp "$SRC" "$DEST"
+    [ -f "$MARKER" ]
+    rmdir "$LSD.jar_new"
+}
+
+# After the map hook succeeded, the JAR was copied but the startup edit failed.
+# Uninstall must remove the owned JAR even without a startup entry.
+failed_after_hook
+remove
+removed
+
+# The same partial state must also be recoverable by a normal reinstall.
+failed_after_hook
 install
 grep -q 'MAP_INSTALL_FIXTURE_RAN' "$T/result"
 grep -q 'Android Auto / CarPlay row installed' "$T/result"
@@ -120,4 +154,4 @@ grep -q 'CLUSTERMAP_INSTALL_OK' "$T/result"
 removed
 remove
 removed
-echo "PASS: SD preflight, boot order, ownership, reinstall and partial uninstall"
+echo "PASS: QNX-style RAM preflight, boot order, ownership and recovery after partial install"

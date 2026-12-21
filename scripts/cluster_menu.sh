@@ -73,13 +73,14 @@ check()
     fi
     check_ownership
 
-    # As in unit_gal_check, run the bundled checker from RAM, not the SD card.
-    TMP=/tmp/clustermap_menu_check.$$
-    mkdir "$TMP" || refuse "could not stage the checksum checker"
-    trap 'rm -f "$TMP/profile_check"; rmdir "$TMP"' 0
+    # The SD card may not allow execution. QNX /tmp holds files, not folders.
+    CHECKER=/tmp/clustermap_menu_check.$$
+    if [ -L "$CHECKER" ] || ! (umask 077; set -C; : > "$CHECKER"); then
+        refuse "could not reserve a RAM file for the checksum checker"
+    fi
+    trap 'rm -f "$CHECKER"' 0
     trap 'exit 1' 1 2 15
-    CHECKER=$TMP/profile_check
-    cp "$PKG/profile_check" "$CHECKER" && chmod 755 "$CHECKER" ||
+    cat "$PKG/profile_check" > "$CHECKER" && chmod 700 "$CHECKER" ||
         refuse "could not stage the checksum checker"
     # POSIX cksum and size from the SHA-256 verified MU1425 Stage-2 lsd.jxe.
     JXE_SUM=`"$CHECKER" --cksum "$JXE"` || refuse "could not check stock lsd.jxe"

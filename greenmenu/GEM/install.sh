@@ -116,7 +116,8 @@ if train_supported; then
     echo
     if [ $RC -eq 0 ]; then
         if [ -r "$MENU_SCRIPT" ] && ! sh "$MENU_SCRIPT" "$MENU_ACTION" "$TRAIN"; then
-            echo "CLUSTERMAP_INSTALL_FAILED (cockpit menu); the map hook was installed."
+            echo "CLUSTERMAP_INSTALL_FAILED (cockpit menu $MENU_ACTION); the map hook was installed."
+            echo "Keep this card. Run the update again after correcting the menu error, or use Uninstall."
             exit 0
         fi
         refresh_menu
