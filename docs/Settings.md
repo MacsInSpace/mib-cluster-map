@@ -450,29 +450,45 @@ in again** after changing any of these.
 The iPhone sizes its text and icons from the screen's size in millimetres;
 this declares it larger. Above 100: smaller text and icons, more map. Below
 100: larger. 70 to 200; try 130, then 160. The picture stays the window's
-own size, so it costs nothing. **This is the one to use first.**
+own size, so it costs nothing. Try it first, but it may do nothing: on a
+SEAT `P4709` with Google Maps, declaring 300 mm (what 150 does) left the card
+and the text exactly the same size. Then use
+`CLUSTERMAP_CARPLAY_FRAME_SCALE`.
 
 </details>
 
 <details>
-<summary><code>CLUSTERMAP_CARPLAY_FRAME_SCALE</code>: the older way to fit more (shipped: off)</summary>
+<summary><code>CLUSTERMAP_CARPLAY_FRAME_SCALE</code>: the older way to fit more (shipped: off; SEAT P4709: 130)</summary>
 
 The iPhone draws a larger picture and the player shrinks it into the window,
 100 to 200. Replaces `CLUSTERMAP_CARPLAY_SCALE` when set. **It costs
 decoding time**: on a SEAT 1010×376 window, 160 made the iPhone send 1616×600,
 the player fell behind, and the map jumped every few seconds (Discussion
-#193). Prefer `CLUSTERMAP_CARPLAY_SCALE`, and keep this one low if you use it.
+#193). Keep it low: 130 (1312×488) on a SEAT `P4709` made everything about a
+quarter smaller at the same 18 to 19 pictures a second, parked; once the
+player fell up to a second behind, twice in two minutes, and caught up.
+
+On a SEAT `P4709` with the 1010×376 window the installer uses 130 and the
+insets below by itself, as long as `CLUSTERMAP_CARPLAY_SCALE`, `_FRAME_SCALE`
+and `_INSETS` are all unset. `CLUSTERMAP_CARPLAY_FRAME_SCALE=100` turns that
+off.
 
 </details>
 
 <details>
-<summary><code>CLUSTERMAP_CARPLAY_INSETS</code>: keeping CarPlay's card and arrival line clear (shipped: off)</summary>
+<summary><code>CLUSTERMAP_CARPLAY_INSETS</code>: keeping CarPlay's card and arrival line clear (shipped: off; SEAT P4709: 123,161,290,291)</summary>
 
 Top, bottom, left, right, like `GAL_SECONDARY_INSETS`, but for CarPlay only,
 and each may go above 127. Unset, CarPlay uses `GAL_SECONDARY_INSETS`. If the
 arrival time is cut off at the bottom, raise the second number in small
 steps. Too large and the iPhone drops the arrival line altogether. Example
 from an A6: `40,80,140,127` (#200).
+
+On a SEAT `P4709`, a safe area of 360×322 at 476,52 in the 1312×488 picture of
+`CLUSTERMAP_CARPLAY_FRAME_SCALE=130` keeps Google Maps' card and arrival line
+clear in all three cockpit views. `123,161,290,291` gives that area (within a
+pixel). It was set by hand there, not through these two settings. 314 high
+instead of 322, the arrival line was gone.
 
 </details>
 
