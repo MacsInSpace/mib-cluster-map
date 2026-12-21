@@ -143,9 +143,9 @@ raise the first number or lower the second, in steps of 10 (#96). Raising
 the second number moves it up.
 
 `auto` is SEAT `105,127,127,127`, Skoda `40,127,127,127`, VW `52,82,127,127`,
-and `40,40,127,127` otherwise. On 800×480 at most three of the four can be
-above 127 (only one with `GAL_SECONDARY_UI_THEME` 1 or 2); larger ones are cut
-to 127.
+`K3341` `110,127,127,127`, and `40,40,127,127` otherwise. On 800×480 at most
+three of the four can be above 127 (only one with `GAL_SECONDARY_UI_THEME`
+1 or 2); larger ones are cut to 127.
 
 With **Sharper map** on a 1440×455 Audi, a top or bottom inset of 114 or less
 comes out as 0 (#96): use a larger value, or `CLUSTERMAP_FULL_FRAME=0`. The
