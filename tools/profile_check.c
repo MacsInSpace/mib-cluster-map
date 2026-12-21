@@ -2,6 +2,7 @@
  * profile_check: does this unit's Android Auto program match a known profile?
  *
  *   profile_check <gal file> <profiles.conf>
+ *   profile_check --cksum <file>
  *
  * The hook decides this at run time with dlsym, but by then the install is
  * done. This reads the same three addresses from gal's dynamic symbol table,
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <inttypes.h>
 #include "firmware_profiles.h"
 
 #define PT_LOAD 1u
@@ -130,6 +132,43 @@ static int read_fingerprint(uint32_t out[3])
     return 0;
 }
 
+/* POSIX cksum (CRC-32 plus length), for units without the cksum utility. */
+static int file_checksum(const char *path)
+{
+    uint32_t table[256], crc = 0;
+    uint64_t size = 0, remaining;
+    unsigned char block[8192];
+    size_t i, n;
+    FILE *f = fopen(path, "rb");
+
+    if (f == NULL) {
+        perror(path);
+        return 2;
+    }
+    for (i = 0; i < 256; ++i) {
+        uint32_t entry = (uint32_t)i << 24;
+        unsigned bit;
+        for (bit = 0; bit < 8; ++bit)
+            entry = (entry << 1) ^ ((entry & UINT32_C(0x80000000)) ? UINT32_C(0x04c11db7) : 0u);
+        table[i] = entry;
+    }
+    while ((n = fread(block, 1, sizeof block, f)) != 0) {
+        size += n;
+        for (i = 0; i < n; ++i)
+            crc = (crc << 8) ^ table[(crc >> 24) ^ block[i]];
+    }
+    if (ferror(f)) {
+        fprintf(stderr, "Could not read %s\n", path);
+        fclose(f);
+        return 2;
+    }
+    fclose(f);
+    for (remaining = size; remaining != 0; remaining >>= 8)
+        crc = (crc << 8) ^ table[(crc >> 24) ^ (remaining & 0xffu)];
+    printf("%" PRIu32 " %" PRIu64 "\n", ~crc, size);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     static gal_profile table[GAL_PROFILE_MAX];
@@ -137,9 +176,11 @@ int main(int argc, char **argv)
     unsigned count, rejected, i;
 
     if (argc != 3) {
-        fprintf(stderr, "usage: profile_check <gal file> <profiles.conf>\n");
+        fprintf(stderr, "usage: profile_check <gal file> <profiles.conf>\n"
+                        "       profile_check --cksum <file>\n");
         return 2;
     }
+    if (strcmp(argv[1], "--cksum") == 0) return file_checksum(argv[2]);
     if (read_file(argv[1]) != 0 || read_fingerprint(fp) != 0) {
         printf("gal=unreadable path=%s\n", argv[1]);
         return 2;

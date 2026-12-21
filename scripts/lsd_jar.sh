@@ -285,6 +285,16 @@ strip_legacy_bootprepend()
     echo "Removed obsolete feature-jar prepend options. Previous file: $LSD.before_$TAG"
 }
 
+jar_differs()
+{
+    [ -r "$JAR" ] || return 0
+    if [ -n "${LSD_JAR_EXPECT_CKSUM:-}" ]; then
+        [ "`"$LSD_JAR_CKSUM_BIN" --cksum "$JAR"`" != "$LSD_JAR_EXPECT_CKSUM" ]
+    else
+        [ "`wc -c < "$SRC"`" != "`wc -c < "$JAR"`" ]
+    fi
+}
+
 case "$ACTION" in
     loaded)
         loaded ;;
@@ -360,12 +370,15 @@ case "$ACTION" in
         ;;
     add)
         # Copy the jar when it is missing, or replace it when the bundled one
-        # differs (a newer build). cmp is not on the unit, so compare sizes.
-        if [ -n "$SRC" ] && [ -r "$SRC" ] && { [ ! -r "$JAR" ] || [ "`wc -c < "$SRC"`" != "`wc -c < "$JAR"`" ]; }; then
+        # differs (a newer build). The menu overlay supplies a known checksum.
+        if [ -n "$SRC" ] && [ -r "$SRC" ] && jar_differs; then
             app_rw; WRITABLE=1
             mkdir -p "$LSD_DIR/jars"
             cp "$SRC" "$JAR.new"
             [ "`wc -c < "$SRC"`" = "`wc -c < "$JAR.new"`" ] || { rm -f "$JAR.new"; echo "Jar copy failed" >&2; exit 1; }
+            if [ -n "${LSD_JAR_EXPECT_CKSUM:-}" ] && [ "`"$LSD_JAR_CKSUM_BIN" --cksum "$JAR.new"`" != "$LSD_JAR_EXPECT_CKSUM" ]; then
+                rm -f "$JAR.new"; echo "Jar copy checksum failed" >&2; exit 1
+            fi
             if [ -r "$JAR" ]; then cp -p "$JAR" "$JAR.before_update"; echo "Replacing $NAME (previous copy: $JAR.before_update)"; fi
             mv "$JAR.new" "$JAR"
             echo "Copied $NAME to $LSD_DIR/jars/"

@@ -336,4 +336,7 @@ if [ -r "$CARD_ROOT/lsd_jar.sh" ]; then
         fi
     fi
 fi
+if [ -r "$CARD_ROOT/scripts/cluster_menu.sh" ]; then
+    sh "$CARD_ROOT/scripts/cluster_menu.sh" remove
+fi
 echo "Reboot the unit to run GAL without the hook."

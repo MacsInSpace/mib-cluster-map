@@ -98,6 +98,16 @@ case "$TRAIN" in
         exit 0 ;;
 esac
 if train_supported; then
+    MENU_SCRIPT=$PKG/scripts/cluster_menu.sh
+    MENU_JAR=$PKG/carplay/ClusterMapMenuDraft.jar
+    MENU_ACTION=remove
+    if [ -e "$MENU_JAR" ] || [ -e "$MENU_JAR.cksum" ]; then
+        MENU_ACTION=install
+        if [ ! -r "$MENU_SCRIPT" ] || ! sh "$MENU_SCRIPT" check "$TRAIN"; then
+            echo "CLUSTERMAP_INSTALL_FAILED (cockpit menu preflight); the map installer was not run."
+            exit 0
+        fi
+    fi
     [ -z "$PROBE_OUT" ] || echo "$PROBE_OUT"
     echo "Compatibility: $SUPPORT_NOTE"
     echo "Installing: the Android Auto map on the cluster"
@@ -105,6 +115,10 @@ if train_supported; then
     RC=$?
     echo
     if [ $RC -eq 0 ]; then
+        if [ -r "$MENU_SCRIPT" ] && ! sh "$MENU_SCRIPT" "$MENU_ACTION" "$TRAIN"; then
+            echo "CLUSTERMAP_INSTALL_FAILED (cockpit menu); the map hook was installed."
+            exit 0
+        fi
         refresh_menu
         echo "CLUSTERMAP_INSTALL_OK"
     else

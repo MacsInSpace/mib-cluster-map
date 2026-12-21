@@ -362,6 +362,16 @@ mkdir -p /mnt/app/eso/lib/gal_dualscreen
 cp $PKG/libgal_hook.so $PKG/lib/libdmdt_flush.so /mnt/app/eso/lib/gal_dualscreen/
 cp $PKG/lib/libdmdt_flush.so /mnt/app/eso/lib/
 cp $PKG/GEM/cluster-map.esd /mnt/app/eso/hmi/engdefs/cluster-map.esd
+case "`cat /net/rcc/dev/shmem/version.txt`" in
+    *K3663*)
+        if [ -r "$PKG/scripts/cluster_menu.sh" ]; then
+            # Menu install stopped after claiming ownership and staging the JAR,
+            # before lsd.sh could acquire its boot classpath entry.
+            MENU_LSD=/mnt/app/eso/hmi/lsd
+            : > "$MENU_LSD/.aacluster_clustermenu_added"
+            echo partial > "$MENU_LSD/jars/ClusterMapMenuDraft.jar.new"
+        fi ;;
+esac
 : > "$PKG/UNINSTALL.txt"; run_update partial; rm -f "$PKG/UNINSTALL.txt"
 expect partial CLUSTERMAP_UNINSTALL_OK
 expect partial "never changed by this package"
