@@ -1768,6 +1768,17 @@ void _ZN11InputSource16addDiscoveryInfoEP24ServiceDiscoveryResponse(
         return;
     }
     input_service = (void *)(uintptr_t)load_u32(service, 0x30u);
+    if (input_service != NULL) {
+        /* How many touchscreens and touchpads the phone is told of (the sizes
+         * of the message's repeated fields 2 and 3, as this function in
+         * libautoreceiver.so fills them). Without a touchscreen here
+         * InputSource::reportTouch drops every touch (return -20). */
+        unsigned screens = load_u32(input_service, 0x3cu), pads = load_u32(input_service, 0x4cu);
+        if (screens <= 4u && pads <= 4u)
+            gal_hook_logf("event=discovery.input_touch touchscreens=%u touchpads=%u", screens, pads);
+        else
+            gal_hook_log("event=discovery.input_touch result=skipped reason=unknown_layout");
+    }
     set_input_service_display_id(input_service);
 }
 

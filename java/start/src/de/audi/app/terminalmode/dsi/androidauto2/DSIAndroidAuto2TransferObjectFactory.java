@@ -7,15 +7,23 @@ import org.dsi.ifc.androidauto2.ServiceConfiguration;
  * mib-cluster-map: replaces the stock class of this name, which makes two
  * empty objects for Android Auto, to start the package's own Java features
  * (ClusterMapStart.jar). The stock HMI's Android Auto app creates it once per
- * start (TerminalModeApplication's injector). Both methods are as stock.
+ * start (TerminalModeApplication's injector).
  *
  * Its constructor starts each feature in FEATURES whose jar the installer
  * added, by name (a class with a static start()), so a missing one is
- * skipped. Each does nothing until its own setting is on. Nothing here may
- * stop Android Auto from starting.
+ * skipped: local.clustermap.AaInputLog, AaTouch and AaTouchKnob
+ * (ClusterMapAaTouch.jar, the Android Auto touchpad cursor). Each does
+ * nothing until its own setting is on.
+ *
+ * createServiceConfiguration is as stock, except that with the touchpad
+ * cursor on it is the cursor's (local.clustermap.AaTouchConfig.create(),
+ * found by name): it tells the phone of a touchscreen, without which the
+ * phone ignores the cursor's taps. CarPlay does not come through here.
+ * Nothing here may stop Android Auto from starting.
  */
 public class DSIAndroidAuto2TransferObjectFactory implements IDSIAndroidAuto2TransferObjectFactory {
     private static final String[] FEATURES = {
+        "local.clustermap.AaInputLog", "local.clustermap.AaTouch", "local.clustermap.AaTouchKnob",
     };
     private static boolean started;
 
@@ -38,6 +46,15 @@ public class DSIAndroidAuto2TransferObjectFactory implements IDSIAndroidAuto2Tra
     }
 
     public ServiceConfiguration createServiceConfiguration() {
+        try {
+            Object c = Class.forName("local.clustermap.AaTouchConfig").getMethod("create", new Class[0])
+                    .invoke(null, new Object[0]);
+            if (c instanceof ServiceConfiguration) {
+                return (ServiceConfiguration) c;
+            }
+        } catch (Throwable t) {
+            // no cursor jar, or it failed: as stock
+        }
         return new ServiceConfiguration();
     }
 

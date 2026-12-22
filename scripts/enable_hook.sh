@@ -2197,7 +2197,12 @@ fi
 # ClusterMapStart.jar replaces one tiny stock class, the Android Auto
 # transfer-object factory, which the HMI's Android Auto app creates once per
 # start; it is the same as stock and starts each feature jar beside it. The
-# feature jars (OWN_FEATURES: name and jar) replace no stock class.
+# feature jars (OWN_FEATURES: name and jar) replace no stock class:
+#   ClusterMapAaTouch.jar  the Android Auto touchpad cursor;
+#                          CLUSTERMAP_AA_TOUCH_CURSOR=1 (taps after a reboot:
+#                          the start jar then hands Android Auto the
+#                          cursor's touchscreen), the test log
+#                          CLUSTERMAP_AA_INPUT_LOG=1
 # All are added at every install, so a feature switched on in the green menu
 # needs no install; each does nothing while its own setting is off.
 # Builds of lsd.jxe they were checked against (OWN_JAVA_LSD_SIZES): A6/A7
@@ -2207,7 +2212,7 @@ fi
 # other unit the stock class may differ, which at worst stops Android Auto;
 # the install says so, and uninstalling takes them out again.
 OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771 43229093 58125000"
-OWN_FEATURES=
+OWN_FEATURES="touch:ClusterMapAaTouch.jar"
 OWN_LSD=`file_size /ifs/lsd.jxe`
 OWN_FITS=0
 for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
@@ -2239,7 +2244,7 @@ for OWN_F in start:ClusterMapStart.jar $OWN_FEATURES; do
 done
 if [ -n "$OWN_ADDED" ]; then
     if [ "$OWN_FITS" = 1 ]; then
-        echo "Own features: $OWN_ADDED added (checked against this unit's interface); each works once switched on in the green menu."
+        echo "Own features: $OWN_ADDED added (checked against this unit's interface); each works once switched on in the green menu (ClusterMap > ClusterMapTouchpad)."
     else
         echo "Own features: $OWN_ADDED added to TRY, this unit's interface is not checked yet ($TRAIN, lsd.jxe ${OWN_LSD:-unreadable} bytes). If Android Auto stops working, uninstall (ClusterMap > 4) and tell us. Please send the logs (green menu > Save logs)."
     fi
