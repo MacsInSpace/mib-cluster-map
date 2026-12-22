@@ -34,11 +34,12 @@ Green menu > ClusterMap > **ClusterMapSpeed**:
 | 12 / 13 | Red digits over the limit + 10: on / off |
 | 14 | Status and the log's last lines |
 
-1. Choose **1** or **2**, then connect the phone (or unplug it and plug
-   it in again) so the map is on the cockpit: the player reads the setting
-   when the phone connects. No reboot needed. With Audi's hardware decoder,
-   1 and 2 also switch it to drawing into memory
-   (`GAL_PLAYER_NVSS_DIRECT=0`), without which the badge cannot be drawn.
+1. Choose **1** or **2** with the phone connected and the map on the
+   cockpit: the badge shows within a few seconds, and the other entries
+   count at once too. No reboot needed. With Audi's hardware decoder, 1 and
+   2 also switch it to drawing into memory (`GAL_PLAYER_NVSS_DIRECT=0`),
+   without which the badge cannot be drawn; only when that changes does
+   the badge wait for the next phone connection (unplug, plug in again).
 2. If it is in the wrong place, pick the nearest corner (4-7), move it (8,
    9) and size it (10) until it sits where you want it, for example over the
    traffic sign. Each save writes one line to

@@ -39,7 +39,12 @@ import org.dsi.ifc.trafficregulation.TrafficSignInformationOnRoute;
  * 2. Our own listener on the stock DSITrafficRegulation service, the
  *    navigation's current sign (attribute 3): the sign's
  *    highestPrioritySpeedLimit, when it is a real limit (type 1, not a
- *    recommended speed; the sign's unit: 0 km/h, 1 mph).
+ *    recommended speed; the sign's unit: 0 km/h, 1 mph). Some units leave
+ *    that at -1 and give the limit only as sign types (trafficSignOne to
+ *    Three, highestPrioritySign saying which of them first), as the stock
+ *    navigation draws its icons: then the first speed limit sign there, in
+ *    the badge's unit; an end-of-limit sign is no limit. Every new sign
+ *    content is logged.
  * Each change of either, and which one is used, is logged. Subscribed again
  * every SUBSCRIBE_MS; every RETRY_MS while this or one of
  * CarSpeed's services is not up yet (the worker starts with the navigation,
@@ -107,6 +112,12 @@ public final class SpeedBadge implements Runnable,
 
     /* The current sign's limit, as the sign gives it; set from the DSI thread. */
     private volatile int signLimit, signUnit;
+    /* The last sign content logged. */
+    private String signSeen = "";
+    /* DSITrafficRegulation's sign types 2 to 28: a speed limit of this
+       (30 to 55 the same on a variable message sign, one fewer). */
+    private static final int[] SIGN_LIMITS = {5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85,
+            90, 95, 100, 110, 120, 130, 140, 150, 160, 200};
 
     /* What the state file says now. */
     private String written;
@@ -507,14 +518,47 @@ public final class SpeedBadge implements Runnable,
     /* SpeedLimitInfo: speedLimit, speedLimitType (1 a limit, 2 recommended), speedUnit (0 km/h, 1 mph). */
     public void updateCurrentTrafficSign(TrafficSignInformation sign, int valid) {
         int l = 0, u = 0;
+        String from = "none";
         try {
             if (sign != null && valid == 1) {
-                Object info = sign.getClass().getField("highestPrioritySpeedLimit").get(sign);
-                if (info != null) {
-                    Class c = info.getClass();
-                    if (c.getField("speedLimitType").getInt(info) == 1) {
-                        l = c.getField("speedLimit").getInt(info);
-                        u = c.getField("speedUnit").getInt(info);
+                Class sc = sign.getClass();
+                int info = -1, infoType = 0, infoUnit = 0;
+                Object o = sc.getField("highestPrioritySpeedLimit").get(sign);
+                if (o != null) {
+                    Class c = o.getClass();
+                    info = c.getField("speedLimit").getInt(o);
+                    infoType = c.getField("speedLimitType").getInt(o);
+                    infoUnit = c.getField("speedUnit").getInt(o);
+                }
+                int prio = field(sign, "highestPrioritySign");
+                int[] t = {field(sign, "trafficSignOne"), field(sign, "trafficSignTwo"), field(sign, "trafficSignThree")};
+                String seen = new StringBuffer(96).append("prio ").append(prio).append(", signs ").append(t[0])
+                        .append(' ').append(t[1]).append(' ').append(t[2]).append(" (sources ")
+                        .append(field(sign, "trafficSignOneSource")).append(' ').append(field(sign, "trafficSignTwoSource"))
+                        .append(' ').append(field(sign, "trafficSignThreeSource")).append("), speed limit ").append(info)
+                        .append(" type ").append(infoType).append(" unit ").append(infoUnit).toString();
+                if (!seen.equals(signSeen)) {
+                    signSeen = seen;
+                    log(cat("navigation sign content: ", seen));
+                }
+                if (infoType == 1 && info > 0) {
+                    l = info;
+                    u = infoUnit;
+                    from = "limit field";
+                } else {
+                    // the sign that comes first, then the others in order
+                    for (int k = 0; k < 4; k++) {
+                        int i = k == 0 ? prio - 1 : k - 1;
+                        if (i < 0 || i > 2 || k > 0 && i == prio - 1) {
+                            continue;
+                        }
+                        int v = signLimit(t[i]);
+                        if (v != 0) {
+                            l = v > 0 ? v : 0;
+                            u = unit == UNIT_MPH ? 1 : 0; // a sign's number is in the road's own unit
+                            from = v > 0 ? cat("sign type ", new Integer(t[i])) : cat("end sign ", new Integer(t[i]));
+                            break;
+                        }
                     }
                 }
             }
@@ -524,8 +568,37 @@ public final class SpeedBadge implements Runnable,
         if (l != signLimit || u != signUnit) {
             signLimit = l;
             signUnit = u;
-            log(new StringBuffer(48).append("navigation sign: ").append(l).append(u == 1 ? " mph" : " km/h")
-                    .append(l == 0 ? " (none)" : "").toString());
+            log(new StringBuffer(64).append("navigation sign: ").append(l).append(u == 1 ? " mph" : " km/h")
+                    .append(l == 0 ? " (none)" : "").append(", from ").append(from).toString());
+        }
+    }
+
+    /* A sign type's speed limit: above 0 a limit, -1 its end, 0 no speed sign
+       (or one without a number). */
+    static int signLimit(int type) {
+        if (type >= 2 && type <= 28) {
+            return SIGN_LIMITS[type - 2];
+        }
+        if (type >= 30 && type <= 55) {
+            return SIGN_LIMITS[type - 30];
+        }
+        if (type == 122) {
+            return 250;
+        }
+        if (type == 125) {
+            return 200;
+        }
+        if (type >= 60 && type <= 114 || type == 119 || type == 120 || type == 121 || type == 123 || type == 124) {
+            return -1;
+        }
+        return 0;
+    }
+
+    private static int field(Object o, String name) {
+        try {
+            return o.getClass().getField(name).getInt(o);
+        } catch (Throwable t) {
+            return 0;
         }
     }
 

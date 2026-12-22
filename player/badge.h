@@ -397,6 +397,106 @@ static void badge_read(uint64_t nowUs) {
     if (!had) LOG("speed badge: speed %d %s, limit %d", speed, unit == 2 ? "mph" : "km/h", limit);
 }
 
+/* One CLUSTERMAP_SPEED_BADGE* line from gal_dualscreen.conf; false for any
+ * other key. The player's start-up read and badge_conf_reload() share it. */
+static bool badge_conf_key(const char* key, const char* val) {
+    if (strncmp(key, "CLUSTERMAP_SPEED_BADGE", 22) != 0)
+        return false;
+    int v = atoi(val);
+    if (strcmp(key, "CLUSTERMAP_SPEED_BADGE") == 0) {
+        g_badgeOn = v == 1;                           /* 1: the speed badge over the map */
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_STYLE") == 0) {
+        if (v == BADGE_TEXT || v == BADGE_CIRCLE) g_badgeStyle = v;
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_SIZE") == 0) {
+        if (v == 0 || (v >= BADGE_MIN && v <= BADGE_MAX)) g_badgeSize = v;
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_LEFT") == 0) {
+        if (v >= -1 && v <= 1920) g_badgeLeft = v;
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_RIGHT") == 0) {
+        if (v >= -1 && v <= 1920) g_badgeRight = v;
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_TOP") == 0) {
+        if (v >= -1 && v <= 1080) g_badgeTop = v;
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_BOTTOM") == 0) {
+        if (v >= -1 && v <= 1080) g_badgeBottom = v;
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_RED") == 0) {
+        g_badgeRed = v != 0;                          /* 0: never red over the limit */
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_OVER") == 0) {
+        if (v >= 0 && v <= 100) g_badgeOver = v;
+    } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_OVER_COLOR") == 0) {
+        const char* h = val[0] == '#' ? val + 1 : val; /* RRGGBB, with or without # */
+        if (strlen(h) == 6 && strspn(h, "0123456789abcdefABCDEF") == 6)
+            g_badgeOverColor = (unsigned)strtoul(h, NULL, 16);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/* The settings change from the green menu while a phone is connected: every
+ * BADGE_CONF_US the config files' times and sizes are looked at, and when
+ * they changed the CLUSTERMAP_SPEED_BADGE* lines are read again (a line taken
+ * out goes back to its default) and the badge drawn anew. The files and their
+ * order are the player's start-up read's (opengl_gpu.cc). The decoder's own
+ * settings still count from the next phone connection. */
+#define BADGE_CONF_US 1000000ULL
+static const char* const kBadgeConfFiles[] = {
+    "/fs/sdb0/gal_dualscreen.conf",
+    "/fs/sda0/gal_dualscreen.conf",
+    "/tmp/gal_dualscreen.conf",
+    "/eso/lib/gal_dualscreen/gal_dualscreen.conf",
+    "./gal_dualscreen.conf",
+    NULL
+};
+static uint64_t g_badgeConfAtUs = 0, g_badgeConfSig = 0;
+
+static uint64_t badge_conf_sig() {
+    uint64_t sig = 0;
+    for (int i = 0; kBadgeConfFiles[i]; ++i) {
+        struct stat st;
+        if (stat(kBadgeConfFiles[i], &st) == 0)
+            sig = sig * 1000003ULL + (uint64_t)st.st_mtime * 131ULL + (uint64_t)st.st_size + (uint64_t)i;
+    }
+    return sig;
+}
+
+static void badge_conf_reload(uint64_t nowUs) {
+    if (g_badgeConfAtUs && nowUs - g_badgeConfAtUs < BADGE_CONF_US)
+        return;
+    g_badgeConfAtUs = nowUs;
+    uint64_t sig = badge_conf_sig();
+    if (g_badgeConfSig == 0 || sig == g_badgeConfSig) {
+        g_badgeConfSig = sig;                         /* the first look: as read at start */
+        return;
+    }
+    g_badgeConfSig = sig;
+    g_badgeOn = false; g_badgeStyle = BADGE_TEXT; g_badgeSize = 0;
+    g_badgeLeft = g_badgeRight = g_badgeTop = g_badgeBottom = -1;
+    g_badgeRed = true; g_badgeOver = 10; g_badgeOverColor = 0xCC0000u;
+    for (int i = 0; kBadgeConfFiles[i]; ++i) {
+        FILE* f = fopen(kBadgeConfFiles[i], "r");
+        if (!f) continue;
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            char* p = line;
+            while (*p == ' ' || *p == '\t') p++;
+            if (*p == '#') continue;
+            char* eq = strchr(p, '=');
+            if (!eq) continue;
+            *eq = '\0';
+            char* val = eq + 1;
+            while (*val == ' ' || *val == '\t') val++;
+            char* end = val + strlen(val) - 1;
+            while (end >= val && (*end == '\r' || *end == '\n' || *end == ' ' || *end == '\t'))
+                *end-- = '\0';
+            badge_conf_key(p, val);
+        }
+        fclose(f);
+    }
+    g_badgeShown.speed = -2;                          /* drawn anew, placed anew */
+    g_badgeWhere[0] = -1;
+    LOG("speed badge: settings read again: %s, %s, red %s (over +%d)", g_badgeOn ? "on" : "off",
+        g_badgeStyle == BADGE_CIRCLE ? "circle" : "text", g_badgeRed ? "on" : "off", g_badgeOver);
+}
+
 /* Render loop, after the video and the splash, before the swap. */
 static void badge_draw(int winW, int winH, uint64_t nowUs) {
     if (!g_badgeOn || g_badgeFailed || splash_active()) return;
