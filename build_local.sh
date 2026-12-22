@@ -6,6 +6,12 @@
 #   ./build_local.sh hook       only libgal_hook.so + libdmdt_flush.so
 #   ./build_local.sh player     only stream-player (builds ffmpeg-mini on first use)
 #   ./build_local.sh java       all host-built Java patch jars (host JDK 8 or newer)
+#   ./build_local.sh quick      as the first, without the Java checks: for a
+#                               card to try in the car; run the full build
+#                               before committing
+#
+# The Java checks are skipped when nothing they read changed since they last
+# passed (build/java-tests.ok); FORCE_TESTS=1 runs them anyway.
 #
 # Output: dist/sdcard/ (copy its CONTENTS to the SD card root) and a release zip in dist/.
 set -euo pipefail
@@ -130,6 +136,20 @@ build_player() {
   tail -1 "$ROOT/build/neon_audit.txt"
 }
 
+# One checksum over everything the Java checks read: the Java sources and
+# stubs, the checks and their fakes, the green menu and its switch list (the
+# key checks read them), StripFrames, this script and the JDK.
+java_test_inputs() {
+  ( cd "$ROOT" && {
+      { find java greenmenu tests -type f ! -name '*.class' \
+          \( -path 'java/*' -o -path 'greenmenu/*' -o -path 'tests/*_fakes/*' \
+             -o -name '*_logic_test.sh' -o -name 'rgd_bridge_test.sh' \) -print
+        printf '%s\n' scripts/menu_switch.sh tools/StripFrames.java build_local.sh
+      } | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum
+      java -version 2>&1
+    } ) | shasum | cut -d' ' -f1
+}
+
 build_java() {
   ASM_JAR=${ASM_JAR:-}
   if [ -z "$ASM_JAR" ]; then
@@ -176,18 +196,55 @@ build_java() {
   jar tf "$ROOT/build/A3JavaBootstrap.jar" |
     grep -qx 'de/audi/app/terminalmode/smartphone/androidauto2/AndroidAuto2ListenerDistributor.class' ||
     { echo "REJECTED: shared A3 listener replacement is missing"; exit 1; }
-  "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
-    { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
-  "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||
-    { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
-  # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
-  # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
-  LC_ALL=C "$ROOT/tests/vwwheelzoom_logic_test.sh" "$ROOT/build/ClusterMapVWWheelZoom.jar" >/dev/null 2>&1 ||
-    { echo "REJECTED: tests/vwwheelzoom_logic_test.sh failed"; exit 1; }
-  for t in wheelzoom wheelkeys mediatext telkey carkey softkeydpad; do
-    LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" >/dev/null 2>&1 ||
-      { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; }
+  if [ "${SKIP_JAVA_TESTS:-0}" = 1 ]; then
+    echo "Java checks skipped (quick build): run ./build_local.sh before committing"
+    rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"
+    return 0
+  fi
+  local stamp
+  stamp=$(java_test_inputs)
+  if [ "${FORCE_TESTS:-0}" != 1 ] && [ -f "$ROOT/build/java-tests.ok" ] &&
+     [ "$(cat "$ROOT/build/java-tests.ok")" = "$stamp" ]; then
+    echo "Java checks: nothing they read changed since they passed (FORCE_TESTS=1 runs them)"
+    rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"
+    return 0
+  fi
+  rm -f "$ROOT/build/java-tests.ok"
+  # The checks run side by side, each into its own log. gfxkeep, rgd_bridge
+  # and wheelzoom write the same files in /tmp (the CarPlay state and pid,
+  # the gfx log), so those three stay one after another in one chain. The
+  # wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR keys
+  # (Flux-Hub, #236-#238, #249): each has a logic test against fakes. The VW
+  # wheel zoom's test writes the same CarPlay state and pid, so it joins the chain.
+  TL=$(mktemp -d)
+  local -a tpid tname
+  (
+    "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" ||
+      { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
+    "$ROOT/tests/rgd_bridge_test.sh" ||
+      { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
+    LC_ALL=C "$ROOT/tests/wheelzoom_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" ||
+      { echo "REJECTED: tests/wheelzoom_logic_test.sh failed"; exit 1; }
+    LC_ALL=C "$ROOT/tests/vwwheelzoom_logic_test.sh" "$ROOT/build/ClusterMapVWWheelZoom.jar" ||
+      { echo "REJECTED: tests/vwwheelzoom_logic_test.sh failed"; exit 1; }
+  ) > "$TL/tmp-chain.log" 2>&1 &
+  tpid+=($!); tname+=(tmp-chain)
+  for t in wheelkeys mediatext telkey carkey softkeydpad; do
+    ( LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" ||
+        { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; } ) > "$TL/$t.log" 2>&1 &
+    tpid+=($!); tname+=("$t")
   done
+  tfail=0
+  for i in "${!tpid[@]}"; do
+    if ! wait "${tpid[$i]}"; then
+      tfail=1
+      grep REJECTED "$TL/${tname[$i]}.log" || echo "REJECTED: ${tname[$i]} failed"
+      echo "--- last lines of ${tname[$i]}:"; tail -20 "$TL/${tname[$i]}.log"
+    fi
+  done
+  rm -rf "$TL"
+  [ "$tfail" = 0 ] || exit 1
+  echo "$stamp" > "$ROOT/build/java-tests.ok"
   rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"
 }
 
@@ -294,12 +351,56 @@ package() {
   (cd "$S" && find . -type f | sort)
 }
 
+# One step into build/stage-NAME.log in the background; stage_wait prints
+# the logs in the order given, with each step's time, and fails if any did.
+# The hook and the player each have their own container; Java is built on
+# this machine, so the three overlap and "all" takes about as long as the
+# slowest of them.
+STAGE_START=$SECONDS
+declare -a stage_pid stage_name stage_t0
+stage() {
+  local name=$1; shift
+  stage_t0+=($SECONDS)
+  ( "$@" ) > "$ROOT/build/stage-$name.log" 2>&1 &
+  stage_pid+=($!); stage_name+=("$name")
+}
+stage_wait() {
+  local i rc fail=0 times=""
+  for i in "${!stage_pid[@]}"; do
+    rc=0; wait "${stage_pid[$i]}" || rc=$?
+    echo "===== ${stage_name[$i]}"
+    cat "$ROOT/build/stage-${stage_name[$i]}.log"
+    if [ "$rc" = 0 ]; then
+      times="$times ${stage_name[$i]} done by $((SECONDS - stage_t0[$i])) s;"
+    else
+      times="$times ${stage_name[$i]} FAILED;"; fail=1
+    fi
+  done
+  echo "===== times:$times total $((SECONDS - STAGE_START)) s"
+  [ "$fail" = 0 ] || { echo "REJECTED: a build step failed (its log is above)"; exit 1; }
+}
+
 case "$WHAT" in
   hook) build_hook ;;
   player) build_player ;;
   java) build_java ;;
-  all) build_hook; build_player; build_java; package ;;
+  all)
+    need_image   # once, so the two container steps do not both load it
+    stage hook build_hook
+    stage player build_player
+    stage java build_java
+    stage_wait
+    t=$SECONDS; package; echo "===== package: $((SECONDS - t)) s, total $((SECONDS - STAGE_START)) s" ;;
+  quick)
+    export SKIP_JAVA_TESTS=1
+    need_image
+    stage hook build_hook
+    stage player build_player
+    stage java build_java
+    stage_wait
+    t=$SECONDS; package; echo "===== package: $((SECONDS - t)) s, total $((SECONDS - STAGE_START)) s"
+    echo "===== quick build: the Java checks did not run; run ./build_local.sh before committing" ;;
   package) package ;;
   simtest) sh "$ROOT/tests/unit_sim/run.sh" "$ROOT/dist/sdcard" ;;
-  *) echo "usage: $0 [all|hook|player|java|package|simtest]"; exit 2 ;;
+  *) echo "usage: $0 [all|quick|hook|player|java|package|simtest]"; exit 2 ;;
 esac
