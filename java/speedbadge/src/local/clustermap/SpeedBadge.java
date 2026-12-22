@@ -10,7 +10,7 @@ import org.dsi.ifc.trafficregulation.TrafficSignInformation;
 import org.dsi.ifc.trafficregulation.TrafficSignInformationOnRoute;
 
 /**
- * mib-cluster-map: the speed badge's source on the AU57x K3663. Hands the
+ * mib-cluster-map: the speed badge's source on Audi's MHI2 units. Hands the
  * car's speed, the MMI's unit and the current speed limit to the stream
  * player, which draws the badge over the phone's map in the cockpit
  * (player/badge.h).
@@ -25,7 +25,7 @@ import org.dsi.ifc.trafficregulation.TrafficSignInformationOnRoute;
  *    navigation in DSIResponseContainer, read through reflection): true speed
  *    (GPS) in 2 km/h steps, about once a second while moving, every few
  *    seconds or not at all when stopped. CLUSTERMAP_SPEED_BADGE_SOURCE=nav
- *    uses only this.
+ *    uses only this. Where it cannot be read, the car's speed goes on alone.
  * When the car says it stands still (DSIGeneralVehicleStates 22) the speed
  * is 0, whatever the navigation knows.
  *
@@ -81,9 +81,12 @@ public final class SpeedBadge implements Runnable,
     private static Thread worker;
     private static long t0;
 
-    /* Reflection, found once. */
-    private Method instance, position;
+    /* Reflection, found once. navigation is null where the container has its
+       own getInstance (older units), else the Navigation's. */
+    private Method navigation, container, position;
     private Field speed;
+    private boolean navFailed;
+    private long navRetryAt;
 
     private final CarSpeed car = new CarSpeed();
     private final CarSign tsd = new CarSign();
@@ -215,7 +218,16 @@ public final class SpeedBadge implements Runnable,
     }
 
     private void poll(long now) throws Exception {
-        pollNav(now);
+        if (now >= navRetryAt) {
+            try {
+                pollNav(now);
+                navFailed = false;
+            } catch (Throwable t) { // no navigation to read: the car's own speed does not need it
+                navRetryAt = now + CONF_MS;
+                if (!navFailed) log(cat("navigation's speed not read: ", t));
+                navFailed = true;
+            }
+        }
 
         /* The car's speed, when the setting allows it: its last valid value. The
            car sends it only when it changes, so a steady speed sends nothing;
@@ -266,13 +278,23 @@ public final class SpeedBadge implements Runnable,
     }
 
     private void pollNav(long now) throws Exception {
-        if (instance == null) {
+        if (container == null) {
             Class c = Class.forName("de.audi.tghu.navi.app.command.DSIResponseContainer");
-            instance = c.getMethod("getInstance", new Class[0]);
             position = c.getMethod("getSoPosPosition", new Class[0]);
             speed = Class.forName("org.dsi.ifc.navigation.PosPosition").getField("speed");
+            try {
+                container = c.getMethod("getInstance", new Class[0]);
+            } catch (NoSuchMethodException newer) { // there the Navigation has it
+                Class n = Class.forName("de.audi.tghu.navi.app.Navigation");
+                navigation = n.getMethod("getInstance", new Class[0]);
+                container = n.getMethod("getDsiResponseContainer", new Class[0]);
+            }
         }
-        Object box = instance.invoke(null, new Object[0]);
+        Object nav = navigation == null ? null : navigation.invoke(null, new Object[0]);
+        if (navigation != null && nav == null) {
+            return; // not up yet, or a unit without navigation
+        }
+        Object box = container.invoke(nav, new Object[0]);
         Object pos = box == null ? null : position.invoke(box, new Object[0]);
         if (pos == null) {
             return;
@@ -453,10 +475,26 @@ public final class SpeedBadge implements Runnable,
         }
     }
 
+    /**
+     * The interface's framework, null while it is not up. The newer units
+     * (AU37x, AUG22, AU43x, AU62x, AU276) keep it in their widgets' base
+     * class, which the older ones do not have; there the navigation hands it
+     * out. SpeedPlace uses this too.
+     */
+    static Object framework() throws Exception {
+        Class widget;
+        try {
+            widget = Class.forName("de.esolutions.hmi.widgets.audi.base.AbstractWidget");
+        } catch (ClassNotFoundException older) {
+            return Class.forName("de.audi.tghu.navi.app.Navigation")
+                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+        }
+        return widget.getField("framework").get(null);
+    }
+
     /* A stock OSGi service by interface name, through the framework's own BundleContext. */
     static Object service(String name) throws Exception {
-        Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+        Object fw = framework();
         Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                 .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
         Class bcc = Class.forName("org.osgi.framework.BundleContext");

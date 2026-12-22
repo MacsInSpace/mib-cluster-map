@@ -33,9 +33,10 @@ import org.dsi.ifc.global.CarViewOption;
  * attribute 16 is the car's day or night design, which picks the badge's
  * colours.
  *
- * Both listener interfaces are implemented in full (15 and 26 methods), so
- * the providers can call any of them. Values come from the DSI threads and
- * are read by SpeedBadge's worker, hence volatile.
+ * Both listener interfaces are implemented in full (15 and 26 methods, the
+ * latter 29 on K1006, P5088, P5089 and P5098), so the providers can call any
+ * of them. Values come from the DSI threads and are read by SpeedBadge's
+ * worker, hence volatile.
  */
 public final class CarSpeed implements org.dsi.ifc.carvehiclestates.DSICarVehicleStatesListener,
         org.dsi.ifc.generalvehiclestates.DSIGeneralVehicleStatesListener {
@@ -251,4 +252,8 @@ public final class CarSpeed implements org.dsi.ifc.carvehiclestates.DSICarVehicl
     public void updateTLOViewOptions(TLOViewOptions o, int valid) { }
     public void updateEmergencyAssistVolLowering(int i, int valid) { }
     public void updateParkingBrake(boolean b, int valid) { }
+    /* Only some units' interface has these three. */
+    public void updateAppConnectTrigger(int i, int valid) { }
+    public void updateSTPState(int i, int valid) { }
+    public void updateAutomaticGearShiftTransMode(int i, int valid) { }
 }
