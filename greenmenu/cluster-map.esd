@@ -14,7 +14,7 @@
 #   ClusterMapTelKey     console TEL key opens CarPlay / Android Auto (AU57x)
 #   ClusterMapCalls      CarPlay calls: wheel keys answer / refuse, caller on the cockpit (AU57x)
 #   ClusterMapCarKey     hold the console CAR key to raise / lower the car (AU57x)
-#   ClusterMapSpeed      the speed over the map: on/off, type, place and size (AU57x)
+#   ClusterMapSpeed      the speed over the map: on/off, type, place and size
 #   ClusterMapHeaterKey  hold the console RADIO key for the auxiliary heater (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
@@ -611,7 +611,7 @@ screen ClusterMapSpeed ClusterMap
 
 keyValue
     value   String sys 0x00000000 0
-    label   "mib-cluster-map: the speed over the cockpit map (A6/A7)."
+    label   "mib-cluster-map: the speed over the cockpit map."
     poll    0
 
 keyValue

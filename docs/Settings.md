@@ -163,7 +163,8 @@ such Audi class). On
 any other unit (other Audis, VW, Skoda, SEAT) the install says it is a try:
 the stock Android Auto class they start from may differ there, which at
 worst stops Android Auto until the package is uninstalled. Logs from such a
-try (green menu > Save logs) let the firmware be added. The speed is the car's own speed where the car sends it (the data
+try (green menu > Save logs) let the firmware be added; what to send is in
+[Testers.md](Testers.md). The speed is the car's own speed where the car sends it (the data
 the MMI gives Audi's tablets), else the navigation's (true speed, in 2 km/h
 steps, about once a second, a little under the needle); `0` whenever the car
 stands still. No speed for 30 s and the badge goes. Drawn
