@@ -80,6 +80,10 @@ public final class SpeedBadge implements Runnable,
             HEARTBEAT_MS = 2000L, FRESH_MS = 30000L, CAR_FRESH_MS = 3000L, COMPARE_MS = 5000L,
             RATE_MS = 60000L;
     private static final int SIGN_ATTR = 3;        // DSITrafficRegulation ATTR_CURRENTTRAFFICSIGN
+    /* All stock's navigation subscribes with its traffic sign setting on: 2 the
+       country's speeds, 3 the current sign, 4 the signs ahead on the route.
+       2 and 4 are only logged, to see what the navigation sends. */
+    private static final int[] SIGN_ATTRS = {2, SIGN_ATTR, 4};
     private static final int UNIT_KMH = 1, UNIT_MPH = 2;
     private static final int SOURCE_SHOWN = 0, SOURCE_REAL = 1, SOURCE_NAV = 2;
     private static final Object LOCK = new Object(), FILE = new Object();
@@ -114,6 +118,9 @@ public final class SpeedBadge implements Runnable,
     private volatile int signLimit, signUnit;
     /* The last sign content logged. */
     private String signSeen = "";
+    /* What came from the navigation since the last subscribe, for the log. */
+    private volatile int signCalls, signInvalid, aheadCalls, countryCalls, signValid = -2;
+    private String aheadSeen = "", callsSeen = "";
     /* DSITrafficRegulation's sign types 2 to 28: a speed limit of this
        (30 to 55 the same on a variable message sign, one fewer). */
     private static final int[] SIGN_LIMITS = {5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85,
@@ -458,14 +465,29 @@ public final class SpeedBadge implements Runnable,
         }
         Class base = Class.forName("org.dsi.ifc.base.DSIBase");
         Class[] sig = new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")};
-        Object[] args = new Object[] {new Integer(SIGN_ATTR), this};
-        if (dsi == signDsi) {
-            base.getMethod("clearNotification", sig).invoke(dsi, args); // no second copy of us
+        for (int i = 0; i < SIGN_ATTRS.length; i++) {
+            Object[] args = new Object[] {new Integer(SIGN_ATTRS[i]), this};
+            if (dsi == signDsi) {
+                base.getMethod("clearNotification", sig).invoke(dsi, args); // no second copy of us
+            }
+            base.getMethod("setNotification", sig).invoke(dsi, args);
         }
-        base.getMethod("setNotification", sig).invoke(dsi, args);
         if (dsi != signDsi) {
             log(cat("limit: subscribed on ", dsi.getClass().getName()));
+        } else {
+            // what came since the last subscribe; the same again is not logged
+            String calls = new StringBuffer(96).append(signCalls).append(" current sign (").append(signInvalid)
+                    .append(" not valid), ").append(aheadCalls).append(" signs ahead, ").append(countryCalls)
+                    .append(" country speeds").toString();
+            if (!calls.equals(callsSeen)) {
+                callsSeen = calls;
+                log(cat("limit: subscribed again; from the navigation since: ", calls));
+            }
         }
+        signCalls = 0;
+        signInvalid = 0;
+        aheadCalls = 0;
+        countryCalls = 0;
         signDsi = dsi;
     }
 
@@ -519,6 +541,15 @@ public final class SpeedBadge implements Runnable,
     public void updateCurrentTrafficSign(TrafficSignInformation sign, int valid) {
         int l = 0, u = 0;
         String from = "none";
+        signCalls++;
+        if (valid != 1) {
+            signInvalid++;
+        }
+        if (valid != signValid) {
+            signValid = valid;
+            log(new StringBuffer(64).append("navigation sign: valid flag ").append(valid)
+                    .append(sign == null ? ", no sign" : "").toString());
+        }
         try {
             if (sign != null && valid == 1) {
                 Class sc = sign.getClass();
@@ -603,9 +634,38 @@ public final class SpeedBadge implements Runnable,
     }
 
     public void updateCountrySpeedInformation(RoadClassSpeedInfo[] info, int valid) {
+        countryCalls++;
     }
 
+    /* Only logged for now: each sign ahead as its types (by priority), the distance and time to it. */
     public void updateTrafficSignOnRoute(TrafficSignInformationOnRoute[] signs, int valid) {
+        aheadCalls++;
+        try {
+            StringBuffer b = new StringBuffer(160).append("valid ").append(valid).append(", ")
+                    .append(signs == null ? 0 : signs.length).append(" signs");
+            for (int i = 0; signs != null && i < signs.length && i < 5; i++) {
+                Object on = signs[i];
+                if (on == null) {
+                    continue;
+                }
+                Class c = on.getClass();
+                Object info = c.getField("info").get(on);
+                b.append(i == 0 ? ": " : "; ");
+                if (info != null) {
+                    b.append(field(info, "trafficSignOne")).append('/').append(field(info, "trafficSignTwo"))
+                            .append('/').append(field(info, "trafficSignThree"));
+                }
+                b.append(" at ").append(c.getField("distance").getLong(on)).append(" m, ")
+                        .append(c.getField("remainingTime").getLong(on)).append(" s");
+            }
+            String seen = b.toString();
+            if (!seen.equals(aheadSeen)) {
+                aheadSeen = seen;
+                log(cat("navigation signs ahead: ", seen));
+            }
+        } catch (Throwable t) {
+            log(cat("limit: signs ahead not read: ", t));
+        }
     }
 
     public void requestRoadClassSpeedInfoForCountryResult(RoadClassSpeedInfo[] info, int valid) {
