@@ -77,6 +77,16 @@ if [ "$AUTOJARS" -eq 0 ] && grep -q 'Xbootclasspath:\$BOOTCLASSPATH' "$LSD" &&
    awk -v j="$JXE_LINE" '$0 == j { f = 1 } END { exit f ? 0 : 1 }' "$LSD"; then
     JXECP=1
 fi
+# The menu installer owns this staging file and can remove it even if a
+# power cut left it behind before any change to lsd.sh.
+if [ "$NAME" = ClusterMapMenuDraft.jar ] && [ "$ACTION" != loaded ]; then
+    NEW=$NEW.$TAG
+    MENU_MARKER=$LSD_DIR/.aacluster_clustermenu_added
+    if [ "$JXECP" -ne 1 ] || [ ! -f "$MENU_MARKER" ] || [ -L "$MENU_MARKER" ]; then
+        echo "Use the cockpit menu installer to edit the AU57x startup for $NAME" >&2
+        exit 1
+    fi
+fi
 # AU37x layout (AUTOJARS=1): lsd.sh loads every jar in jars/ on BOOTCLASSPATH,
 # but lsd.jxe's classes win over those. The shared A3 bootstrap is the only
 # jar that replaces a stock class; feature modules are copied without edits.
@@ -411,7 +421,16 @@ case "$ACTION" in
             echo "$NAME is in $LSD_DIR/jars/, which this lsd.sh loads by itself."
             exit 0
         fi
-        if loaded; then echo "$NAME is already loaded; nothing to add."; exit 0; fi
+        if loaded; then
+            # A previous removal may have staged the edit without swapping it in.
+            if [ "$NAME" = ClusterMapMenuDraft.jar ] && [ -f "$NEW" ]; then
+                app_rw; WRITABLE=1
+                rm -f "$NEW"
+                sync
+            fi
+            echo "$NAME is already loaded; nothing to add."
+            exit 0
+        fi
         BEFORE=`wc -l < "$LSD"`
         if [ "$JXECP" -eq 1 ]; then
             app_rw; WRITABLE=1

@@ -41,7 +41,8 @@ HD1080=`sed -n 's/^CLUSTERMAP_1080P=\([01]\)[ 	]*$/\1/p' "$CONF" | tail -1`
 # sharper-map switch can have it writable at this moment, and remounting it
 # read-only under them fails their next write. While one of them is at
 # work (their .new files), wait for the next start of the player.
-if [ -e "$CONF.new" ] || [ -e /mnt/app/eso/hmi/lsd/lsd.sh.jar_new ]; then
+if [ -e "$CONF.new" ] || [ -e /mnt/app/eso/hmi/lsd/lsd.sh.jar_new ] ||
+   [ -e /mnt/app/eso/hmi/lsd/lsd.sh.jar_new.ClusterMapMenuDraft ]; then
     echo "window_fix: ${W}x${H} not written: an install is running" >> $LOG
     exit 1
 fi

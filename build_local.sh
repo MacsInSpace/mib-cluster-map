@@ -178,7 +178,7 @@ build_java() {
     { echo "REJECTED: shared A3 listener replacement is missing"; exit 1; }
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
-  "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||
+  "$ROOT/tests/rgd_bridge_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
   # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
   # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
@@ -213,10 +213,12 @@ package() {
   if [ -n "${CLUSTER_MENU_LSD_JAR:-}" ]; then
     LC_ALL=C grep -aq 'profile_check --cksum' "$ROOT/build/profile_check" ||
         { echo "REJECTED: rebuild profile_check from this tree (build_local.sh hook)"; exit 1; }
-    LC_ALL=C grep -aq 'K3663 AA/CP source menu with HUD: ready' "$ROOT/build/stream-player" ||
+    LC_ALL=C grep -aq -e '--restore-private-route' "$ROOT/build/stream-player" ||
         { echo "REJECTED: rebuild stream-player from this tree (build_local.sh player)"; exit 1; }
-    unzip -p "$D/carplay/ClusterMapGfxKeep.jar" local/clustermap/GfxKeep.class |
-        LC_ALL=C grep -aF 'returning HUD/cluster guidance to Audi' >/dev/null ||
+    LC_ALL=C grep -aq 'mode=private result=' "$ROOT/build/libgal_hook.so" ||
+        { echo "REJECTED: rebuild libgal_hook.so from this tree (build_local.sh hook)"; exit 1; }
+    unzip -p "$D/carplay/ClusterMapGfxKeep.jar" 'local/clustermap/GfxKeep$LinkedRgdJob.class' \
+        >/dev/null ||
         { echo "REJECTED: rebuild ClusterMapGfxKeep.jar from this tree (build_local.sh java)"; exit 1; }
     MENU_JAR=carplay/ClusterMapMenuDraft.jar
     java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \

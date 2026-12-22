@@ -11,6 +11,7 @@ LSD=$LSD_DIR/lsd.sh
 DEST=$LSD_DIR/jars/$NAME
 MARKER=$LSD_DIR/.aacluster_clustermenu_added
 STARTUP_BACKUP=$LSD.before_ClusterMapMenuDraft
+STARTUP_STAGE=$LSD.jar_new.${NAME%.jar}
 JXE=/ifs/lsd.jxe
 if [ -n "${LSD_JAR_TEST_APP:-}" ]; then JXE=$APP/ifs/lsd.jxe; fi
 
@@ -33,7 +34,7 @@ check_ownership()
 {
     [ ! -L "$MARKER" ] || refuse "the ownership marker is a symbolic link"
     [ ! -e "$MARKER" ] || [ -f "$MARKER" ] || refuse "unrecognized ownership marker"
-    for path in "$DEST" "$DEST.new" "$DEST.before_update" "$STARTUP_BACKUP"; do
+    for path in "$DEST" "$DEST.new" "$DEST.before_update" "$STARTUP_BACKUP" "$STARTUP_STAGE"; do
         [ ! -L "$path" ] || refuse "a menu overlay path is a symbolic link"
         [ ! -e "$path" ] || [ -f "$path" ] || refuse "a menu overlay path is not a regular file"
         if [ ! -f "$MARKER" ] && [ -f "$path" ]; then
@@ -108,15 +109,15 @@ remove()
     [ -e "$MARKER" ] || return 0
     [ -f "$MARKER" ] || refuse "unrecognized ownership marker"
     [ -r "$LSD_JAR" ] && [ -r "$LSD" ] || refuse "cannot check HMI startup"
-    REFS=`startup_refs` || refuse "cannot read HMI startup"
+    check_ownership
     if [ "$REFS" != 0 ]; then
         sh "$LSD_JAR" remove "$NAME" || refuse "could not remove the startup overlay"
         REFS=`startup_refs` || refuse "cannot verify HMI startup"
         [ "$REFS" = 0 ] || refuse "HMI startup still references the overlay; kept all overlay files"
     fi
     app_rw || refuse "could not remount the app partition"
-    if rm -f "$DEST" "$DEST.new" "$DEST.before_update" "$STARTUP_BACKUP" &&
-        rm -f "$MARKER" && sync; then
+    if rm -f "$DEST" "$DEST.new" "$DEST.before_update" "$STARTUP_BACKUP" "$STARTUP_STAGE" &&
+        sync && rm -f "$MARKER" && sync; then
         app_ro || refuse "could not remount the app partition read-only"
     else
         app_ro || :

@@ -23,6 +23,7 @@ Car support is a separate question: see
 |---|---|---|---|
 | <a id="aa-map"></a>Android Auto map on the cockpit | Supported trains | On by itself | |
 | <a id="carplay-map"></a>CarPlay map on the cockpit | [CarPlay cars](FAQ.md#carplay-cars) | On by itself where the iPhone library is known | |
+| <a id="k3663-map-source"></a>Choose the Audi or phone map from the cockpit menu | Audi A6/A7 C7.5 with MOST, `K3663` MU1425 | Experimental, off by default; [private SD build](ClusterMenu.md) | #345 |
 | <a id="map-off"></a>Cockpit map off/on without uninstalling | All | Green menu `ClusterMapAndroidAuto` > Android Auto map OFF / ON, or `GAL_DUALSCREEN_ENABLE=0` | #101 |
 | <a id="carplay-recenter"></a>CarPlay map recentred after it appears (test, not car-tested here) | CarPlay cars | `CLUSTERMAP_CARPLAY_RECENTER=1` | #290 |
 | <a id="carplay-off"></a>CarPlay stays stock (for a wireless adapter) | All | `CLUSTERMAP_CARPLAY=0` | #196, #207 |

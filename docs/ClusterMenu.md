@@ -6,13 +6,16 @@ adds **AA/CP** just below the factory **Map** row in both menus (with and withou
 active Audi guidance). **Map** runs the Audi action and asks the player to give
 the map back. **AA/CP** selects the active Android Auto or CarPlay picture when
 its player is ready and the cluster is in the Map view. `AA/CP *` marks a
-selection confirmed by the display manager. If the row is disabled because
-the cockpit is in Route Map or Compass, select **Map** first and reopen the menu.
+selection confirmed by the display manager. The row is visible but disabled
+when no eligible phone player is ready. If the cockpit is in Route Map or
+Compass, select **Map** first and reopen the menu.
 
 The private switch is limited to the K3663 layout: phone window 3, Audi map
 window 33 and context 73. Both inputs keep their existing H.264 and receiver
 modes, including CarPlay's buffered `--no-ack` mode. The switch suspends
 `GAL_PLAYER_REASSERT` for the lifetime of the private player instance.
+An explicit **Map** selection survives a player restart during the same
+CarPlay session. A new CarPlay session uses the normal phone-map default.
 
 With `GAL_NAV_RGD_STATE=1`, the HUD and cockpit turn guidance follow the
 confirmed map owner. **Map** hands guidance back to Audi and refreshes the
@@ -25,9 +28,11 @@ independent behavior.
 
 ## Build a private SD update
 
-The normal release build leaves out the draft. To include it in a private
-SD package, convert the stock K3663/MU1425 `lsd.jxe` using `jxe2jar.py`,
-then provide the resulting JAR and use JDK 17+ on the host:
+The normal release build excludes the overlay. The private overlay contains
+a locally patched OEM class from the stock `lsd.jxe`. Keep the stock input,
+the patched class, the generated JAR, and any SD package containing it private.
+For a private build, convert the stock K3663/MU1425 `lsd.jxe` using
+`jxe2jar.py`, then provide the resulting JAR and use JDK 17+ on the host:
 
 ```sh
 CLUSTER_MENU_LSD_JAR=/path/to/stock-lsd.jar ./build_local.sh all
@@ -58,7 +63,7 @@ is not replaced.
 If the map hook installs but the menu step fails, the update reports a
 partial install. Keep the card: correcting the reported error and running
 the update again can complete the overlay; Uninstall can remove an owned
-JAR even if its startup entry was never added.
+JAR and its staged startup edit even if the startup entry was never added.
 
 ## Generate or test the overlay on its own
 
@@ -75,8 +80,7 @@ Use a locally converted stock `lsd.jxe` from K3663/MU1425. The generator
 checks the exact stock `CombiScreenFactory.class` SHA-256, preserves its
 class version and changes only `kombiNavMenu` and `kombiNavMenuActiveRG`
 (screens 190141 and 190198). The bundled action classes target Java 1.2 bytecode.
-The generator refuses to overwrite an existing output.
-Do not publish the stock input or generated overlay. J9 loading, rendering
+The generator refuses to overwrite an existing output. J9 loading, rendering
 and cursor behavior on the physical cluster have not been tested.
 
 Run the host check with the overlay first on the classpath (`;` instead of
@@ -106,7 +110,9 @@ Widget ID `5` is not bound to choice model `40112`. Only the factory Map row
 dispatches OEM choice `2`. A local player worker serializes source commands;
 the HMI waits for the observed source off its event thread. If the player
 cannot confirm a display mutation, it stops accepting source commands for that
-player instance.
+player instance. Recovery checks the current bindings and the MAIN and camera
+views. If it cannot verify a return to the Audi binding, the player reports an
+unconfirmed exit so the supervisor cannot treat the stop as clean.
 
 The physical check is **AA → Audi → AA** and **CarPlay → Audi → CarPlay**, each
 in one phone session, including a wait on the Audi map with the main MMI view

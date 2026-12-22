@@ -26,6 +26,7 @@
 #define DMDT_PATH            "/eso/bin/apps/dmdt"
 #define DMDT_LIBRARY_PATH    "LD_LIBRARY_PATH=/eso/lib:/lib:/usr/lib"
 #define DMDT_CONFIG_DIR      "IPL_CONFIG_DIR=/etc/eso/production"
+#define PRIVATE_ROUTE        "/tmp/k3663-cluster-route"
 /* Same list the player uses: dmdt output to a pipe is lost without it. */
 #define DMDT_FLUSH_PRELOAD   "LD_PRELOAD=/eso/lib/gal_dualscreen/libdmdt_flush.so:/mnt/app/eso/lib/gal_dualscreen/libdmdt_flush.so:/mnt/app/eso/lib/libdmdt_flush.so:/fs/sdb0/lib/libdmdt_flush.so:/fs/sda0/lib/libdmdt_flush.so"
 
@@ -40,6 +41,7 @@ static pthread_mutex_t g_restore_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int g_restore_busy = 0;
 
 static void block_all_signals(void);
+static int open_player_log(void);
 
 /*
  * A regular file, and nothing else.
@@ -200,6 +202,62 @@ static int run_helper(const char *path, char *argv[], char *envp[], int timeout_
     return status >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+#ifdef __QNX__
+static int uses_private_route(void)
+{
+    const gal_secondary_config *cfg = gal_hook_config();
+    const char *layouts = getenv("GAL_VC_LAYOUTS");
+    FILE *startup;
+    char line[256];
+    int found = 0;
+    if (access(PRIVATE_ROUTE, F_OK) == 0) return 1;
+    if (cfg->context_id != 73u || cfg->vc_display != 4u || cfg->displayable_id != 3u ||
+        cfg->restore_displayable_id != 33u || (layouts && *layouts) ||
+        access("/mnt/app/eso/hmi/lsd/.aacluster_clustermenu_added", F_OK) != 0 ||
+        access("/mnt/app/eso/hmi/lsd/jars/ClusterMapMenuDraft.jar", R_OK) != 0)
+        return 0;
+    startup = fopen("/mnt/app/eso/hmi/lsd/lsd.sh", "r");
+    if (!startup) return 0;
+    while (fgets(line, sizeof(line), startup)) {
+        if (strcmp(line, "BOOTCLASSPATH=\"$BOOTCLASSPATH:/eso/hmi/lsd/jars/ClusterMapMenuDraft.jar\"\n") == 0) {
+            found = 1;
+            break;
+        }
+    }
+    fclose(startup);
+    return found;
+}
+
+static void restore_private_route(const char *reason)
+{
+    const char *bin = find_player_binary();
+    char *argv[] = { (char *)"stream-player", (char *)"--restore-private-route",
+                     (char *)vc_stream_out_url(), NULL };
+    char *envp[] = {
+        (char *)DMDT_CONFIG_DIR,
+        (char *)"LD_LIBRARY_PATH=/proc/boot:/lib:/lib/dll:/usr/lib:/mnt/app/root/lib-target:/mnt/app/usr/lib:/mnt/app/armle/lib:/mnt/app/armle/lib/dll:/mnt/app/armle/usr/lib:/eso/lib:/mnt/app/eso/lib:/fs/sdb0/lib",
+        (char *)"PATH=/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/eso/bin:/mnt/app/eso/bin:/fs/sdb0/bin:/mnt/app/navigation",
+        NULL
+    };
+    int log_fd, status = -1;
+    pid_t pid;
+    if (access(PRIVATE_ROUTE, F_OK) != 0) return;
+    log_fd = open_player_log();
+    if (bin) {
+        pid = spawn_clean(bin, argv, envp, log_fd, log_fd);
+        if (pid > 0 && !wait_child(pid, 4000, &status)) {
+            kill(pid, SIGKILL);
+            (void)wait_child(pid, 500, &status);
+        }
+    }
+    if (log_fd >= 0) close(log_fd);
+    int verified = status >= 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
+                   access(PRIVATE_ROUTE, F_OK) != 0 && errno == ENOENT;
+    gal_hook_logf("event=player.display_restore reason=%s mode=private result=%s", reason,
+                  verified ? "verified" : "unconfirmed");
+}
+#endif
+
 /*
  * GAL_VC_LAYOUTS (the player documents it): put every listed context back to
  * its stock windows. Returns how many dc runs succeeded, or -1 when the key
@@ -255,6 +313,12 @@ static void restore_display_sync(const char *reason)
     int rc_sc;
     int rc_layouts;
 
+#ifdef __QNX__
+    if (uses_private_route()) {
+        restore_private_route(reason);
+        return;
+    }
+#endif
     (void)snprintf(context, sizeof context, "%u", cfg->context_id);
     (void)snprintf(displayable, sizeof displayable, "%u", cfg->restore_displayable_id);
     (void)snprintf(display, sizeof display, "%u", cfg->vc_display);
@@ -267,6 +331,7 @@ static void restore_display_sync(const char *reason)
 
 typedef struct restore_request {
     unsigned long generation;
+    int private_route;
     char reason[32];
 } restore_request;
 
@@ -278,11 +343,16 @@ static void *restore_thread(void *arg)
     pthread_mutex_lock(&g_restore_lock);
     /* Re-checked here, not at dispatch: a player may have been spawned while
      * this request waited, and then the display is already its business. */
-    if (req->generation == g_player_generation)
-        restore_display_sync(req->reason);
-    else
+    if (req->generation == g_player_generation) {
+#ifdef __QNX__
+        if (req->private_route) restore_private_route(req->reason);
+        else
+#endif
+            restore_display_sync(req->reason);
+    } else {
         gal_hook_logf("event=player.display_restore reason=%s result=skipped cause=player_replaced fix=orphan_restore",
                       req->reason);
+    }
     g_restore_busy = 0;
     pthread_mutex_unlock(&g_restore_lock);
     free(req);
@@ -295,7 +365,7 @@ static void *restore_thread(void *arg)
  * accepts sockets and issues focus writes, so it must not wait here. Only
  * for a player that could not restore the map itself: killed, or crashed.
  */
-static void restore_display_async(const char *reason)
+static void restore_display_async(const char *reason, int private_route)
 {
     pthread_attr_t attr;
     pthread_t thread;
@@ -315,6 +385,7 @@ static void restore_display_async(const char *reason)
         return;
     }
     req->generation = g_player_generation;
+    req->private_route = private_route;
     (void)snprintf(req->reason, sizeof req->reason, "%s", reason);
     (void)pthread_attr_init(&attr);
     (void)pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
@@ -379,6 +450,17 @@ static int kill_own_players(void)
     return readable != 0 ? killed : -1;
 }
 
+static void restore_orphan_display(void)
+{
+#ifdef __QNX__
+    if (uses_private_route()) {
+        restore_display_async("orphan_killed", 1);
+        return;
+    }
+#endif
+    restore_display_sync("orphan_killed");
+}
+
 /*
  * fix=orphan_restore. Only our own player (kill_own_players); slay by name
  * only where process paths cannot be read. slay exits with the number of
@@ -400,7 +482,7 @@ static void kill_orphan_players(void)
     if (killed >= 0) {
         if (killed != 0)
             gal_hook_logf("event=player.orphan_check killed=%d match=path fix=orphan_restore", killed);
-        if (killed > 0) restore_display_sync("orphan_killed");
+        if (killed > 0) restore_orphan_display();
         return;
     }
     for (i = 0; paths[i] != NULL; ++i)
@@ -413,7 +495,7 @@ static void kill_orphan_players(void)
     killed = run_helper(path, argv, envp, 1000);
     if (killed != 0)
         gal_hook_logf("event=player.orphan_check killed=%d fix=orphan_restore", killed);
-    if (killed > 0) restore_display_sync("orphan_killed");
+    if (killed > 0) restore_orphan_display();
 }
 
 static int open_player_log(void)
@@ -560,17 +642,26 @@ void vc_player_stop(void)
 void vc_player_stop_wait(int grace_ms)
 {
     if (g_player_pid > 0) {
-        int status;
+        int status = -1;
         int i;
         int use_wait = hook_fix_enabled(HOOK_FIX_PLAYER_LOG);
+        int private_route = 0;
+        int reaped = 0;
+#ifdef __QNX__
+        private_route = uses_private_route();
+#endif
         long long t0 = mono_ms();
         gal_hook_logf("event=player.stop pid=%ld action=SIGTERM grace_ms=%d", (long)g_player_pid, grace_ms);
         kill(g_player_pid, SIGTERM);
-        if (use_wait) {
+        if (use_wait || private_route) {
             if (wait_child(g_player_pid, grace_ms, &status)) {
-                gal_hook_logf("event=player.stop pid=%ld result=clean_exit elapsed_ms=%lld",
-                              (long)g_player_pid, mono_ms() - t0);
+                int clean = !private_route || (status >= 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+                gal_hook_logf("event=player.stop pid=%ld result=%s elapsed_ms=%lld",
+                              (long)g_player_pid, clean ? "clean_exit" : "unconfirmed_exit", mono_ms() - t0);
                 g_player_pid = -1;
+#ifdef __QNX__
+                if (!clean) restore_display_async("private_player_exit", 1);
+#endif
                 return;
             }
         } else {
@@ -587,8 +678,9 @@ void vc_player_stop_wait(int grace_ms)
         gal_hook_logf("event=player.stop pid=%ld action=SIGKILL elapsed_ms=%lld",
                       (long)g_player_pid, mono_ms() - t0);
         kill(g_player_pid, SIGKILL);
-        if (use_wait) {
-            if (!wait_child(g_player_pid, 100, &status))
+        if (use_wait || private_route) {
+            reaped = wait_child(g_player_pid, 100, &status);
+            if (!reaped)
                 gal_hook_logf("event=player.stop result=unreaped pid=%ld", (long)g_player_pid);
         } else {
             for (i = 0; i < 2; ++i) {
@@ -603,8 +695,10 @@ void vc_player_stop_wait(int grace_ms)
         g_player_pid = -1;
         /* Emergency DMDT restore if player had to be forcefully terminated */
 #ifdef __QNX__
-        if (hook_fix_enabled(HOOK_FIX_ORPHAN_RESTORE))
-            restore_display_async("player_sigkill");
+        if (private_route) {
+            if (reaped) restore_display_async("private_player_sigkill", 1);
+        } else if (hook_fix_enabled(HOOK_FIX_ORPHAN_RESTORE))
+            restore_display_async("player_sigkill", 0);
         else if (getenv("GAL_VC_LAYOUTS") != NULL)
             restore_display_sync("player_sigkill");
         else {
@@ -635,6 +729,14 @@ int vc_player_is_running(void)
     ret = waitpid(g_player_pid, &status, WNOHANG);
     if (ret == 0) return 1; /* Process is still active */
 
+#ifdef __QNX__
+    if (uses_private_route()) {
+        if (ret < 0 && (errno == EINTR || (errno == ECHILD && kill(g_player_pid, 0) == 0)))
+            return 1;
+        if (ret != g_player_pid || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            restore_display_async("private_player_died", 1);
+    }
+#endif
     /* Process has terminated or no longer exists; clean up state */
     g_player_pid = -1;
     return 0;
@@ -665,8 +767,11 @@ int vc_player_poll(void)
 #ifdef __QNX__
         /* fix=orphan_restore: a crashed or -9 killed player leaves the
          * Kombi context on its closed window ("starting map view"). */
-        if (!clean && hook_fix_enabled(HOOK_FIX_ORPHAN_RESTORE))
-            restore_display_async("player_died");
+        if (!clean) {
+            int private_route = uses_private_route();
+            if (private_route || hook_fix_enabled(HOOK_FIX_ORPHAN_RESTORE))
+                restore_display_async("player_died", private_route);
+        }
 #else
         (void)clean;
 #endif

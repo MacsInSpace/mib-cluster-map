@@ -370,6 +370,7 @@ case "`cat /net/rcc/dev/shmem/version.txt`" in
             MENU_LSD=/mnt/app/eso/hmi/lsd
             : > "$MENU_LSD/.aacluster_clustermenu_added"
             echo partial > "$MENU_LSD/jars/ClusterMapMenuDraft.jar.new"
+            echo partial > "$MENU_LSD/lsd.sh.jar_new.ClusterMapMenuDraft"
         fi ;;
 esac
 : > "$PKG/UNINSTALL.txt"; run_update partial; rm -f "$PKG/UNINSTALL.txt"

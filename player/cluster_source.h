@@ -10,6 +10,27 @@ namespace cluster_source {
 enum { port = 19824, query = '?', audi = 'A', phone = 'P', unavailable = '-' };
 // The HUD bridge polls this cached ownership state without running dmdt.
 enum { hud_query = 'H', hud_android_auto = 'a', hud_carplay = 'c' };
+enum { route_unresolved_exit = 4 };
+
+// The CarPlay controller keeps this generation across consumer/codec restarts,
+// and advances it after teardown. Require complete lines from its status file.
+inline bool carplay_session(const char* status, unsigned long long& generation) {
+    unsigned ready, desired;
+    int used = 0;
+    if (sscanf(status, "gen2=1\ncontrol_session=%llu\ncommand_ready=%u\nprojection_desired=%u%n",
+               &generation, &ready, &desired, &used) != 3 || status[used] != '\n')
+        return false;
+    if (desired != 1) generation = 0;
+    return true;
+}
+
+enum CarPlayStart { select_phone, keep_audi, wait_for_session };
+
+inline CarPlayStart carplay_start(unsigned long long saved, bool observed, unsigned long long session) {
+    if (!saved) return select_phone;
+    if (!observed || !session) return wait_for_session;
+    return session == saved ? keep_audi : select_phone;
+}
 
 inline bool supports_input(const char* url, bool no_ack) {
     // carplay_cluster.sh starts the buffered, no-ACK player on this endpoint.
@@ -33,6 +54,7 @@ inline bool parse_view(char* text, View& view) {
     view = View{-1, -1, -1, false};
     int displays = -1, screen = -1;
     unsigned seen = 0;
+    bool main_windows = false;
     char* save = NULL;
     for (char* line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
         int value, used = 0;
@@ -49,7 +71,11 @@ inline bool parse_view(char* text, View& view) {
             if (context != -1) return false;
             context = value;
         } else if (sscanf(line, " %d (%n", &value, &used) == 1 && used) {
-            if (screen == 0 && value == 17) view.main_camera = true; // DISPLAYABLE_REAR_VIEW_CAM
+            if (screen == 0) {
+                if (view.main < 0 || value < 0) return false;
+                main_windows = true;
+                if (value == 17) view.main_camera = true; // DISPLAYABLE_REAR_VIEW_CAM
+            }
             if (screen == 1 && view.cluster >= 0) {
                 // A multi-window layout is not ours to replace.
                 if (value < 0) return false;
@@ -57,7 +83,7 @@ inline bool parse_view(char* text, View& view) {
             }
         }
     }
-    return displays == 2 && seen == 3 && view.main >= 0 && view.cluster >= 0;
+    return displays == 2 && seen == 3 && main_windows && view.cluster >= 0;
 }
 
 inline int context_window(char* text, unsigned context) {
@@ -92,56 +118,164 @@ inline char observed(const View& view, unsigned context, unsigned stock_window, 
     return unavailable;
 }
 
-// All display changes run in the same worker. A partial write closes its
-// authority for this player lifetime, including automatic cleanup.
+// One worker owns all private display changes. The journal stores only the
+// authority earned at each step, and is written before starting a mutation.
 class Route {
 public:
-    enum RestoreResult { skipped, restored, uncertain };
+    enum State {
+        none = '0', claim_pending = '1', phone_owned = '2', restore_pending = '3',
+        stock_bound = '4', select_pending = '5', stock_selected = '6', reselect_pending = '7'
+    };
+    enum Mutation { not_started, acknowledged, unconfirmed };
+    enum RestoreResult { clean, restored, unresolved };
     typedef bool (*Read)(View&);
-    typedef bool (*Write)(char, int);
-    typedef RestoreResult (*RestoreInactive)(const View&);
+    typedef int (*Binding)();
+    typedef Mutation (*Change)(char);
+    typedef Mutation (*Select)();
+    typedef bool (*Record)(State);
 
-    Route(unsigned context, unsigned stock_window, unsigned phone_window, Read read, Write write,
-          RestoreInactive restore_inactive)
-        : context_(context), stock_(stock_window), phone_(phone_window), read_(read), write_(write),
-          restore_inactive_(restore_inactive), held_(false), owns_phone_(false) {}
+    Route(unsigned context, unsigned stock_window, unsigned phone_window, Read read, Binding binding,
+          Change change, Select select, Record record, State initial)
+        : context_(context), stock_(stock_window), phone_(phone_window), read_(read), binding_(binding),
+          change_(change), select_(select), record_(record), state_(initial), held_(false) {}
 
-    char request(char target, bool closing = false) {
-        if (held_ || (closing && !owns_phone_)) return unavailable;
+    char request(char target, bool* audi_selected = NULL) {
+        if (audi_selected) *audi_selected = false;
+        if (held_) return unavailable;
         View before;
-        if (!read_(before)) return unavailable;
-        if (target == audi && owns_phone_ && before.cluster != (int)context_ &&
-            main_allows_switch(before, context_)) {
-            RestoreResult restored_binding = restore_inactive_(before);
-            if (restored_binding == restored) owns_phone_ = false;
-            if (restored_binding == uncertain) held_ = true;
-            return unavailable; // no active Map picture to report
+        if (!read_safe(before)) return unavailable;
+        if (target == query) {
+            char current = source(before);
+            return current == phone && state_ != phone_owned ? (char)unavailable : current;
         }
-        char current = source(before);
-        if (current == audi) owns_phone_ = false;
-        if (current == phone && !owns_phone_) return unavailable;
-        if (current == unavailable || target == query || target == current) return current;
+
+        if (target == audi && state_ == phone_owned) {
+            if (restore() == unresolved) return state_ == phone_owned ? (char)unavailable : hold();
+            if (audi_selected) *audi_selected = true;
+            return last_stock_visible_ ? audi : unavailable;
+        }
         if (target != audi && target != phone) return unavailable;
 
-        View after;
-        if (!write_(target, before.main) || !read_(after) || after.main != before.main || source(after) != target) {
-            held_ = true;
+        int binding = binding_();
+        View fresh;
+        if (!read_safe(fresh) || before.main != fresh.main) return unavailable;
+        char current = source(fresh);
+        if (current == phone && state_ == phone_owned && binding == (int)phone_) return phone;
+        if (binding != (int)stock_ || !stock_visible_or_inactive(fresh)) return unavailable;
+        if (state_ == phone_owned && !save(none)) return hold();
+        if (target == audi) {
+            if (audi_selected) *audi_selected = true;
+            return current;
+        }
+        if (current != audi || before.cluster != (int)context_) return unavailable;
+
+        if (!save(claim_pending)) return hold();
+        Mutation changed = change_(phone);
+        if (changed == not_started) {
+            if (!save(none)) return hold();
             return unavailable;
         }
-        owns_phone_ = target == phone;
-        return target;
+        if (changed != acknowledged || !confirm(phone_owned)) return hold();
+        View after;
+        if (!read_safe(after) || after.main != fresh.main || after.cluster != (int)context_ ||
+            select_() != acknowledged || !read_safe(after) || after.main != fresh.main || source(after) != phone)
+            return hold();
+        return phone;
+    }
+
+    // This is read-only apart from retiring ownership. An inactive Map view
+    // alone does not say whether OEM replaced its binding.
+    bool observe_stock() {
+        if (state_ != phone_owned || held_ || binding_() != (int)stock_) return false;
+        View view;
+        if (!read_(view) || view.main == (int)context_ ||
+            (view.cluster == (int)context_ && view.window != (int)stock_)) return false;
+        if (!save(none)) hold();
+        return true;
+    }
+
+    RestoreResult restore() {
+        last_stock_visible_ = false;
+        if (state_ == none) return clean;
+        int binding = binding_();
+        View before;
+        if (!read_safe(before)) return unresolved;
+
+        if (state_ == phone_owned && binding == (int)phone_) {
+            if (!save(restore_pending)) return unresolved;
+            Mutation changed = change_(audi);
+            if (changed == not_started) {
+                confirm(phone_owned);
+                return unresolved;
+            }
+            if (changed != acknowledged || !confirm(stock_bound)) return unresolved;
+            binding = binding_();
+            View after;
+            if (!read_safe(after) || before.main != after.main) return unresolved;
+            before = after;
+        }
+        if (binding != (int)stock_) return unresolved;
+
+        // A failed/unknown SC can leave the encoder pointing at the old
+        // picture even when the table lists 33. Only a fresh, positive mismatch
+        // (stock table, active phone) authorizes one guarded reconciliation.
+        if (before.cluster == (int)context_) {
+            if (state_ == reselect_pending) return unresolved;
+            bool retry = state_ == select_pending;
+            if (retry && source(before) != phone) return unresolved;
+            if (state_ == stock_bound || state_ == restore_pending || retry) {
+                State staged = state_;
+                if (!save(retry ? reselect_pending : select_pending)) return unresolved;
+                Mutation selected = select_();
+                if (selected == not_started) confirm(staged);
+                if (selected != acknowledged || !confirm(stock_selected)) return unresolved;
+                View after;
+                if (!read_safe(after) || before.main != after.main) return unresolved;
+                before = after;
+            }
+        }
+        if (!stock_visible_or_inactive(before) || !save(none)) return unresolved;
+        last_stock_visible_ = source(before) == audi;
+        return restored;
     }
 
     bool held() const { return held_; }
-    char hud_source(char provider) const { return owns_phone_ && !held_ ? provider : (char)unavailable; }
+    RestoreResult recover_previous() {
+        RestoreResult result = restore();
+        held_ = result == unresolved;
+        return result;
+    }
+    bool watches_binding() const { return state_ == phone_owned && !held_; }
+    char hud_source(char provider) const { return watches_binding() ? provider : (char)unavailable; }
 
 private:
+    bool read_safe(View& view) const {
+        return read_(view) && main_allows_switch(view, context_) &&
+               (view.cluster != (int)context_ || source(view) != unavailable);
+    }
+    bool stock_visible_or_inactive(const View& view) const {
+        return view.cluster != (int)context_ || source(view) == audi;
+    }
     char source(const View& view) const { return observed(view, context_, stock_, phone_); }
+    char hold() { held_ = true; return unavailable; }
+    bool save(State state) {
+        if (!record_(state)) return false;
+        state_ = state;
+        return true;
+    }
+    bool confirm(State state) {
+        state_ = state; // confirmed in this process even if recording failed
+        return record_(state);
+    }
     unsigned context_, stock_, phone_;
     Read read_;
-    Write write_;
-    RestoreInactive restore_inactive_;
-    bool held_, owns_phone_;
+    Binding binding_;
+    Change change_;
+    Select select_;
+    Record record_;
+    State state_;
+    bool held_;
+    bool last_stock_visible_ = false;
 };
 
 } // namespace cluster_source

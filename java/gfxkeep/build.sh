@@ -36,7 +36,9 @@ if [ -z "$ASM_JAR" ]; then
   done
 fi
 [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
-OURS=('de/audi/tghu/navi/app/cluster/UpdateGfxState.class' 'local/clustermap/GfxKeep.class' 'local/clustermap/ManeuverMapper.class' 'local/clustermap/SideStreets.class')
+OURS=('de/audi/tghu/navi/app/cluster/UpdateGfxState.class'
+      'local/clustermap/GfxKeep.class' 'local/clustermap/GfxKeep$LinkedRgdJob.class' 'local/clustermap/GfxKeep$RgdUpdate.class'
+      'local/clustermap/ManeuverMapper.class' 'local/clustermap/SideStreets.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }
@@ -60,8 +62,10 @@ else
     else
         echo "Compiling with the host javac --release 8, then frames stripped to version 46"
         javac --release 8 -nowarn -encoding UTF-8 -d "$T/classes" "${SRCS[@]}"
+        mkdir -p "$T/strip"
+        javac -cp "$ASM_JAR" -d "$T/strip" "$ROOT/tools/StripFrames.java"
         for c in "${OURS[@]}"; do
-            java -cp "$ASM_JAR:$ROOT/tools" StripFrames "$T/classes/$c"
+            java -cp "$ASM_JAR:$T/strip" StripFrames "$T/classes/$c"
         done
         HOW="host javac, frames stripped"
     fi

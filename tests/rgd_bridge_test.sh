@@ -11,11 +11,14 @@
 #     zero-state grace, no direct DDP2 writes unless CLUSTERMAP_RGD_PATH=direct,
 #     and the reader staying off without GAL_NAV_RGD_STATE=1.
 #  3. Cockpit menu: confirmed AA/CarPlay source, OEM handback, provider
-#     mismatch, and player loss against a local mock player.
+#     mismatch, and player loss against a local mock player and a queued HMI.
 # Uses the unit's /tmp file names on the host, saved and put back.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-"$ROOT/java/gfxkeep/build.sh" "$ROOT/build" >/dev/null
+JAR=${1:-"$ROOT/build/ClusterMapGfxKeep.jar"}
+if [ "$#" -eq 0 ]; then
+    "$ROOT/java/gfxkeep/build.sh" "$ROOT/build" >/dev/null
+fi
 
 T=$(mktemp -d)
 SAVED_FILES="/tmp/clustermap-rgd.state /tmp/clustermap-rgd.disabled /tmp/clustermap-gfxstate.log /tmp/clustermap-gfxkeep-off /tmp/mibr-carplay111.state /tmp/carplay_cluster.pid /tmp/gal_dualscreen.conf"
@@ -162,15 +165,23 @@ public class TestMapper {
     }
 }
 EOF
-javac -cp "$ROOT/build/ClusterMapGfxKeep.jar" -d "$T" "$T/TestMapper.java"
-java -cp "$ROOT/build/ClusterMapGfxKeep.jar:$T" TestMapper
+javac -cp "$JAR" -d "$T" "$T/TestMapper.java"
+java -cp "$JAR:$T" TestMapper
 
 # 2. Deterministic GfxKeep StockBridge, re-assert, reroute hold, end=1, and auto-fallback test
 mkdir -p "$T/stockfakes" "$T/rgdrun"
 cat > "$T/stockfakes/State.java" <<'EOF'
 package de.audi.tghu.navi.app;
+import de.audi.atip.hmi.event.EventDispatcher;
+import org.dsi.ifc.komoview.RouteInfoElement;
 
 public final class State {
+    public static boolean checkDispatch;
+    public static int offHmiWrites;
+    public static void hudWrite() {
+        if (checkDispatch && !EventDispatcher.INSTANCE.isDispatchThread()) offHmiWrites++;
+    }
+
     public static int view = 2;
     public static boolean simulateConfirmFrame5 = true;
     public static int frame5Req = 0;
@@ -190,6 +201,7 @@ public final class State {
     public static int directManeuverCalls = 0;
     public static String lastDirectCell1 = "";
     public static int directFrame5Req = -1;
+    public static RouteInfoElement[] lastKomo;
 }
 EOF
 
@@ -198,6 +210,7 @@ package de.audi.tghu.navi.app;
 import de.audi.atip.base.IFrameworkAccess;
 import de.audi.tghu.navi.app.cluster.ClusterService;
 import de.audi.tghu.navi.app.cluster.GfxStreamController;
+import org.dsi.ifc.komoview.RouteInfoElement;
 
 public final class Navigation {
     private static final Navigation INSTANCE = new Navigation();
@@ -208,15 +221,97 @@ public final class Navigation {
     public static IFrameworkAccess getFramework() { return FW; }
     public ClusterService getClusterService() { return cs; }
     public GfxStreamController getGfxStreamController() { return gsc; }
+    private final MapInterface mapInterface = new MapInterface();
+    public MapInterface getMapInterface() { return mapInterface; }
+    public static final class MapInterface {
+        private final Map map = new Map();
+        public Map getMap() { return map; }
+    }
+    public static final class Map {
+        private final RouteInfo route = new RouteInfo();
+        public RouteInfo getRouteInfo() { return route; }
+    }
+    public static final class RouteInfo {
+        private static final Object KOMO_MONITOR = new Object();
+        private RouteInfoElement mCurrentRouteInfoElement;
+        private RouteInfoElement mClosestTurnListElement;
+        public void setNativeRoute(String current, String turn) {
+            synchronized (KOMO_MONITOR) {
+                mCurrentRouteInfoElement = new RouteInfoElement();
+                mCurrentRouteInfoElement.turnToStreet = current;
+                mClosestTurnListElement = new RouteInfoElement();
+                mClosestTurnListElement.turnToStreet = turn;
+            }
+        }
+        private RouteInfoElement cloneRouteInfoElement(RouteInfoElement e) {
+            if (!Thread.holdsLock(KOMO_MONITOR)) throw new IllegalStateException("OEM KOMO monitor not held");
+            if (e == null) return null;
+            RouteInfoElement copy = new RouteInfoElement();
+            copy.turnToStreet = e.turnToStreet;
+            return copy;
+        }
+    }
 }
 EOF
 
 cat > "$T/stockfakes/IFrameworkAccess.java" <<'EOF'
 package de.audi.atip.base;
+import de.audi.atip.hmi.HMIService;
 import de.audi.atip.sysapp.ISysApp;
 public class IFrameworkAccess {
     private final ISysApp sys = new ISysApp();
+    private final HMIService hmi = new HMIService();
     public ISysApp getSysApp() { return sys; }
+    public HMIService getHMIService() { return hmi; }
+}
+EOF
+
+cat > "$T/stockfakes/HMIService.java" <<'EOF'
+package de.audi.atip.hmi;
+import de.audi.atip.hmi.event.EventDispatcher;
+public class HMIService {
+    public EventDispatcher getEventDispatcher() { return EventDispatcher.INSTANCE; }
+}
+EOF
+
+cat > "$T/stockfakes/ATIPEvent.java" <<'EOF'
+package de.audi.atip.hmi.event;
+public abstract class ATIPEvent {
+    public abstract void dispatch();
+}
+EOF
+
+cat > "$T/stockfakes/RunnableEvent.java" <<'EOF'
+package de.audi.atip.hmi.event;
+public class RunnableEvent extends ATIPEvent {
+    private final Runnable job;
+    public RunnableEvent(Runnable job) { this.job = job; }
+    public void dispatch() { job.run(); }
+}
+EOF
+
+cat > "$T/stockfakes/EventDispatcher.java" <<'EOF'
+package de.audi.atip.hmi.event;
+import java.util.ArrayDeque;
+public final class EventDispatcher {
+    public static final EventDispatcher INSTANCE = new EventDispatcher();
+    public boolean reject;
+    private final ArrayDeque<ATIPEvent> queue = new ArrayDeque<>();
+    private Thread dispatchThread;
+
+    public void postEvent(ATIPEvent event) {
+        if (reject) throw new IllegalStateException("Dispatcher unavailable");
+        queue.add(event);
+    }
+    public boolean isDispatchThread() { return Thread.currentThread() == dispatchThread; }
+    public int queued() { return queue.size(); }
+    public void drain() throws InterruptedException {
+        dispatchThread = new Thread(() -> {
+            while (!queue.isEmpty()) queue.remove().dispatch();
+        }, "Fake stock HMI dispatcher");
+        dispatchThread.start();
+        dispatchThread.join();
+    }
 }
 EOF
 
@@ -234,7 +329,7 @@ package de.audi.atip.hmi.modelaccess;
 import de.audi.tghu.navi.app.State;
 public class ChoiceModelApp {
     public int getValue() { return State.view; }
-    public void setValue(int v) { State.view = v; }
+    public void setValue(int v) { State.hudWrite(); State.view = v; }
 }
 EOF
 
@@ -242,15 +337,16 @@ cat > "$T/stockfakes/ModelGroup.java" <<'EOF'
 package de.audi.atip.hmi.model;
 import de.audi.tghu.navi.app.State;
 public class ModelGroup {
-    public void flush() { State.travelFlushCalls++; }
+    public void flush() { State.hudWrite(); State.travelFlushCalls++; }
 }
 EOF
 
 cat > "$T/stockfakes/Distance.java" <<'EOF'
 package de.audi.atip.metrics;
+import de.audi.tghu.navi.app.State;
 public class Distance {
     private float km;
-    public void setValue(float v) { km = v; }
+    public void setValue(float v) { State.hudWrite(); km = v; }
     public String formatByMode(int mode) {
         int m = Math.round(km * 1000.0f);
         return m >= 1000 ? ((m / 100) / 10.0f) + " km" : (m + " m");
@@ -273,6 +369,7 @@ EOF
 
 cat > "$T/stockfakes/DSIResponseContainer.java" <<'EOF'
 package de.audi.tghu.navi.app.command;
+import de.audi.tghu.navi.app.State;
 import org.dsi.ifc.navigation.DistanceToNextManeuver;
 public class DSIResponseContainer {
     private static final DSIResponseContainer INST = new DSIResponseContainer();
@@ -280,7 +377,7 @@ public class DSIResponseContainer {
     public boolean nativeRouteActive;
     public short[] nativeRgi;
     public static DSIResponseContainer getInstance() { return INST; }
-    public synchronized void setDistanceToNextManeuver(DistanceToNextManeuver d) { lastDtnm = d; }
+    public synchronized void setDistanceToNextManeuver(DistanceToNextManeuver d) { State.hudWrite(); lastDtnm = d; }
     public synchronized DistanceToNextManeuver getDistanceToNextManeuver() { return lastDtnm; }
     public boolean isRgActive() { return nativeRouteActive; }
     public short[] getRGIString() { return nativeRgi; }
@@ -310,15 +407,23 @@ public class RouteInfoElement {
 }
 EOF
 
+cat > "$T/stockfakes/DSIKOMOView.java" <<'EOF'
+package org.dsi.ifc.komoview;
+public interface DSIKOMOView {
+    void setRouteInfo(RouteInfoElement[] arr);
+}
+EOF
+
 cat > "$T/stockfakes/CombiFrameStatusHandler.java" <<'EOF'
 package de.audi.tghu.combi.ddp2;
 import de.audi.tghu.navi.app.State;
 public class CombiFrameStatusHandler {
     public int getFrameStatusRequest(int id) { return id == 5 ? State.frame5Req : 18; }
     public int getActiveNaviFrameID() { return State.activeNaviFrame; }
-    public void setActiveNaviFrame(int id) { State.activeNaviFrame = id; }
-    public void resetFrameStatus(int id) { if (id == 5) State.frame5Req = -1; }
+    public void setActiveNaviFrame(int id) { State.hudWrite(); State.activeNaviFrame = id; }
+    public void resetFrameStatus(int id) { State.hudWrite(); if (id == 5) State.frame5Req = -1; }
     public void updateFrame(int app, int id, int req) {
+        State.hudWrite();
         if (id == 5) {
             State.frame5Req = req;
             State.directFrame5Req = req;
@@ -334,12 +439,13 @@ public class CombiCommandQueue {
     private final DsiCtrl ctrl = new DsiCtrl();
     public DsiCtrl getDSIController() { return ctrl; }
     public static class DsiCtrl {
-        public void applicationNaviUpdate(int a, int b) {}
-        public void setManeuver(int frame, short[] rgi, boolean flag) { State.directManeuverCalls++; }
+        public void applicationNaviUpdate(int a, int b) { State.hudWrite(); }
+        public void setManeuver(int frame, short[] rgi, boolean flag) { State.hudWrite(); State.directManeuverCalls++; }
         public void updateText(int frame, short cell, String txt, short a, boolean b) {
+            State.hudWrite();
             if (frame == 5 && cell == 1) State.lastDirectCell1 = txt;
         }
-        public void setDistanceBar(int frame, short bar, boolean hide, boolean b) {}
+        public void setDistanceBar(int frame, short bar, boolean hide, boolean b) { State.hudWrite(); }
     }
 }
 EOF
@@ -358,7 +464,7 @@ cat > "$T/stockfakes/GfxStreamController.java" <<'EOF'
 package de.audi.tghu.navi.app.cluster;
 import de.audi.tghu.navi.app.State;
 public class GfxStreamController {
-    public void switchViewMode(int v) { State.view = v; }
+    public void switchViewMode(int v) { State.hudWrite(); State.view = v; }
     public String printGfxStreamStatus() { return "currentViewMode = MAP"; }
 }
 EOF
@@ -370,6 +476,7 @@ import de.audi.atip.metrics.Distance;
 import de.audi.tghu.combi.ddp2.fw.CombiAppConnector;
 import de.audi.tghu.navi.app.State;
 import de.audi.tghu.navi.app.command.DSIResponseContainer;
+import org.dsi.ifc.komoview.DSIKOMOView;
 import org.dsi.ifc.komoview.RouteInfoElement;
 import org.dsi.ifc.navigation.DistanceToNextManeuver;
 
@@ -382,9 +489,16 @@ public final class ClusterService {
     private final Distance distanceToManeuver = new Distance();
     private final Distance distanceToDestination = new Distance();
     private final CombiAppConnector combiService = new CombiAppConnector();
+    private final DSIKOMOManager komoManager = new DSIKOMOManager();
 
-    public void mostAvailable(boolean f) {}
+    public static class DSIKOMOManager {
+        private final DSIKOMOView view = arr -> { State.hudWrite(); State.lastKomo = arr; };
+        public DSIKOMOView getDSIKOMOView() { return view; }
+    }
+
+    public void mostAvailable(boolean f) { State.hudWrite(); }
     public void updateRgActive(boolean flag) {
+        State.hudWrite();
         this.rgActive = flag;
         State.rgActiveCalls++;
         State.lastRgActiveArg = flag;
@@ -394,21 +508,24 @@ public final class ClusterService {
             State.frame5Req = 0;
         }
     }
-    public void updateCurrentStreet(String s) { lastCurrentStreet = s; State.lastCurrentStreet = s; }
-    public void updateTurnToStreet(String s, boolean flag) { lastTurnToStreet = s; State.lastTurnStreet = s; }
+    public void updateCurrentStreet(String s) { State.hudWrite(); lastCurrentStreet = s; State.lastCurrentStreet = s; }
+    public void updateTurnToStreet(String s, boolean flag) { State.hudWrite(); lastTurnToStreet = s; State.lastTurnStreet = s; }
     public void updateRGIString(short[] rgi) {
+        State.hudWrite();
         this.rgiDataValid = rgi != null && rgi.length > 0;
         State.lastStockRgi = rgi;
     }
     public void refreshDistanceToNextManeuver() {
+        State.hudWrite();
         State.refreshDistCalls++;
         DistanceToNextManeuver d = DSIResponseContainer.getInstance().getDistanceToNextManeuver();
         State.displayedManeuverDistance = d == null ? -1 : d.distance;
     }
-    public void refreshTravelParameters() { State.refreshTravelCalls++; }
-    public void setRouteInfo(RouteInfoElement[] arr) {}
-    private void updateDistanceToDestination(int m) { State.lastDestDist = m; }
+    public void refreshTravelParameters() { State.hudWrite(); State.refreshTravelCalls++; }
+    public void setRouteInfo(RouteInfoElement[] arr) { komoManager.getDSIKOMOView().setRouteInfo(arr); }
+    private void updateDistanceToDestination(int m) { State.hudWrite(); State.lastDestDist = m; }
     private void updateRemainingTravelTime(boolean valid, long ms) {
+        State.hudWrite();
         State.lastRttValid = valid;
         State.lastRttMs = ms;
     }
@@ -775,13 +892,30 @@ public class RunRgdTest {
         Object linked = gkCtor.newInstance(new Object[0]);
         writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\n");
 
+        Class dispatcherCls = stock.loadClass("de.audi.atip.hmi.event.EventDispatcher");
+        Object dispatcher = dispatcherCls.getField("INSTANCE").get(null);
+        Method queued = dispatcherCls.getMethod("queued");
+        Method drain = dispatcherCls.getMethod("drain");
+        Field reject = dispatcherCls.getField("reject");
+        Field stockRgi = stateCls.getField("lastStockRgi");
+        Field refreshDist = stateCls.getField("refreshDistCalls");
+        Field directCalls = stateCls.getField("directManeuverCalls");
+        Field displayedDistance = stateCls.getField("displayedManeuverDistance");
+        Field nativeDtnm = drcCls.getField("lastDtnm");
+        Object mapInterface = navCls.getMethod("getMapInterface").invoke(navCls.getMethod("getInstance").invoke(null));
+        Object map = mapInterface.getClass().getMethod("getMap").invoke(mapInterface);
+        Object route = map.getClass().getMethod("getRouteInfo").invoke(map);
+        Method nativeKomo = route.getClass().getMethod("setNativeRoute", String.class, String.class);
+
         short[] nativeRgi = new short[] {13, 64};
         Object nativeDistance = dtnm.getClass()
                 .getConstructor(Boolean.TYPE, Integer.TYPE, Boolean.TYPE, Integer.TYPE)
                 .newInstance(true, 760, false, 0);
         drcCls.getField("nativeRouteActive").setBoolean(drc, true);
         drcCls.getField("nativeRgi").set(drc, nativeRgi);
-        drcCls.getField("lastDtnm").set(drc, nativeDistance);
+        nativeDtnm.set(drc, nativeDistance);
+        cs.getClass().getMethod("updateRGIString", short[].class).invoke(cs, nativeRgi);
+        stateCls.getField("checkDispatch").setBoolean(null, true);
         writeFile("/tmp/clustermap-rgd.state", "writer=android_auto\n" + activeRightTurn);
         long hudNow = System.currentTimeMillis();
         AtomicInteger source = new AtomicInteger('a');
@@ -804,44 +938,113 @@ public class RunRgdTest {
             mock.setDaemon(true);
             mock.start();
 
+            reject.setBoolean(dispatcher, true);
             stepRgd.invoke(linked, hudNow, false);
-            require(Arrays.equals(gotRgi, (short[]) stateCls.getField("lastStockRgi").get(null)),
-                    "Confirmed AA did not supply the HUD");
-            require(stateCls.getField("displayedManeuverDistance").getInt(null) == 250 &&
-                    drcCls.getField("lastDtnm").get(drc) == nativeDistance, "AA overwrote the OEM distance cache");
-
-            cs.getClass().getMethod("updateCurrentStreet", String.class).invoke(cs, "Native street");
+            require((Integer) queued.invoke(dispatcher) == 0 && stockRgi.get(null) == nativeRgi,
+                    "A failed post ran phone guidance inline");
+            reject.setBoolean(dispatcher, false);
+            stepRgd.invoke(linked, hudNow + 100L, false);
+            require((Integer) queued.invoke(dispatcher) == 1 && stockRgi.get(null) == nativeRgi,
+                    "Confirmation should queue the update without touching OEM guidance");
             source.set('-');
             stepRgd.invoke(linked, hudNow + 500L, false);
+            drain.invoke(dispatcher);
+            require(stockRgi.get(null) == nativeRgi && stateCls.getField("refreshTravelCalls").getInt(null) == 0,
+                    "A phone start superseded before dispatch changed the untouched native route");
+
+            source.set('a');
             stepRgd.invoke(linked, hudNow + 1000L, false);
-            require(Arrays.equals(nativeRgi, (short[]) stateCls.getField("lastStockRgi").get(null)) &&
-                    stateCls.getField("displayedManeuverDistance").getInt(null) == 760 &&
+            writeFile("/tmp/clustermap-rgd.state", "writer=android_auto\n" + activeRightTurn
+                    .replace("seq=12", "seq=13").replace("end=12", "end=13").replace("dist_m=250", "dist_m=150"));
+            int beforeAA = refreshDist.getInt(null);
+            stepRgd.invoke(linked, hudNow + 1500L, false);
+            require((Integer) queued.invoke(dispatcher) == 1 && refreshDist.getInt(null) == beforeAA,
+                    "Multiple polls should coalesce without writing before HMI dispatch");
+            drain.invoke(dispatcher);
+            require(Arrays.equals(gotRgi, (short[]) stockRgi.get(null)) &&
+                    displayedDistance.getInt(null) == 150 && refreshDist.getInt(null) == beforeAA + 1,
+                    "Confirmed AA did not apply only the newest queued route data");
+            require(nativeDtnm.get(drc) == nativeDistance, "AA overwrote the OEM distance cache");
+
+            writeFile("/tmp/clustermap-rgd.state", "writer=android_auto\n" + activeRightTurn
+                    .replace("dist_m=250", "dist_m=90").replace("current_road=Pitt Street", "current_road=Late phone street"));
+            stepRgd.invoke(linked, hudNow + 2000L, false);
+            source.set('-');
+            stepRgd.invoke(linked, hudNow + 2500L, false);
+            require(displayedDistance.getInt(null) == 150 && (Integer) queued.invoke(dispatcher) == 1,
+                    "Handback ran inline or posted a second event");
+
+            // OEM produced a fresh maneuver after the worker observed Audi.
+            short[] newNativeRgi = new short[] {19, 64};
+            Object newNativeDistance = dtnm.getClass()
+                    .getConstructor(Boolean.TYPE, Integer.TYPE, Boolean.TYPE, Integer.TYPE)
+                    .newInstance(true, 810, false, 0);
+            drcCls.getField("nativeRgi").set(drc, newNativeRgi);
+            nativeDtnm.set(drc, newNativeDistance);
+            // A native update may even reuse the phone's spelling. Preserve the fresh value.
+            Field cachedCurrentStreet = cs.getClass().getDeclaredField("lastCurrentStreet");
+            cachedCurrentStreet.setAccessible(true);
+            String nativeStreet = new String("Pitt Street");
+            cachedCurrentStreet.set(cs, nativeStreet);
+            stateCls.getField("lastCurrentStreet").set(null, nativeStreet);
+            nativeKomo.invoke(route, "Native destination fixture", "Native turn fixture");
+            drain.invoke(dispatcher);
+            stepRgd.invoke(linked, hudNow + 3000L, false);
+            Object[] lastKomo = (Object[]) stateCls.getField("lastKomo").get(null);
+            require(stockRgi.get(null) == newNativeRgi && displayedDistance.getInt(null) == 810 &&
+                    nativeDtnm.get(drc) == newNativeDistance && refreshDist.getInt(null) == beforeAA + 2 &&
                     stateCls.getField("refreshTravelCalls").getInt(null) == 1 &&
-                    "Native street".equals(stateCls.getField("lastCurrentStreet").get(null)) &&
+                    nativeStreet == stateCls.getField("lastCurrentStreet").get(null) &&
                     "".equals(stateCls.getField("lastTurnStreet").get(null)) &&
-                    stateCls.getField("lastRgActiveArg").getBoolean(null),
-                    "Returning to Audi lost the native route or replayed the phone's data");
+                    stateCls.getField("lastRgActiveArg").getBoolean(null) && (Integer) queued.invoke(dispatcher) == 0,
+                    "Handback lost fresh native guidance or replayed the queued phone data");
+            require(lastKomo.length == 2 &&
+                    "Native destination fixture".equals(lastKomo[0].getClass().getField("turnToStreet").get(lastKomo[0])) &&
+                    "Native turn fixture".equals(lastKomo[1].getClass().getField("turnToStreet").get(lastKomo[1])),
+                    "Handback did not replay the stock KOMO route");
 
             source.set('c');
-            stepRgd.invoke(linked, hudNow + 1500L, false);
-            require(Arrays.equals(nativeRgi, (short[]) stateCls.getField("lastStockRgi").get(null)),
-                    "The CarPlay player accepted Android Auto guidance");
+            stepRgd.invoke(linked, hudNow + 3500L, false);
+            require((Integer) queued.invoke(dispatcher) == 0 && stockRgi.get(null) == newNativeRgi,
+                    "CarPlay accepted Android Auto guidance");
 
             pidEntry.mkdirs();
             procRootField.set(null, fakeProc.getAbsolutePath());
             writeFile("/tmp/clustermap-rgd.state", "pid=4242\n" + activeRightTurn);
-            stepRgd.invoke(linked, hudNow + 2000L, false);
-            require(Arrays.equals(gotRgi, (short[]) stateCls.getField("lastStockRgi").get(null)),
-                    "Confirmed CarPlay did not accept live iAP2 guidance");
+            writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\nCLUSTERMAP_RGD_PATH=direct\n");
+            int beforeDirect = directCalls.getInt(null);
+            stepRgd.invoke(linked, hudNow + 4000L, false);
+            require((Integer) queued.invoke(dispatcher) == 1 && directCalls.getInt(null) == beforeDirect,
+                    "Direct CarPlay guidance mutated DDP2 from the polling thread");
+            drain.invoke(dispatcher);
+            require(directCalls.getInt(null) == beforeDirect + 1, "Live iAP2 guidance was not dispatched");
 
+            writeFile("/tmp/clustermap-rgd.state", "pid=4242\n" + activeRightTurn.replace("dist_m=250", "dist_m=145"));
+            stepRgd.invoke(linked, hudNow + 4500L, false);
             source.set(0);
-            int callsBeforeTimeout = stateCls.getField("refreshDistCalls").getInt(null);
-            stepRgd.invoke(linked, hudNow + 2500L, false);
-            require(stateCls.getField("refreshDistCalls").getInt(null) == callsBeforeTimeout,
-                    "A missing readback refreshed phone guidance");
-            drcCls.getField("nativeRouteActive").setBoolean(drc, false);
             stepRgd.invoke(linked, hudNow + 5000L, false);
-            require(!csRgField.getBoolean(cs), "HUD kept the phone route after the player stopped replying");
+            drain.invoke(dispatcher);
+            require(directCalls.getInt(null) == beforeDirect + 1 && csRgField.getBoolean(cs),
+                    "A short loss of readback applied a pending update or cleared the current picture");
+
+            drcCls.getField("nativeRouteActive").setBoolean(drc, false);
+            reject.setBoolean(dispatcher, true);
+            stepRgd.invoke(linked, hudNow + 7500L, false);
+            require(csRgField.getBoolean(cs) && (Integer) queued.invoke(dispatcher) == 0,
+                    "A failed handback post cleared OEM guidance inline");
+            reject.setBoolean(dispatcher, false);
+            stepRgd.invoke(linked, hudNow + 8000L, false);
+            require(csRgField.getBoolean(cs) && (Integer) queued.invoke(dispatcher) == 1,
+                    "Handback was not retried on the stock dispatcher");
+            drain.invoke(dispatcher);
+            require(!csRgField.getBoolean(cs) && stateCls.getField("directFrame5Req").getInt(null) == 0,
+                    "HUD kept direct phone guidance after the player stopped replying");
+            require(stateCls.getField("offHmiWrites").getInt(null) == 0, "A linked OEM write bypassed the HMI");
+            String hudLog = readLog();
+            require(!hudLog.contains("Pitt Street") && !hudLog.contains("George Street") &&
+                    !hudLog.contains("Late phone street") && !hudLog.contains("Apple Maps") &&
+                    !hudLog.contains("Native destination fixture") && !hudLog.contains("Native turn fixture"),
+                    "RGD diagnostics recorded route text");
         }
 
         System.out.println("GFXKEEP_RGD_STOCK_AND_DIRECT_OK");
@@ -850,4 +1053,4 @@ public class RunRgdTest {
 }
 EOF
 javac -nowarn -d "$T/rgdrun" "$T/rgdrun/RunRgdTest.java"
-java -cp "$T/rgdrun" RunRgdTest "$T/stockfakes" "$ROOT/build/ClusterMapGfxKeep.jar"
+java -cp "$T/rgdrun" RunRgdTest "$T/stockfakes" "$JAR"
