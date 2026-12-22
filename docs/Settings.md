@@ -236,6 +236,11 @@ installer uses 1440×454 there by itself from v1.2.21 (1440×542 from v1.2.19,
 #290).
 Example: `GAL_PLAYER_WINDOW=1010x376`.
 
+A size set here (or the K0730's own) is kept. Up to v1.2.22 the player
+changed it to the window it found at its first start, so on the K0730 the
+next drive was 1440×542 again (#290). The player now logs
+`keeping ... chosen on purpose (window_keep)` instead.
+
 </details>
 
 <details>
@@ -552,6 +557,14 @@ On a SEAT `P4709`, a safe area of 360×322 at 476,52 in the 1312×488 picture of
 clear in all three cockpit views. `123,161,290,291` gives that area (within a
 pixel). It was set by hand there, not through these two settings. 314 high
 instead of 322, the arrival line was gone.
+
+These numbers count in Android Auto's 800×480 picture, margins included,
+and are then scaled to CarPlay's. On a wide, short cockpit the margins take
+a big bite: on a Q7 K0730 (1440×454) a top inset under 114 comes out as 0
+(#290). `CLUSTERMAP_CARPLAY_INSETS_PX` takes the same four numbers in
+pixels of CarPlay's own picture, used as they are, and wins when both are
+set. The install log prints the picture's size ("CarPlay map: installed,
+1440x454").
 
 </details>
 

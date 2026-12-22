@@ -702,6 +702,15 @@ fi
 if [ -n "$MAP_DM" ] && [ "$MAP_DM" != "$MAP_SIZE" ]; then
     echo "  (the display manager lists window 33 as $MAP_DM)"
 fi
+# A size chosen on purpose (the owner's GAL_PLAYER_WINDOW, or a makewindow
+# train) is kept: the player otherwise "corrects" it to the window it finds
+# at start (window_fix.sh), which on a Q7 K0730 put 1440x542 back after
+# every install (#290). window_keep holds the size; it goes with the folder
+# at uninstall.
+rm -f "$PRELOAD_WRITE_DIR/window_keep" 2>/dev/null || true
+if [ -n "$MAP_SET" ] || { [ -n "$CAR_WINDOW" ] && [ "$MAP_SIZE" = "$CAR_WINDOW" ] && train_has "$PROFILES" "$TRAIN" makewindow; }; then
+    echo "$MAP_SIZE" > "$PRELOAD_WRITE_DIR/window_keep" 2>/dev/null || true
+fi
 # The window the player found on this cockpit at an earlier start
 # (window_fix.sh saves it; #95: a Tiguan's 1010x376 never listed at install).
 MAP_SEEN=`sed -n 's/^\([0-9]*x[0-9]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/player_window" 2>/dev/null | tail -1`
@@ -1185,6 +1194,18 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
     SAFE_B=`expr $IN_B \* $CP_H / \( 480 - $BAND_MARGIN_H \) || :`
     SAFE_X=`expr $IN_L \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
     SAFE_R=`expr $IN_R \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
+    # CLUSTERMAP_CARPLAY_INSETS_PX (top,bottom,left,right): CarPlay's own
+    # window pixels, used as they are. The numbers above count in Android
+    # Auto's 800x480 band, whose margins take a big bite on a wide, short
+    # cockpit (Q7 K0730 at 1440x454: 228 px of band margin, so a top inset
+    # under 114 came out as 0, #290).
+    INSETS_PX=`sed -n 's/^CLUSTERMAP_CARPLAY_INSETS_PX=\([0-9]*\),\([0-9]*\),\([0-9]*\),\([0-9]*\)[ 	]*$/\1 \2 \3 \4/p' \
+        "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+    if [ -n "$INSETS_PX" ]; then
+        set -- $INSETS_PX
+        SAFE_Y=$1; SAFE_B=$2; SAFE_X=$3; SAFE_R=$4
+        echo "CarPlay map: insets from CLUSTERMAP_CARPLAY_INSETS_PX (window pixels of ${CP_W}x${CP_H})"
+    fi
     SAFE_W=`expr $CP_W - $SAFE_X - $SAFE_R || :`
     SAFE_H=`expr $CP_H - $SAFE_Y - $SAFE_B || :`
     # echo, not printf: some units have no printf binary
