@@ -2194,10 +2194,11 @@ fi
 # needs no install; each does nothing while its own setting is off.
 # Builds of lsd.jxe they were checked against (OWN_JAVA_LSD_SIZES): A6/A7
 # C7.5 K3663 (MU1425, car-tested), A6 C7.5 P3634 (MU0910), US AU57x K3341,
-# AUG22 K3346, AU62x K3331, AU276 P5088, AU37x P5089, AU43x P5098. On any
+# CN AU57x K1006, AUG22 K3346 and P3241, AU62x K3331, AU276 P5088, AU37x
+# P5089, AU43x P5098. On any
 # other unit the stock class may differ, which at worst stops Android Auto;
 # the install says so, and uninstalling takes them out again.
-OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771"
+OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771 43229093 58125000"
 OWN_FEATURES="speed:ClusterMapSpeed.jar"
 OWN_LSD=`file_size /ifs/lsd.jxe`
 OWN_FITS=0

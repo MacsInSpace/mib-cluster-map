@@ -155,7 +155,8 @@ The speed comes through the package's own `ClusterMapSpeed.jar`, started by
 Every install adds both, so switching the badge on in the green menu needs
 no install; the jar does nothing while the setting is off. Interfaces
 (`lsd.jxe`) they were checked against: **A6/A7 C7.5 K3663** (car-tested),
-A6 C7.5 P3634, US AU57x K3341, AUG22 K3346 (A3/Q2), AU62x K3331, AU276
+A6 C7.5 P3634, US AU57x K3341, CN AU57x K1006, AUG22 K3346 and P3241
+(A3/Q2), AU62x K3331, AU276
 P5088, AU37x P5089, AU43x P5098; more as owners' firmware is checked. VW,
 Skoda and SEAT units load them but nothing starts yet (their HMI has no
 such Audi class). On
