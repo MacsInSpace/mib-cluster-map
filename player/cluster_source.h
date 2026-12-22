@@ -8,6 +8,8 @@ namespace cluster_source {
 
 // Local, one-byte requests and replies. Only a readback may report a source.
 enum { port = 19824, query = '?', audi = 'A', phone = 'P', unavailable = '-' };
+// The HUD bridge polls this cached ownership state without running dmdt.
+enum { hud_query = 'H', hud_android_auto = 'a', hud_carplay = 'c' };
 
 inline bool supports_input(const char* url, bool no_ack) {
     // carplay_cluster.sh starts the buffered, no-ACK player on this endpoint.
@@ -131,6 +133,7 @@ public:
     }
 
     bool held() const { return held_; }
+    char hud_source(char provider) const { return owns_phone_ && !held_ ? provider : (char)unavailable; }
 
 private:
     char source(const View& view) const { return observed(view, context_, stock_, phone_); }

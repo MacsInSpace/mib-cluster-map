@@ -74,8 +74,12 @@ int main(int argc, char** argv) {
 
     source::Route route(73, 33, 3, read_view, write_source, restore_inactive);
     assert(route.request(source::query) == source::audi && writes == 0);
+    assert(route.hud_source(source::hud_android_auto) == source::unavailable);
     assert(route.request(source::phone) == source::phone && writes == 1);
+    assert(route.hud_source(source::hud_android_auto) == source::hud_android_auto);
+    assert(route.hud_source(source::hud_carplay) == source::hud_carplay && writes == 1);
     assert(route.request(source::audi) == source::audi && writes == 2);
+    assert(route.hud_source(source::hud_android_auto) == source::unavailable);
     assert(route.request(source::query) == source::audi && writes == 2);
     assert(route.request(source::phone) == source::phone && writes == 3);
     live.cluster = 75;
@@ -83,6 +87,7 @@ int main(int argc, char** argv) {
     assert(route.request(source::phone) == source::unavailable && writes == 3);
     assert(route.request(source::audi, true) == source::unavailable &&
            inactive_restores == 1 && writes == 3);
+    assert(route.hud_source(source::hud_carplay) == source::unavailable);
 
     live = {24, 73, 3, false};
     assert(route.request(source::query) == source::unavailable); // not our binding
@@ -91,6 +96,7 @@ int main(int argc, char** argv) {
     lose_readback = true;
     assert(route.request(source::phone) == source::unavailable && writes == 1);
     assert(route.held());
+    assert(route.hud_source(source::hud_android_auto) == source::unavailable);
     lose_readback = false;
     assert(route.request(source::audi, true) == source::unavailable && writes == 1);
     puts("PASS: AA and CarPlay input guards, phone/Audi/phone, inactive restore, and unconfirmed write");

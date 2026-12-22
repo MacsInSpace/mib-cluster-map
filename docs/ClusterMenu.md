@@ -14,6 +14,15 @@ window 33 and context 73. Both inputs keep their existing H.264 and receiver
 modes, including CarPlay's buffered `--no-ack` mode. The switch suspends
 `GAL_PLAYER_REASSERT` for the lifetime of the private player instance.
 
+With `GAL_NAV_RGD_STATE=1`, the HUD and cockpit turn guidance follow the
+confirmed map owner. **Map** hands guidance back to Audi and refreshes the
+native maneuver, distance and travel data when an Audi route is active.
+**AA/CP** accepts guidance from the selected phone once it has a valid route.
+Android Auto publishes that data via the existing GAL hook. CarPlay needs a
+compatible iAP2 guidance producer; a CarPlay video connection alone does not
+provide HUD arrows. With the private menu absent, guidance retains its
+independent behavior.
+
 ## Build a private SD update
 
 The normal release build leaves out the draft. To include it in a private
@@ -102,6 +111,8 @@ player instance.
 The physical check is **AA → Audi → AA** and **CarPlay → Audi → CarPlay**, each
 in one phone session, including a wait on the Audi map with the main MMI view
 active. Check continued Android Auto acknowledgements, CarPlay video, and
-disconnect recovery. For CarPlay with `CLUSTERMAP_CARPLAY_GFX_KEEP=1`, also
-check an active Audi route: the watcher can move the OEM view from Route Map
-to Map while CarPlay streams and restores the previous view after it stops.
+disconnect recovery. With phone guidance enabled, check the HUD during both
+switches, with and without an active Audi route. For CarPlay with
+`CLUSTERMAP_CARPLAY_GFX_KEEP=1`, the watcher can also move the OEM view from
+Route Map to Map while CarPlay streams and restores the previous view after it
+stops.

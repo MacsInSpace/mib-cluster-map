@@ -10,6 +10,8 @@
 #     must be the last line), rgActive re-assertion, reroute hold, the 800 ms
 #     zero-state grace, no direct DDP2 writes unless CLUSTERMAP_RGD_PATH=direct,
 #     and the reader staying off without GAL_NAV_RGD_STATE=1.
+#  3. Cockpit menu: confirmed AA/CarPlay source, OEM handback, provider
+#     mismatch, and player loss against a local mock player.
 # Uses the unit's /tmp file names on the host, saved and put back.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -179,6 +181,8 @@ public final class State {
     public static String lastCurrentStreet = "";
     public static String lastTurnStreet = "";
     public static int refreshDistCalls = 0;
+    public static int displayedManeuverDistance = -1;
+    public static int refreshTravelCalls = 0;
     public static int lastDestDist = -1;
     public static long lastRttMs = -1L;
     public static boolean lastRttValid = false;
@@ -273,10 +277,13 @@ import org.dsi.ifc.navigation.DistanceToNextManeuver;
 public class DSIResponseContainer {
     private static final DSIResponseContainer INST = new DSIResponseContainer();
     public DistanceToNextManeuver lastDtnm;
+    public boolean nativeRouteActive;
+    public short[] nativeRgi;
     public static DSIResponseContainer getInstance() { return INST; }
-    public void setDistanceToNextManeuver(DistanceToNextManeuver d) { lastDtnm = d; }
-    public DistanceToNextManeuver getDistanceToNextManeuver() { return lastDtnm; }
-    public short[] getRGIString() { return null; }
+    public synchronized void setDistanceToNextManeuver(DistanceToNextManeuver d) { lastDtnm = d; }
+    public synchronized DistanceToNextManeuver getDistanceToNextManeuver() { return lastDtnm; }
+    public boolean isRgActive() { return nativeRouteActive; }
+    public short[] getRGIString() { return nativeRgi; }
 }
 EOF
 
@@ -362,11 +369,15 @@ import de.audi.atip.hmi.model.ModelGroup;
 import de.audi.atip.metrics.Distance;
 import de.audi.tghu.combi.ddp2.fw.CombiAppConnector;
 import de.audi.tghu.navi.app.State;
+import de.audi.tghu.navi.app.command.DSIResponseContainer;
 import org.dsi.ifc.komoview.RouteInfoElement;
+import org.dsi.ifc.navigation.DistanceToNextManeuver;
 
 public final class ClusterService {
     private boolean rgActive = false;
     private boolean rgiDataValid = false;
+    private String lastCurrentStreet = "";
+    private String lastTurnToStreet = "";
     private final ModelGroup travelParametersGroup = new ModelGroup();
     private final Distance distanceToManeuver = new Distance();
     private final Distance distanceToDestination = new Distance();
@@ -383,13 +394,18 @@ public final class ClusterService {
             State.frame5Req = 0;
         }
     }
-    public void updateCurrentStreet(String s) { State.lastCurrentStreet = s; }
-    public void updateTurnToStreet(String s, boolean flag) { State.lastTurnStreet = s; }
+    public void updateCurrentStreet(String s) { lastCurrentStreet = s; State.lastCurrentStreet = s; }
+    public void updateTurnToStreet(String s, boolean flag) { lastTurnToStreet = s; State.lastTurnStreet = s; }
     public void updateRGIString(short[] rgi) {
         this.rgiDataValid = rgi != null && rgi.length > 0;
         State.lastStockRgi = rgi;
     }
-    public void refreshDistanceToNextManeuver() { State.refreshDistCalls++; }
+    public void refreshDistanceToNextManeuver() {
+        State.refreshDistCalls++;
+        DistanceToNextManeuver d = DSIResponseContainer.getInstance().getDistanceToNextManeuver();
+        State.displayedManeuverDistance = d == null ? -1 : d.distance;
+    }
+    public void refreshTravelParameters() { State.refreshTravelCalls++; }
     public void setRouteInfo(RouteInfoElement[] arr) {}
     private void updateDistanceToDestination(int m) { State.lastDestDist = m; }
     private void updateRemainingTravelTime(boolean valid, long ms) {
@@ -406,14 +422,23 @@ cat > "$T/rgdrun/RunRgdTest.java" <<'EOF'
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class RunRgdTest {
+    static void require(boolean good, String message) {
+        if (!good) throw new IllegalStateException(message);
+    }
+
     static void writeFile(String path, String content) throws Exception {
         FileOutputStream o = new FileOutputStream(path);
         o.write(content.getBytes("UTF-8"));
@@ -737,7 +762,90 @@ public class RunRgdTest {
             throw new IllegalStateException("Expected diagnostic log entries missing:\n" + logText);
         }
 
+        /* 10. Run the same bridge with the private menu registered at boot. */
+        File lsd = new File(args[0], "menu-lsd");
+        new File(lsd, "jars").mkdirs();
+        new File(lsd, ".aacluster_clustermenu_added").createNewFile();
+        new File(lsd, "jars/ClusterMapMenuDraft.jar").createNewFile();
+        writeFile(new File(lsd, "lsd.sh").getPath(),
+                "#!/bin/sh\nBOOTCLASSPATH=\"$BOOTCLASSPATH:/eso/hmi/lsd/jars/ClusterMapMenuDraft.jar\"\n");
+        Field menuRoot = gkCls.getDeclaredField("menuLsdDir");
+        menuRoot.setAccessible(true);
+        menuRoot.set(null, lsd.getAbsolutePath());
+        Object linked = gkCtor.newInstance(new Object[0]);
+        writeFile("/tmp/gal_dualscreen.conf", "GAL_NAV_RGD_STATE=1\n");
+
+        short[] nativeRgi = new short[] {13, 64};
+        Object nativeDistance = dtnm.getClass()
+                .getConstructor(Boolean.TYPE, Integer.TYPE, Boolean.TYPE, Integer.TYPE)
+                .newInstance(true, 760, false, 0);
+        drcCls.getField("nativeRouteActive").setBoolean(drc, true);
+        drcCls.getField("nativeRgi").set(drc, nativeRgi);
+        drcCls.getField("lastDtnm").set(drc, nativeDistance);
+        writeFile("/tmp/clustermap-rgd.state", "writer=android_auto\n" + activeRightTurn);
+        long hudNow = System.currentTimeMillis();
+        AtomicInteger source = new AtomicInteger('a');
+        try (DatagramSocket player = new DatagramSocket(19824, InetAddress.getByName("127.0.0.1"))) {
+            Thread mock = new Thread(() -> {
+                try {
+                    for (;;) {
+                        DatagramPacket command = new DatagramPacket(new byte[2], 2);
+                        player.receive(command);
+                        require(command.getLength() == 1 && command.getData()[0] == 'H',
+                                "HUD bridge sent a display command");
+                        int value = source.get();
+                        if (value != 0) player.send(new DatagramPacket(
+                                new byte[] {(byte) value}, 1, command.getSocketAddress()));
+                    }
+                } catch (IOException e) {
+                    if (!player.isClosed()) throw new IllegalStateException(e);
+                }
+            });
+            mock.setDaemon(true);
+            mock.start();
+
+            stepRgd.invoke(linked, hudNow, false);
+            require(Arrays.equals(gotRgi, (short[]) stateCls.getField("lastStockRgi").get(null)),
+                    "Confirmed AA did not supply the HUD");
+            require(stateCls.getField("displayedManeuverDistance").getInt(null) == 250 &&
+                    drcCls.getField("lastDtnm").get(drc) == nativeDistance, "AA overwrote the OEM distance cache");
+
+            cs.getClass().getMethod("updateCurrentStreet", String.class).invoke(cs, "Native street");
+            source.set('-');
+            stepRgd.invoke(linked, hudNow + 500L, false);
+            stepRgd.invoke(linked, hudNow + 1000L, false);
+            require(Arrays.equals(nativeRgi, (short[]) stateCls.getField("lastStockRgi").get(null)) &&
+                    stateCls.getField("displayedManeuverDistance").getInt(null) == 760 &&
+                    stateCls.getField("refreshTravelCalls").getInt(null) == 1 &&
+                    "Native street".equals(stateCls.getField("lastCurrentStreet").get(null)) &&
+                    "".equals(stateCls.getField("lastTurnStreet").get(null)) &&
+                    stateCls.getField("lastRgActiveArg").getBoolean(null),
+                    "Returning to Audi lost the native route or replayed the phone's data");
+
+            source.set('c');
+            stepRgd.invoke(linked, hudNow + 1500L, false);
+            require(Arrays.equals(nativeRgi, (short[]) stateCls.getField("lastStockRgi").get(null)),
+                    "The CarPlay player accepted Android Auto guidance");
+
+            pidEntry.mkdirs();
+            procRootField.set(null, fakeProc.getAbsolutePath());
+            writeFile("/tmp/clustermap-rgd.state", "pid=4242\n" + activeRightTurn);
+            stepRgd.invoke(linked, hudNow + 2000L, false);
+            require(Arrays.equals(gotRgi, (short[]) stateCls.getField("lastStockRgi").get(null)),
+                    "Confirmed CarPlay did not accept live iAP2 guidance");
+
+            source.set(0);
+            int callsBeforeTimeout = stateCls.getField("refreshDistCalls").getInt(null);
+            stepRgd.invoke(linked, hudNow + 2500L, false);
+            require(stateCls.getField("refreshDistCalls").getInt(null) == callsBeforeTimeout,
+                    "A missing readback refreshed phone guidance");
+            drcCls.getField("nativeRouteActive").setBoolean(drc, false);
+            stepRgd.invoke(linked, hudNow + 5000L, false);
+            require(!csRgField.getBoolean(cs), "HUD kept the phone route after the player stopped replying");
+        }
+
         System.out.println("GFXKEEP_RGD_STOCK_AND_DIRECT_OK");
+        System.out.println("GFXKEEP_HUD_SOURCE_OK");
     }
 }
 EOF

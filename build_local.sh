@@ -213,8 +213,11 @@ package() {
   if [ -n "${CLUSTER_MENU_LSD_JAR:-}" ]; then
     LC_ALL=C grep -aq 'profile_check --cksum' "$ROOT/build/profile_check" ||
         { echo "REJECTED: rebuild profile_check from this tree (build_local.sh hook)"; exit 1; }
-    LC_ALL=C grep -aq 'K3663 AA/CP source menu: ready' "$ROOT/build/stream-player" ||
+    LC_ALL=C grep -aq 'K3663 AA/CP source menu with HUD: ready' "$ROOT/build/stream-player" ||
         { echo "REJECTED: rebuild stream-player from this tree (build_local.sh player)"; exit 1; }
+    unzip -p "$D/carplay/ClusterMapGfxKeep.jar" local/clustermap/GfxKeep.class |
+        LC_ALL=C grep -aF 'returning HUD/cluster guidance to Audi' >/dev/null ||
+        { echo "REJECTED: rebuild ClusterMapGfxKeep.jar from this tree (build_local.sh java)"; exit 1; }
     MENU_JAR=carplay/ClusterMapMenuDraft.jar
     java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
         "$ROOT/tools/ClusterMenuOverlay.java" "$CLUSTER_MENU_LSD_JAR" "$D/$MENU_JAR" \

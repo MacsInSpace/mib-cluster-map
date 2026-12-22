@@ -563,6 +563,7 @@ static pthread_t g_switchThread;
 static bool g_switchStarted = false;   /* g_switchLock */
 static bool g_switchClosed = false;    /* g_switchLock: shutting down */
 static bool g_sourceMenu = false;      /* set before either video thread starts */
+static char g_menuHudProvider;
 static void* menu_switch_thread();
 
 static bool menu_overlay_in_startup() {
@@ -753,7 +754,7 @@ static void* menu_switch_thread() {
 
     // Keep the existing initial phone selection, with a live Map check.
     // Afterwards only a new menu selection may reclaim the window.
-    LOG("K3663 AA/CP source menu: ready");
+    LOG("K3663 AA/CP source menu with HUD: ready");
     if (source_menu_open()) menu_request(route, source::phone);
     while (source_menu_open()) {
         fd_set read_fds;
@@ -769,9 +770,14 @@ static void* menu_switch_thread() {
             len != sizeof(peer) || peer.sin_family != AF_INET ||
             peer.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || !source_menu_open())
             continue;
-        if (command[0] != source::query && command[0] != source::phone && command[0] != source::audi)
+        char result;
+        if (command[0] == source::hud_query) {
+            result = route.hud_source(g_menuHudProvider);
+        } else if (command[0] == source::query || command[0] == source::phone || command[0] == source::audi) {
+            result = menu_request(route, command[0]);
+        } else {
             continue;
-        char result = menu_request(route, command[0]);
+        }
         (void)sendto(fd, &result, 1, 0, (struct sockaddr*)&peer, len);
     }
     close(fd);
@@ -3039,6 +3045,7 @@ int main(int argc, char* argv[]) {
     g_sourceMenu = cluster_source::supports_input(g_videoSource, g_noAck) &&
         g_vcContext == 73u && g_vcDisplay == 4u &&
         g_vcRestore == 33u && g_vcDisplayable == 3u && !g_vcLayouts[0] && menu_overlay_in_startup();
+    g_menuHudProvider = g_noAck ? cluster_source::hud_carplay : cluster_source::hud_android_auto;
     /*
      * FFmpeg is built with its hand-written NEON routines (build_local.sh);
      * its C code is not compiled for NEON, so the switch below removes every
