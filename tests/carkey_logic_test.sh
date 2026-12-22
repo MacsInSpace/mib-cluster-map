@@ -18,18 +18,36 @@ fail=0
 check() { # what, expected, got
     if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected [$2], got [$3]"; fail=1; fi
 }
-run() { # conf text
-    printf '%s' "$1" > "$T/conf"
-    rm -f "$T/log"
-    java -cp "$T/fakes:$JAR" -Dclustermap.carkey.conf="$T/conf" -Dclustermap.carkey.log="$T/log" \
-        -Dclustermap.carkey.delay=200 carkeytest.Driver "$T/conf" > "$T/out"
+# Each run plays its scenario in real time (about 45 s): the four start
+# together, each in its own folder (conf, log, out), and are checked one
+# after another once all have ended. use NAME picks the folder to check.
+pids=()
+start() { # name, conf text
+    mkdir -p "$T/$1"
+    printf '%s' "$2" > "$T/$1/conf"
+    printf '%s' "$2" > "$T/$1/start"   # the driver changes conf as it goes
+    java -cp "$T/fakes:$JAR" -Dclustermap.carkey.conf="$T/$1/conf" -Dclustermap.carkey.log="$T/$1/log" \
+        -Dclustermap.carkey.delay=200 carkeytest.Driver "$T/$1/conf" > "$T/$1/out" &
+    pids+=($!)
 }
-line() { sed -n "s/^$1: //p" "$T/out"; }
+use() { D="$T/$1"; }
+line() { sed -n "s/^$1: //p" "$D/out"; }
 state() { line "state $1"; }
 
-run 'CLUSTERMAP_CAR_KEY=lift
+start lift 'CLUSTERMAP_CAR_KEY=lift
 CLUSTERMAP_CAR_KEY_HOLD_MS=800
 '
+start noline 'X=1
+'
+start zero 'CLUSTERMAP_CAR_KEY=0
+'
+start yes 'CLUSTERMAP_CAR_KEY=yes
+'
+for p in "${pids[@]}"; do
+    wait "$p" || { echo "FAIL  a run of carkeytest.Driver ended with an error"; exit 1; }
+done
+
+use lift
 check "short press: reaches stock" "press 7; release 7;" "$(line short)"
 check "  and nothing else" "presses 0, raised 0" "$(state short)"
 check "under the hold time: nothing" "presses 0, raised 0" "$(state under)"
@@ -55,23 +73,20 @@ check "odd jobs passed on" "not a key; null; null;" "$(line 'odd jobs')"
 check "switched to log: nothing sent, key stock" "press 7; release 7;" "$(line logmode)"
 check "  and nothing sent" "presses 4, raised 0|(nothing)" "$(state logmode)|$(line 'popups logmode')"
 check "switched off: nothing sent, key stock" "presses 4, raised 0|press 7; release 7;" "$(state off)|$(line off)"
-check "blinking started for the 4 lifts with it on, not for 'not available' or off" "4" "$(grep -c 'CAR light: blinking' "$T/log")"
+check "blinking started for the 4 lifts with it on, not for 'not available' or off" "4" "$(grep -c 'CAR light: blinking' "$D/log")"
 check "no movement shown: blinks 5 s, then CAR lit again" "1/6:1;" "$(panel_all still still-end | awk '{print $NF}')"
-grep -q 'flashing ends (no movement shown in 5 s)' "$T/log" && echo "ok    log: no movement" || { echo "FAIL  no 'no movement' line"; fail=1; }
-grep -q 'flashing ends (car stopped)' "$T/log" && echo "ok    log: car stopped" || { echo "FAIL  no 'car stopped' line"; fail=1; }
+grep -q 'flashing ends (no movement shown in 5 s)' "$D/log" && echo "ok    log: no movement" || { echo "FAIL  no 'no movement' line"; fail=1; }
+grep -q 'flashing ends (car stopped)' "$D/log" && echo "ok    log: car stopped" || { echo "FAIL  no 'car stopped' line"; fail=1; }
 check "stock changes on the HMI thread only" "none|true" "$(line 'off HMI thread')|$(line posted)"
-grep -q 'lift mode not available (60036 = 1)' "$T/log" && echo "ok    log: not available" || { echo "FAIL  no 'not available' line"; fail=1; }
-grep -q 'log only: nothing sent' "$T/log" && echo "ok    log: log only" || { echo "FAIL  no 'log only' line"; fail=1; }
-grep -q '3 s later: .*60121' "$T/log" && echo "ok    log: state after" || { echo "FAIL  no 'later' line"; fail=1; }
-[ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
+grep -q 'lift mode not available (60036 = 1)' "$D/log" && echo "ok    log: not available" || { echo "FAIL  no 'not available' line"; fail=1; }
+grep -q 'log only: nothing sent' "$D/log" && echo "ok    log: log only" || { echo "FAIL  no 'log only' line"; fail=1; }
+grep -q '3 s later: .*60121' "$D/log" && echo "ok    log: state after" || { echo "FAIL  no 'later' line"; fail=1; }
+[ "$fail" = 0 ] || { echo "--- log"; cat "$D/log"; echo "--- out"; cat "$D/out"; }
 
-for conf in 'X=1
-' 'CLUSTERMAP_CAR_KEY=0
-' 'CLUSTERMAP_CAR_KEY=yes
-'; do
-    run "$conf"
+for r in noline zero yes; do
+    use "$r"
     # The driver switches to log and off later; before that nothing may happen.
-    check "[$(echo "$conf")] long press: nothing" "presses 0, raised 0" "$(state long)"
+    check "[$(cat "$D/start")] long press: nothing" "presses 0, raised 0" "$(state long)"
 done
 
 # The menu: entries, scripts and the switch list.

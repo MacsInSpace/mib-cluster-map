@@ -3,10 +3,12 @@
 # the stock HMI (tests/mediatext_fakes): the HMI service and its models, the
 # cockpit's shown screens, and the CarPlay media screen built as
 # CombiScreenFactory.kombiTerminalModePlay builds it. (The CarPlay DSI stubs let
-# CallLog load: the call text reads its fields.) One run through the
-# settings without a restart: the older single line (log, tab, layout), a
-# track with no title, a new screen, the off file, then the three feature
-# lines (each on its own, winning over the older line, all, none). Then the
+# CallLog load: the call text reads its fields.) Two runs side by side.
+# The first goes through the settings without a restart: the older single
+# line (log, tab, layout), a track with no title, a new screen, the off
+# file, then the three feature
+# lines (each on its own, winning over the older line, all, none). The
+# second starts where the first ends (off, the title "Next One"): the
 # own tab texts: the joining, title case and the scrolling on their own,
 # the tab's format (the title alone by default, "Artist - Title" only with
 # TAB on), "Artist - Title" in the media tab (its icon, not scrolled by
@@ -433,114 +435,126 @@ public class Run {
         String stock = "[Media] {Apple CarPlay} Track: Doin' It Right | Artist: STS, RJD2 | Album: STS x RJD2";
         expect("stock screen", stock);
 
-        write("# no media text line\n");
-        c("local.clustermap.MediaText").getMethod("start").invoke(null);
-        Thread.sleep(1500);
-        expect("no line: stock (off by default)", stock);
+        // Two parts, each in its own run side by side (a[3]): "settings"
+        // (the lines through the settings, ending switched off with the
+        // title "Next One") and "own" (the own tab texts, started from that
+        // state); with no part, both one after the other.
+        String part = a.length > 3 ? a[3] : "all";
+        if (part.equals("own")) {
+            title("Next One");
+            write("CLUSTERMAP_MEDIA_TEXT=0\n");
+            c("local.clustermap.MediaText").getMethod("start").invoke(null);
+            Thread.sleep(1500);
+        } else {
+            write("# no media text line\n");
+            c("local.clustermap.MediaText").getMethod("start").invoke(null);
+            Thread.sleep(1500);
+            expect("no line: stock (off by default)", stock);
 
-        write("CLUSTERMAP_MEDIA_TEXT=log\n");
-        Thread.sleep(2600);
-        expect("log: stock", stock);
+            write("CLUSTERMAP_MEDIA_TEXT=log\n");
+            Thread.sleep(2600);
+            expect("log: stock", stock);
 
-        write("CLUSTERMAP_MEDIA_TEXT=tab\n");
-        Thread.sleep(2600);
-        expect("tab", "[Doin' It Right] {Apple CarPlay} Track: Doin' It Right | Artist: STS, RJD2 | Album: STS x RJD2");
+            write("CLUSTERMAP_MEDIA_TEXT=tab\n");
+            Thread.sleep(2600);
+            expect("tab", "[Doin' It Right] {Apple CarPlay} Track: Doin' It Right | Artist: STS, RJD2 | Album: STS x RJD2");
 
-        write("CLUSTERMAP_MEDIA_TEXT=layout\n");
-        Thread.sleep(2600);
-        String layout = "[Doin' It Right] { } Doin' It Right | STS, RJD2 | STS x RJD2";
-        expect("layout", layout);
+            write("CLUSTERMAP_MEDIA_TEXT=layout\n");
+            Thread.sleep(2600);
+            String layout = "[Doin' It Right] { } Doin' It Right | STS, RJD2 | STS x RJD2";
+            expect("layout", layout);
 
-        title("");
-        Thread.sleep(1200);
-        expect("no title: Media in the tab", "[Media] { }  | STS, RJD2 | STS x RJD2");
-        title("Next One");
-        Thread.sleep(1200);
-        expect("new title", "[Next One] { } Next One | STS, RJD2 | STS x RJD2");
+            title("");
+            Thread.sleep(1200);
+            expect("no title: Media in the tab", "[Media] { }  | STS, RJD2 | STS x RJD2");
+            title("Next One");
+            Thread.sleep(1200);
+            expect("new title", "[Next One] { } Next One | STS, RJD2 | STS x RJD2");
 
-        newScreen();   // the screen is built again each time it is shown
-        Thread.sleep(1200);
-        expect("new screen set up again", "[Next One] { } Next One | STS, RJD2 | STS x RJD2");
+            newScreen();   // the screen is built again each time it is shown
+            Thread.sleep(1200);
+            expect("new screen set up again", "[Next One] { } Next One | STS, RJD2 | STS x RJD2");
 
-        new FileOutputStream(off).close();
-        Thread.sleep(1200);
-        expect("off file: stock", "[Media] {Apple CarPlay} Track: Next One | Artist: STS, RJD2 | Album: STS x RJD2");
-        new File(off).delete();
-        Thread.sleep(1200);
-        expect("off file gone: layout again", "[Next One] { } Next One | STS, RJD2 | STS x RJD2");
+            new FileOutputStream(off).close();
+            Thread.sleep(1200);
+            expect("off file: stock", "[Media] {Apple CarPlay} Track: Next One | Artist: STS, RJD2 | Album: STS x RJD2");
+            new File(off).delete();
+            Thread.sleep(1200);
+            expect("off file gone: layout again", "[Next One] { } Next One | STS, RJD2 | STS x RJD2");
 
-        String t = "Track: Next One", ar = "Artist: STS, RJD2", al = "Album: STS x RJD2";
-        String pt = "Next One", par = "STS, RJD2", pal = "STS x RJD2";
-        write("CLUSTERMAP_MEDIA_TEXT=layout\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\n");
-        Thread.sleep(2600);
-        expect("own line wins over the old one", "[Next One] { } " + t + " | " + ar + " | " + al);
+            String t = "Track: Next One", ar = "Artist: STS, RJD2", al = "Album: STS x RJD2";
+            String pt = "Next One", par = "STS, RJD2", pal = "STS x RJD2";
+            write("CLUSTERMAP_MEDIA_TEXT=layout\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\n");
+            Thread.sleep(2600);
+            expect("own line wins over the old one", "[Next One] { } " + t + " | " + ar + " | " + al);
 
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\nCLUSTERMAP_MEDIA_TEXT_HEADER=0\n");
-        Thread.sleep(2600);
-        expect("tab only", "[Next One] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+            write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\nCLUSTERMAP_MEDIA_TEXT_HEADER=0\n");
+            Thread.sleep(2600);
+            expect("tab only", "[Next One] {Apple CarPlay} " + t + " | " + ar + " | " + al);
 
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=0\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=0\n");
-        Thread.sleep(2600);
-        expect("rows only", "[Media] {Apple CarPlay} " + pt + " | " + par + " | " + pal);
+            write("CLUSTERMAP_MEDIA_TEXT_TAB=0\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=0\n");
+            Thread.sleep(2600);
+            expect("rows only", "[Media] {Apple CarPlay} " + pt + " | " + par + " | " + pal);
 
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=0\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\n");
-        Thread.sleep(2600);
-        expect("header only", "[Media] { } " + t + " | " + ar + " | " + al);
+            write("CLUSTERMAP_MEDIA_TEXT_TAB=0\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\n");
+            Thread.sleep(2600);
+            expect("header only", "[Media] { } " + t + " | " + ar + " | " + al);
 
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\n");
-        Thread.sleep(2600);
-        expect("all three", "[Next One] { } " + pt + " | " + par + " | " + pal);
-        if (font("row1") == 0 && font("row2") == 0 && font("row3") == 0) System.out.println("ok    rows keep the stock font");
-        else { System.out.println("FAIL  row font: " + font("row1") + " " + font("row2") + " " + font("row3")); failures++; }
+            write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\n");
+            Thread.sleep(2600);
+            expect("all three", "[Next One] { } " + pt + " | " + par + " | " + pal);
+            if (font("row1") == 0 && font("row2") == 0 && font("row3") == 0) System.out.println("ok    rows keep the stock font");
+            else { System.out.println("FAIL  row font: " + font("row1") + " " + font("row2") + " " + font("row3")); failures++; }
 
-        // A CarPlay call (CallLog's fields, as its listener sets them) on the rows.
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\nCLUSTERMAP_MEDIA_TEXT_CALL=1\n");
-        Thread.sleep(2600);
-        Class<?> cl = c("local.clustermap.CallLog");
-        for (Field fd : cl.getDeclaredFields()) fd.setAccessible(true);
-        fld(cl, "callName").set(null, "Jane Doe");
-        fld(cl, "callNumber").set(null, "+391234567890");
-        fld(cl, "callDirection").setInt(null, 0);
-        fld(cl, "callStatus").setInt(null, 3);
-        Thread.sleep(1200);
-        expect("incoming call", "[Jane Doe] { } Jane Doe | +391234567890 | Incoming call");
-        fld(cl, "callSince").setLong(null, System.currentTimeMillis() - 64300L); // 1:05 after the 1.2-s wait
-        fld(cl, "callStatus").setInt(null, 1);
-        Thread.sleep(1200);
-        // 65 s ago, read 1.2 s later: 1:05 or, on a slow run, 1:06.
-        String timed = texts();
-        if (timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:05") || timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:06")) System.out.println("ok    active call, its time: " + timed);
-        else { System.out.println("FAIL  active call, its time: " + timed + "\n      expected: ... | 1:05 (or 1:06)"); failures++; }
-        title("Track During Call");   // stock writes a new track mid-call
-        Thread.sleep(1200);
-        if (texts().startsWith("[Jane Doe] { } Jane Doe | +391234567890 | 1:0")) System.out.println("ok    call text kept over a stock write");
-        else { System.out.println("FAIL  call text kept over a stock write: " + texts()); failures++; }
-        fld(cl, "callStatus").setInt(null, 0);
-        Thread.sleep(1200);
-        expect("call over: the newest track back", "[Track During Call] { } Track During Call | " + par + " | " + pal);
-        String lg = new String(java.nio.file.Files.readAllBytes(new File(a[2] + "/mediatext.log").toPath()));
-        if (lg.indexOf("Jane") < 0 && lg.indexOf("1234567") < 0) System.out.println("ok    no caller name or number in the log");
-        else { System.out.println("FAIL  caller in the log"); failures++; }
-        title("Next One");
-        fld(cl, "callDirection").setInt(null, 1);
-        fld(cl, "callName").set(null, "");
-        fld(cl, "callStatus").setInt(null, 3);
-        Thread.sleep(1200);
-        expect("outgoing, number only", "[+391234567890] { } +391234567890 |  | Calling");
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\n");
-        Thread.sleep(2600);
-        expect("call line off mid-call: track back", "[Next One] { } " + pt + " | " + par + " | " + pal);
-        fld(cl, "callStatus").setInt(null, 0);
+            // A CarPlay call (CallLog's fields, as its listener sets them) on the rows.
+            write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\nCLUSTERMAP_MEDIA_TEXT_CALL=1\n");
+            Thread.sleep(2600);
+            Class<?> cl = c("local.clustermap.CallLog");
+            for (Field fd : cl.getDeclaredFields()) fd.setAccessible(true);
+            fld(cl, "callName").set(null, "Jane Doe");
+            fld(cl, "callNumber").set(null, "+391234567890");
+            fld(cl, "callDirection").setInt(null, 0);
+            fld(cl, "callStatus").setInt(null, 3);
+            Thread.sleep(1200);
+            expect("incoming call", "[Jane Doe] { } Jane Doe | +391234567890 | Incoming call");
+            fld(cl, "callSince").setLong(null, System.currentTimeMillis() - 64300L); // 1:05 after the 1.2-s wait
+            fld(cl, "callStatus").setInt(null, 1);
+            Thread.sleep(1200);
+            // 65 s ago, read 1.2 s later: 1:05 or, on a slow run, 1:06.
+            String timed = texts();
+            if (timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:05") || timed.equals("[Jane Doe] { } Jane Doe | +391234567890 | 1:06")) System.out.println("ok    active call, its time: " + timed);
+            else { System.out.println("FAIL  active call, its time: " + timed + "\n      expected: ... | 1:05 (or 1:06)"); failures++; }
+            title("Track During Call");   // stock writes a new track mid-call
+            Thread.sleep(1200);
+            if (texts().startsWith("[Jane Doe] { } Jane Doe | +391234567890 | 1:0")) System.out.println("ok    call text kept over a stock write");
+            else { System.out.println("FAIL  call text kept over a stock write: " + texts()); failures++; }
+            fld(cl, "callStatus").setInt(null, 0);
+            Thread.sleep(1200);
+            expect("call over: the newest track back", "[Track During Call] { } Track During Call | " + par + " | " + pal);
+            String lg = new String(java.nio.file.Files.readAllBytes(new File(a[2] + "/mediatext.log").toPath()));
+            if (lg.indexOf("Jane") < 0 && lg.indexOf("1234567") < 0) System.out.println("ok    no caller name or number in the log");
+            else { System.out.println("FAIL  caller in the log"); failures++; }
+            title("Next One");
+            fld(cl, "callDirection").setInt(null, 1);
+            fld(cl, "callName").set(null, "");
+            fld(cl, "callStatus").setInt(null, 3);
+            Thread.sleep(1200);
+            expect("outgoing, number only", "[+391234567890] { } +391234567890 |  | Calling");
+            write("CLUSTERMAP_MEDIA_TEXT_TAB=1\nCLUSTERMAP_MEDIA_TEXT_ROWS=1\nCLUSTERMAP_MEDIA_TEXT_HEADER=1\n");
+            Thread.sleep(2600);
+            expect("call line off mid-call: track back", "[Next One] { } " + pt + " | " + par + " | " + pal);
+            fld(cl, "callStatus").setInt(null, 0);
 
-        write("CLUSTERMAP_MEDIA_TEXT_TAB=0\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\nCLUSTERMAP_MEDIA_TEXT_HEADER=0\nCLUSTERMAP_MEDIA_TEXT=layout\n");
-        Thread.sleep(2600);
-        expect("all three off, old layout line ignored", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+            write("CLUSTERMAP_MEDIA_TEXT_TAB=0\nCLUSTERMAP_MEDIA_TEXT_ROWS=0\nCLUSTERMAP_MEDIA_TEXT_HEADER=0\nCLUSTERMAP_MEDIA_TEXT=layout\n");
+            Thread.sleep(2600);
+            expect("all three off, old layout line ignored", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
 
-        write("CLUSTERMAP_MEDIA_TEXT=0\n");
-        Thread.sleep(2600);
-        expect("0: stock", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+            write("CLUSTERMAP_MEDIA_TEXT=0\n");
+            Thread.sleep(2600);
+            expect("0: stock", "[Media] {Apple CarPlay} " + t + " | " + ar + " | " + al);
+        }
 
-        ownTexts(a);
+        if (!part.equals("settings")) ownTexts(a);
         Class<?> h = c("de.audi.atip.hmi.event.TestHmiThread");
         String offThread = (String) h.getMethod("offThread").invoke(null);
         int posted = (Integer) h.getMethod("posted").invoke(null);
@@ -551,10 +565,19 @@ public class Run {
 }
 JAVA
 javac -nowarn -d "$T" "$T/Run.java"
-if java -cp "$T" Run "$JAR" "$T/fakes" "$T"; then
-    echo "--- log"; cat "$T/mediatext.log" | sed 's/^[0-9]* //'
+# The two parts side by side, each in its own folder (settings, log, output).
+mkdir -p "$T/settings" "$T/own"
+java -cp "$T" Run "$JAR" "$T/fakes" "$T/settings" settings > "$T/settings/out" 2>&1 & p1=$!
+java -cp "$T" Run "$JAR" "$T/fakes" "$T/own" own > "$T/own/out" 2>&1 & p2=$!
+rc=0
+wait $p1 || rc=1
+wait $p2 || rc=1
+for part in settings own; do
+    echo "--- $part"; cat "$T/$part/out"
+    echo "--- $part log"; sed 's/^[0-9]* //' "$T/$part/mediatext.log" 2>/dev/null || true
+done
+if [ "$rc" = 0 ]; then
     echo MEDIATEXT_LOGIC_OK
 else
-    echo "--- log"; cat "$T/mediatext.log" 2>/dev/null
     echo MEDIATEXT_LOGIC_FAILED; exit 1
 fi
