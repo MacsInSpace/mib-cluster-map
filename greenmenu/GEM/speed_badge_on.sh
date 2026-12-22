@@ -14,7 +14,7 @@ case "$STYLE" in
 esac
 MARK="$PKG/GEM/speed_badge_direct.mark"
 sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar ||
-    echo "Note: the speed badge's jar (ClusterMapSpeed.jar) is not loaded yet, so there is no speed to show. Install again now (ClusterMap > 2) and reboot."
+    echo "Note: the speed badge's jar (ClusterMapSpeed.jar) is not loaded yet, so there is no speed to show. Install (ClusterMap > 2) and reboot."
 sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_SPEED_BADGE 1 phone "Speed badge: ON"
 sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_SPEED_BADGE_STYLE "$STYLE" phone "Speed badge: $NAME"
 sh "$PKG/scripts/menu_switch.sh" GAL_PLAYER_NVSS_DIRECT 0 phone "Hardware decoder: decodes into memory, so the badge can be drawn (only matters with the hardware decoder)"

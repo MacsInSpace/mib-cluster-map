@@ -4,6 +4,7 @@ import de.audi.atip.hmi.event.KeyEvent;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.lang.reflect.Method;
 
 /**
  * mib-cluster-map: moves the speed badge with the MMI knob, for the green
@@ -195,7 +196,7 @@ public final class SpeedPlace implements Runnable {
         }
         KeyEvent e = (KeyEvent) p;
         int id = e.getID(), code = e.getKeyCode();
-        if (e.getKeySource() != KBD_FCC) {
+        if (keySource(e) != KBD_FCC) {
             return true;
         }
         synchronized (WAKE) {
@@ -265,6 +266,31 @@ public final class SpeedPlace implements Runnable {
 
     private static int clamp(int v, int max) {
         return v < 0 ? 0 : v > max ? max : v;
+    }
+
+    /* The key's source (getKeySource), looked up by name: newer builds (AU37x,
+     * AUG22, AU43x, AU62x, AU276: K3331, K3346, P5088, P5089, P5098) have no
+     * source on their KeyEvent, only the console sends these codes there, so
+     * the answer is the console's. */
+    private static volatile Method sourceOf;
+    private static volatile boolean sourceLooked;
+
+    static int keySource(Object e) {
+        try {
+            if (!sourceLooked) {
+                try {
+                    sourceOf = Class.forName("de.audi.atip.hmi.event.KeyEvent").getMethod("getKeySource",
+                            new Class[0]);
+                } catch (Throwable t) {
+                    sourceOf = null;
+                }
+                sourceLooked = true;
+            }
+            Method m = sourceOf;
+            return m == null ? KBD_FCC : ((Integer) m.invoke(e, new Object[0])).intValue();
+        } catch (Throwable t) {
+            return KBD_FCC;
+        }
     }
 
     private static int clicks(Object e) {

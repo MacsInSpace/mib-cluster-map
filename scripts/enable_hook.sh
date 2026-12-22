@@ -2187,68 +2187,39 @@ fi
 # ClusterMapStart.jar replaces one tiny stock class, the Android Auto
 # transfer-object factory, which the HMI's Android Auto app creates once per
 # start; it is the same as stock and starts each feature jar beside it. The
-# feature jars (OWN_FEATURES: name, jar, the settings that want it) replace
-# no stock class:
-#   ClusterMapSpeed.jar    CLUSTERMAP_SPEED_BADGE=1: the speed badge's speed,
-#                          limit and knob placement (player/badge.h)
-# Each goes in only with one of its settings at 1 (the green menu's ON), the
-# start jar with any. Builds of lsd.jxe they were checked
-# against (OWN_JAVA_LSD_SIZES): A6/A7 C7.5 K3663 (MU1425, car-tested), A6
-# C7.5 P3634 (MU0910, the same classes but for log ids). On any other unit
-# (other Audis, VW, Skoda, SEAT) the setting itself is the owner's try: the stock class may differ there,
-# which at worst stops Android Auto until the setting is 0 (green menu OFF),
-# the package installed again and the unit restarted; the install says so.
-OWN_JAVA_LSD_SIZES="44688282 44686159"
-OWN_FEATURES="speed:ClusterMapSpeed.jar:CLUSTERMAP_SPEED_BADGE"
+# feature jars (OWN_FEATURES: name and jar) replace no stock class:
+#   ClusterMapSpeed.jar    the speed badge's speed, limit and knob placement
+#                          (player/badge.h); CLUSTERMAP_SPEED_BADGE=1
+# All are added at every install, so a feature switched on in the green menu
+# needs no install; each does nothing while its own setting is off.
+# Builds of lsd.jxe they were checked against (OWN_JAVA_LSD_SIZES): A6/A7
+# C7.5 K3663 (MU1425, car-tested), A6 C7.5 P3634 (MU0910), US AU57x K3341,
+# AUG22 K3346, AU62x K3331, AU276 P5088, AU37x P5089, AU43x P5098. On any
+# other unit the stock class may differ, which at worst stops Android Auto;
+# the install says so, and uninstalling takes them out again.
+OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771"
+OWN_FEATURES="speed:ClusterMapSpeed.jar"
 OWN_LSD=`file_size /ifs/lsd.jxe`
-own_setting()
-{
-    sed -n "s/^$1=\([01]\)[ 	]*\$/\1/p" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | sed -n '1p'
-}
 OWN_FITS=0
 for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
     if [ "$OWN_LSD" = "$OWN_SIZE" ]; then OWN_FITS=1; fi
 done
-OWN_CAN=0
-OWN_TRYING=0
-if [ "$OWN_FITS" = 1 ]; then
-    OWN_CAN=1
-else
-    OWN_CAN=1
-    OWN_TRYING=1
-fi
+OWN_CAN=1
 if [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then OWN_CAN=0; fi
-# Which jars are wanted: each feature with a setting at 1, and then the start jar.
-OWN_WANT=
-OWN_ON_SAID=
-for OWN_F in $OWN_FEATURES; do
-    OWN_NAME=${OWN_F%%:*}
-    OWN_KEYS=${OWN_F##*:}
-    for OWN_KEY in `echo "$OWN_KEYS" | sed 's/,/ /g'`; do
-        if [ "`own_setting $OWN_KEY`" = 1 ]; then
-            case " $OWN_WANT " in *" $OWN_NAME "*) ;; *) OWN_WANT="$OWN_WANT $OWN_NAME" ;; esac
-            OWN_ON_SAID="${OWN_ON_SAID:+$OWN_ON_SAID, }$OWN_KEY=1"
-        fi
-    done
-done
-if [ -n "$OWN_WANT" ]; then OWN_WANT="start$OWN_WANT"; fi
-for OWN_F in start:ClusterMapStart.jar:- $OWN_FEATURES; do
+OWN_ADDED=
+for OWN_F in start:ClusterMapStart.jar $OWN_FEATURES; do
     OWN_NAME=${OWN_F%%:*}
     OWN_JAR=${OWN_F#*:}
-    OWN_JAR=${OWN_JAR%%:*}
     OWN_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_${OWN_NAME}_added
-    case " $OWN_WANT " in
-        *" $OWN_NAME "*) OWN_ON=1 ;;
-        *) OWN_ON=0 ;;
-    esac
-    if [ "$OWN_ON" = 1 ] && [ "$OWN_CAN" = 1 ] && [ -r "$CARD_ROOT/carplay/$OWN_JAR" ]; then
+    if [ "$OWN_CAN" = 1 ] && [ -r "$CARD_ROOT/carplay/$OWN_JAR" ]; then
         if sh "$CARD_ROOT/lsd_jar.sh" add $OWN_JAR "$CARD_ROOT/carplay/$OWN_JAR"; then
             if mount -uw /mnt/app 2>/dev/null; then : > "$OWN_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
+            OWN_ADDED="${OWN_ADDED:+$OWN_ADDED, }$OWN_JAR"
         else
             echo "WARNING: could not add $OWN_JAR; lsd.sh is unchanged." >&2
         fi
     elif [ -f "$OWN_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $OWN_JAR; then
-        # Taken out again only where this installer put it.
+        # Not in this package any more: taken out, only where this installer put it.
         if sh "$CARD_ROOT/lsd_jar.sh" remove $OWN_JAR; then
             if mount -uw /mnt/app 2>/dev/null; then rm -f "$OWN_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
         else
@@ -2256,18 +2227,15 @@ for OWN_F in start:ClusterMapStart.jar:- $OWN_FEATURES; do
         fi
     fi
 done
-if [ -n "$OWN_WANT" ]; then
-    if [ "$OWN_CAN" = 1 ] && [ "$OWN_TRYING" = 1 ]; then
-        echo "Own features ($OWN_ON_SAID): installed to TRY, this unit's interface is not checked yet ($TRAIN, lsd.jxe ${OWN_LSD:-unreadable} bytes). If Android Auto stops working, switch them OFF in the green menu, install again and reboot. Please send the logs (green menu > Save logs) either way."
-    elif [ "$OWN_CAN" = 1 ]; then
-        echo "Own features ($OWN_ON_SAID): installed (ClusterMapStart.jar and the features' jars), after the reboot."
+if [ -n "$OWN_ADDED" ]; then
+    if [ "$OWN_FITS" = 1 ]; then
+        echo "Own features: $OWN_ADDED added (checked against this unit's interface); each works once switched on in the green menu (ClusterMap > ClusterMapSpeed ...)."
     else
-        echo "Own features ($OWN_ON_SAID): not installed, this unit's lsd.sh could not be changed ($TRAIN)."
+        echo "Own features: $OWN_ADDED added to TRY, this unit's interface is not checked yet ($TRAIN, lsd.jxe ${OWN_LSD:-unreadable} bytes). If Android Auto stops working, uninstall (ClusterMap > 4) and tell us. Please send the logs (green menu > Save logs)."
     fi
+elif [ "$OWN_CAN" != 1 ]; then
+    echo "Own features: not added, this unit's lsd.sh could not be changed ($TRAIN)."
 fi
-case " $OWN_WANT " in
-    *" speed "*) if [ "$OWN_CAN" = 1 ]; then echo "Speed badge: on; green menu > ClusterMap > ClusterMapSpeed places it."; fi ;;
-esac
 
 # ---- CarPlay map: put the cockpit in its map view (AU57x cockpit) -----------
 # ClusterMapGfxKeep.jar replaces one tiny event class of the stock navigation
