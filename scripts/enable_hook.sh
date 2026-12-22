@@ -1096,11 +1096,13 @@ fi
 # player decodes in software (#19). It replaces CLUSTERMAP_CARPLAY_SCALE.
 #
 # Trains with the "cpframe130" word (profiles.conf) get 130 and the insets
-# measured with it, in a 1010x376 window, until the owner sets any of the three.
+# measured with it, in a 1010x376 window, until the owner sets any of the four
+# (CLUSTERMAP_CARPLAY_INSETS_PX counts too: its pixels are the owner's picture).
 CP_DEFAULT=0
 if [ "${MAP_W}x$MAP_H" = 1010x376 ] && train_has "$PROFILES" "$TRAIN" cpframe130 &&
    [ -z "`sed -n -e '/^CLUSTERMAP_CARPLAY_SCALE=/p' -e '/^CLUSTERMAP_CARPLAY_FRAME_SCALE=/p' \
-        -e '/^CLUSTERMAP_CARPLAY_INSETS=/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null`" ]; then
+        -e '/^CLUSTERMAP_CARPLAY_INSETS=/p' -e '/^CLUSTERMAP_CARPLAY_INSETS_PX=/p' \
+        "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null`" ]; then
     CP_DEFAULT=1
 fi
 CP_SCALE=`sed -n 's/^CLUSTERMAP_CARPLAY_SCALE=\([0-9]*\)[ 	]*$/\1/p' \
