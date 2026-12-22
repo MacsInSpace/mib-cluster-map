@@ -225,8 +225,7 @@ public final class AaTouchKnob implements Runnable {
     /* Adds the filter to the HMI event queue, as the other keys' filters. */
     private static void install() {
         try {
-            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            Object fw = AaUnit.framework();
             Object s = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                     .getMethod("getHMIService", new Class[0]).invoke(fw, new Object[0]);
             Object admin = s == null ? null : Class.forName("de.audi.atip.hmi.HMIService")

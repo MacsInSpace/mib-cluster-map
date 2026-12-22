@@ -12,6 +12,9 @@ package local.clustermap;
  * shadow or glow is HALO rings of fading alpha around the dot (HALO_ALPHA,
  * drawn outer first, so each band ends up at 12, 22, 36 and 55 percent).
  *
+ * The newer Audi interface has other graphics classes: there AaTouchViewEal
+ * draws the same cursor (AaUnit tells which).
+ *
  * The stock graphics classes (de.audi.tghu.hmi.view.HWGManager,
  * fi.hybrid.hwg, fi.hybrid.a2dg) are reached through reflection. Only called
  * on the HMI thread, which is also the thread that paints. The first failure
@@ -20,15 +23,15 @@ package local.clustermap;
  */
 final class AaTouchView {
     static final int SIZE = 24, SCREEN_W = 800, SCREEN_H = 480;
-    private static final float DOT = 9.0f;
+    static final float DOT = 9.0f;
     private static final int TEXTURE_FORMAT = 3;              // as WidgetFinderDiag
     private static final int DEPTH_FRONT = Integer.MIN_VALUE; // in front of everything
     private static final int TERMINAL = 0;
     private static final int RENDERING_QUALITY_BEST = 4610;
-    private static final int NIGHT_FILL = 0xFAFFFFFF, NIGHT_HALO = 0x000000;
-    private static final int DAY_FILL = 0xF5282828, DAY_HALO = 0xFFFFFF;
+    static final int NIGHT_FILL = 0xFAFFFFFF, NIGHT_HALO = 0x000000;
+    static final int DAY_FILL = 0xF5282828, DAY_HALO = 0xFFFFFF;
     /* Outermost ring first, 4 px out to 1 px out; blended over each other. */
-    private static final int[] HALO_ALPHA = {31, 29, 46, 76};
+    static final int[] HALO_ALPHA = {31, 29, 46, 76};
 
     private static boolean failed, attached;
     private static Object root, composite, texture;
@@ -43,6 +46,13 @@ final class AaTouchView {
             return;
         }
         try {
+            if (AaUnit.kind() == AaUnit.NEW) {
+                Object gui = gui();
+                if (gui != null && AaTouchViewEal.show(gui, x, y, night)) {
+                    repaint(receiver);
+                }
+                return;
+            }
             if (texture == null && !create()) {
                 return;
             }
@@ -69,10 +79,15 @@ final class AaTouchView {
     }
 
     static void hide(Object receiver) {
-        if (failed || !attached) {
+        if (failed || !shown()) {
             return;
         }
         try {
+            if (AaUnit.kind() == AaUnit.NEW) {
+                AaTouchViewEal.hide();
+                repaint(receiver);
+                return;
+            }
             call(root, "fi.hybrid.hwg.Composite", "removeDrawable",
                     new Class[] {Class.forName("fi.hybrid.hwg.Drawable")}, new Object[] {composite});
             attached = false;
@@ -83,20 +98,43 @@ final class AaTouchView {
     }
 
     static boolean shown() {
-        return attached;
+        return attached || AaTouchViewEal.shown();
     }
 
-    private static boolean create() throws Exception {
-        Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+    /** In NEW: the display's size, when Android Auto's start has not told it. */
+    static void size() {
+        try {
+            Object gui = gui();
+            if (gui != null) {
+                Class c = gui.getClass();
+                AaUnit.size(((Integer) c.getMethod("getScreenWidth", new Class[0]).invoke(gui, new Object[0]))
+                        .intValue(), ((Integer) c.getMethod("getScreenHeight", new Class[0])
+                        .invoke(gui, new Object[0])).intValue(), 0, 0, 0, 0);
+            }
+        } catch (Throwable t) {
+            AaUnit.sized = true; // once is enough: 800x480 stays
+            AaTouch.log(AaTouch.cat("screen: size not known: ", t));
+        }
+    }
+
+    /* The terminal's drawing manager, null while the framework is not up. */
+    private static Object gui() throws Exception {
+        Object fw = AaUnit.framework();
         if (fw == null) {
-            return false;
+            return null;
         }
         Object reg = call(fw, "de.audi.atip.base.IFrameworkAccess", "getHMITerminalRegistry", new Class[0],
                 new Object[0]);
         Object term = call(reg, "de.audi.atip.hmi.IHMITerminalRegistry", "getTerminal",
                 new Class[] {Integer.TYPE}, new Object[] {new Integer(TERMINAL)});
-        Object gui = call(term, "de.audi.atip.hmi.HMITerminal", "getGUIManager", new Class[0], new Object[0]);
+        return call(term, "de.audi.atip.hmi.HMITerminal", "getGUIManager", new Class[0], new Object[0]);
+    }
+
+    private static boolean create() throws Exception {
+        Object gui = gui();
+        if (gui == null) {
+            return false;
+        }
         Class hc = Class.forName("de.audi.tghu.hmi.view.HWGManager");
         if (!hc.isInstance(gui)) {
             failed = true;
@@ -187,8 +225,7 @@ final class AaTouchView {
             rw.getMethod("repaint", new Class[0]).invoke(receiver, new Object[0]);
             return;
         }
-        Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+        Object fw = AaUnit.framework();
         Object s = fw == null ? null : call(fw, "de.audi.atip.base.IFrameworkAccess", "getHMIService",
                 new Class[0], new Object[0]);
         if (s != null) {
@@ -205,6 +242,7 @@ final class AaTouchView {
     private static void fail(Throwable t) {
         failed = true;
         AaTouch.log(new StringBuffer(96).append("cursor: drawing failed, off until the next start: ")
-                .append(t).toString());
+                .append(t instanceof java.lang.reflect.InvocationTargetException
+                        ? ((java.lang.reflect.InvocationTargetException) t).getTargetException() : t).toString());
     }
 }

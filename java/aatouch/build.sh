@@ -43,7 +43,8 @@ OURS=('local/clustermap/AaTouch.class' 'local/clustermap/AaTouchFilter.class'
       'local/clustermap/AaTouchKnob.class' 'local/clustermap/AaTouchKnobFilter.class'
       'local/clustermap/AaHmi.class' 'local/clustermap/AaHmiJob.class'
       'local/clustermap/AaInputLog.class' 'local/clustermap/AaInputFilter.class'
-      'local/clustermap/AaDayNight.class')
+      'local/clustermap/AaDayNight.class' 'local/clustermap/AaUnit.class'
+      'local/clustermap/AaTouchViewEal.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }

@@ -39,8 +39,13 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
 3. Set a speed you like (3) and note it; tell us if it jumps, drags, or
    moves the wrong way.
 4. If nothing moves at all, switch the test log on (6), swipe, tap and circle
-   on the touchpad for a minute, then save the logs: newer units report the
-   touchpad differently, and this log shows how.
+   on the touchpad for a minute, then save the logs.
+
+A6/A7 C7.5 is car-tested. The newer interface (A4/A5/Q5/Q7, A3, Q2) is built
+from its firmware and **not tried in a car yet**, so there please also tell us:
+whether the dot shows over Android Auto's picture, whether it runs the same
+way as your finger, and whether a tap lands under the dot. A control panel
+with only a knob, and VW, SEAT and Skoda units, stay as they are.
 
 ## 3. Send the logs
 

@@ -73,8 +73,7 @@ final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVeh
 
     /* The stock service, through the framework's own BundleContext (as AaInputLog). */
     private static Object service() throws Exception {
-        Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+        Object fw = AaUnit.framework();
         Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                 .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
         Class bcc = Class.forName("org.osgi.framework.BundleContext");

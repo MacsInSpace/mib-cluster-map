@@ -32,6 +32,9 @@ import java.lang.reflect.Method;
  *    sent to the phone as a touchscreen
  *    press and release at the cursor, through the stock
  *    DSIAndroidAuto2.postTouchEvent (from the OSGi registry);
+ *  - the newer Audi interface (AUG22, AU37x, AU43x, AU62x, AU276) has other
+ *    ids, modes and graphics (AaUnit, AaTouchViewEal), and most of its pads
+ *    send the finger's position (10911), from touch to lift: position();
  *  - if the pad still sends encoder steps (mode 6 not taken), each step moves
  *    the cursor STEP_PX the way its direction says, so it still moves.
  *
@@ -59,13 +62,17 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static final long LOG_MAX = 262144L;
     private static final long ROUND_MS = 2000L, SCREEN_CHECK_MS = 300L, HIDE_MS = 5000L, JOYSTICK_AFTER_MS = 150L;
 
-    private static final int SMARTPHONE_SCREEN = 240000, ACTIVE_SMARTPHONE = 1122, PHONE_AA = 2;
-    private static final int MODE_PAN = 6, TERMINAL = 0;
+    private static final int PHONE_AA = 2, TERMINAL = 0;
     private static final int TOUCH_PRESSED = 10904, TOUCH_RELEASED = 10905, TOUCH_TAPPED = 10906;
-    private static final int TOUCH_APPROACHED = 10909, TOUCH_MOVED_REL = 10912;
-    private static final int KEY_TURNED = 10403, KEY_MOVED = 10404;
+    private static final int TOUCH_APPROACHED = 10909, TOUCH_MOVED_ABS = 10911, TOUCH_MOVED_REL = 10912;
+    private static final int KEY_PRESSED = 10401, KEY_TURNED = 10403, KEY_MOVED = 10404, KEY_KNOB = 17;
     private static final int KBD_TOUCHPAD = 9, KEY_TP_ENCODER_X = 64, KEY_TP_ENCODER_Y = 65;
     private static final int STEP_PX = 24, TAP_SLOP = 5;
+    /* Pads that send positions: a new touch after ABS_GAP_MS without one; no
+       moves for KNOB_MS after the knob, which the pad may sit on; a tap is a
+       touch of at most TAP_MS that stayed within ABS_SLOP steps (2 mm). */
+    private static final long ABS_GAP_MS = 250L, KNOB_MS = 300L, TAP_MS = 400L, TAPPED_AGAIN_MS = 500L;
+    private static final int ABS_SLOP = 10, REPORT_MS = 50;
     /* Pad steps in one report up to which a move is slow, from which it is fast. */
     private static final int SLOW_STEPS = 2, FAST_STEPS = 10;
     private static final long FRAME_MS = 25L, GLIDE_MS = 50L;
@@ -80,6 +87,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
        -1 nothing yet, 0 stock inputs, 1 a touchscreen. */
     static volatile int announced = -1;
     private static AaTouchFilter filter;
+    private static boolean noneLogged;
     private static Thread worker;
     private static final Object LOCK = new Object(), FILE = new Object(), WAKE = new Object();
 
@@ -90,6 +98,10 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static int moveX, moveY;        // hundredths of a pixel
     private static int pressMoved, taps;    // pad steps; taps to send
     private static int slow = 150, fast = 350;
+    /* The last position of a pad that sends them, and where the touch began. */
+    private static boolean absValid, absMulti;
+    private static int absX, absY, absFrom, absFromY, touchX, touchY;
+    private static long absAt, knobAt, tapAt;
     /* The frame posted to the HMI thread (0 none), and whether it must go on. */
     private static long framePosted, frameAt, panAt;
     private static boolean gliding;
@@ -99,11 +111,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static boolean firstMoveLogged, firstStepLogged;
 
     /* HMI thread only. */
-    private static int cursorX = AaTouchView.SCREEN_W * 50, cursorY = AaTouchView.SCREEN_H * 50; // 1/100 px
-    private static int drawnX = cursorX, drawnY = cursorY;
+    private static int cursorX, cursorY, drawnX, drawnY; // 1/100 px
+    private static int placedW; // the display width the cursor was centred for
     private static long arriveAt, drawnAt;
     private static int frames, drawMs, drawMax, drawReports;
-    private static boolean panSet, tapFailed;
+    private static boolean panSet, tapFailed, padLogged;
     private static int prevMode = -1;
     private static Object aa;
     private static Method postTouch;
@@ -183,6 +195,13 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static void setting() {
         String conf = conf();
         boolean want = has(conf, "CLUSTERMAP_AA_TOUCH_CURSOR=1");
+        if (want && AaUnit.kind() == AaUnit.NONE) {
+            want = false;
+            if (!noneLogged) {
+                noneLogged = true;
+                log("cursor: not on this unit, its interface has no drawing manager we know (not an Audi one?)");
+            }
+        }
         AaDayNight.keep(want);
         int s = percent(conf, "CLUSTERMAP_AA_TOUCH_SLOW=", 150), f = percent(conf, "CLUSTERMAP_AA_TOUCH_FAST=", 350);
         int v = percent(conf, "CLUSTERMAP_AA_TOUCH_SPEED=", 100);
@@ -273,7 +292,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         if (!"de.audi.atip.hmi.event.TouchEvent".equals(p.getClass().getName())) {
             return true;
         }
-        int id, x = 0, y = 0;
+        int id, x = 0, y = 0, fingers = 1;
         Object r = null;
         try {
             Class c = p.getClass();
@@ -281,6 +300,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
             if (id == TOUCH_MOVED_REL) {
                 x = ((Integer) c.getMethod("getX", new Class[0]).invoke(p, new Object[0])).intValue();
                 y = ((Integer) c.getMethod("getY", new Class[0]).invoke(p, new Object[0])).intValue();
+            }
+            if (id == TOUCH_MOVED_ABS) {
+                x = intOf(p, "getX", 0);
+                y = intOf(p, "getY", 0);
+                fingers = intOf(p, "getFingerCount", 1);
             }
             r = c.getMethod("getReceiver", new Class[0]).invoke(p, new Object[0]);
         } catch (Throwable t) {
@@ -301,6 +325,10 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 pressMoved = 0;
                 lastPress = now;
                 pressNo++;
+                absValid = absMulti = false;
+                touchX = touchY = 0;
+            } else if (id == TOUCH_MOVED_ABS) {
+                line = position(x, y, fingers, now);
             } else if (id == TOUCH_MOVED_REL) {
                 int sx = steps(x), sy = steps(y), g = gain(Math.max(abs(sx), abs(sy)));
                 int dx = sx * g, dy = sy * g;
@@ -316,18 +344,27 @@ public final class AaTouch implements Runnable, AaHmiJob {
                             .append(", cursor ").append(dx / 100).append(' ').append(dy / 100).append(" px").toString();
                 }
             } else if (id == TOUCH_RELEASED) {
-                boolean tap = pressActive && !tapSent && pressMoved <= TAP_SLOP;
+                boolean tap = pressActive && !tapSent && (AaUnit.kind() != AaUnit.NEW ? pressMoved <= TAP_SLOP
+                        : pressMoved <= ABS_SLOP && !absMulti && now - lastPress <= TAP_MS
+                        && lastPress - knobAt > KNOB_MS);
+                absValid = false;
                 line = new StringBuffer(80).append("press ").append(pressNo).append(": moved ").append(pressMoved)
                         .append(" pad steps, ").append(tap ? "tap" : "no tap").append(", finger moves so far ")
                         .append(moves).append(", encoder steps so far ").append(steps).toString();
                 pressActive = false;
                 if (tap) {
                     tapSent = true;
+                    tapAt = now;
                     taps++;
+                    // what the finger rolled while tapping does not count
+                    moveX -= touchX;
+                    moveY -= touchY;
                 }
+                touchX = touchY = 0;
             } else if (id == TOUCH_TAPPED) {
-                if (!tapSent) {
+                if (!tapSent || AaUnit.kind() == AaUnit.NEW && now - tapAt > TAPPED_AGAIN_MS) {
                     tapSent = true;
+                    tapAt = now;
                     taps++;
                     line = cat("tap from the pad's TAPPED, press ", new Integer(pressNo));
                 }
@@ -342,6 +379,52 @@ public final class AaTouch implements Runnable, AaHmiJob {
         return false;
     }
 
+    /* A finger's position on the pad (newer units): its way since the last one
+       moves the cursor, right and down as on the pad. Under WAKE; a line for
+       the log or null. */
+    private static String position(int x, int y, int fingers, long now) {
+        long dt = now - absAt;
+        absMulti |= fingers > 1;
+        if (!absValid || fingers != 1 || dt < 0 || dt > ABS_GAP_MS || now - knobAt < KNOB_MS) {
+            if (!absValid) {
+                absFrom = x;
+                absFromY = y;
+            }
+            absValid = true;
+            absX = x;
+            absY = y;
+            absAt = now;
+            return null;
+        }
+        int per = AaUnit.perStep(), dx = x - absX, dy = y - absY;
+        absX = x;
+        absY = y;
+        absAt = now;
+        // the gain is by speed: steps in the time the older pads take for a report
+        int ms = dt < 10 ? 10 : (int) dt;
+        int g = gain(Math.max(abs(dx), abs(dy)) * 100 / per * REPORT_MS / ms);
+        int mx = dx * 100 / per * g + dx * 100 % per * g / per, my = dy * 100 / per * g + dy * 100 % per * g / per;
+        moveX += mx;
+        moveY += my;
+        if (pressActive) {
+            touchX += mx;
+            touchY += my;
+            int far = (abs(x - absFrom) + abs(y - absFromY)) * 100 / per;
+            if (far > pressMoved) {
+                pressMoved = far;
+            }
+        }
+        moves++;
+        if (firstMoveLogged) {
+            return null;
+        }
+        firstMoveLogged = true;
+        return new StringBuffer(96).append("first finger move: positions, keypanel type ").append(AaUnit.pad)
+                .append(", now ").append(x).append(' ').append(y).append(", by ").append(dx).append(' ').append(dy)
+                .append(" in ").append(dt).append(" ms, cursor ").append(mx / 100).append(' ').append(my / 100)
+                .append(" px").toString();
+    }
+
     /* The touchpad's keys: kept, and encoder steps move the cursor. */
     private static boolean key(KeyEvent e) {
         int id = e.getID(), code = e.getKeyCode();
@@ -349,7 +432,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
         long now = System.currentTimeMillis();
         boolean pressJoystick;
         synchronized (WAKE) {
-            pressJoystick = id == KEY_MOVED && now - lastPress >= 0 && now - lastPress < JOYSTICK_AFTER_MS;
+            if ((id == KEY_PRESSED || id == KEY_TURNED) && code == KEY_KNOB) {
+                knobAt = now;
+            }
+            // newer pads say "pressed" at every touch, and the joystick is its own
+            pressJoystick = AaUnit.kind() != AaUnit.NEW && id == KEY_MOVED && now - lastPress >= 0 && now - lastPress < JOYSTICK_AFTER_MS;
         }
         if (!encoder && !pressJoystick && keySource(e, -1) != KBD_TOUCHPAD) {
             return true;
@@ -402,11 +489,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
         int screen = -1, phone = -1;
         try {
             screen = screen();
-            phone = choice(ACTIVE_SMARTPHONE);
+            phone = choice(AaUnit.phoneModel());
         } catch (Throwable ignored) {
             // as not shown
         }
-        boolean aaNow = screen == SMARTPHONE_SCREEN && phone == PHONE_AA;
+        boolean aaNow = screen == AaUnit.aaScreen() && phone == PHONE_AA;
         boolean changed;
         synchronized (WAKE) {
             changed = aaNow != onAA;
@@ -423,7 +510,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         if (changed) {
             log(new StringBuffer(80).append("android auto screen: ").append(aaNow ? "up" : "left").append(" (screen ")
-                    .append(screen).append(", 1122 = ").append(phone).append(')').toString());
+                    .append(screen).append(", phone ").append(phone).append(')').toString());
         }
         return aaNow;
     }
@@ -484,10 +571,18 @@ public final class AaTouch implements Runnable, AaHmiJob {
         if (pan) {
             pan();
         }
+        if (AaUnit.kind() == AaUnit.NEW && !AaUnit.sized) {
+            AaTouchView.size();
+        }
+        if (placedW != AaUnit.width) { // first use, or the size came later
+            placedW = AaUnit.width;
+            drawnX = cursorX = (AaUnit.left + AaUnit.right) * 50;
+            drawnY = cursorY = (AaUnit.top + AaUnit.bottom) * 50;
+        }
         long now = System.currentTimeMillis();
         boolean stood = drawnX == cursorX && drawnY == cursorY;
-        cursorX = clamp(cursorX + dx, AaTouchView.SCREEN_W * 100);
-        cursorY = clamp(cursorY + dy, AaTouchView.SCREEN_H * 100);
+        cursorX = clamp(cursorX + dx, AaUnit.left * 100, AaUnit.right * 100);
+        cursorY = clamp(cursorY + dy, AaUnit.top * 100, AaUnit.bottom * 100);
         if (dx != 0 || dy != 0) {
             if (stood) {
                 drawnAt = now - FRAME_MS; // the glide starts now
@@ -534,23 +629,63 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 log("keypanel: no KbdService");
                 return;
             }
+            if (!padThere(kbd)) {
+                return;
+            }
             Class kc = Class.forName("de.audi.atip.hmi.KbdService");
             int before = ((Integer) kc.getMethod("getRecognizerMode", new Class[0])
-                    .invoke(kbd, new Object[0])).intValue();
-            if (before == MODE_PAN) {
+                    .invoke(kbd, new Object[0])).intValue(), mode = AaUnit.padMode();
+            if (before == mode) {
                 return;
             }
             if (!panSet) {
                 prevMode = before;
             }
-            Object ok = kc.getMethod("setRecognizerMode",
-                    new Class[] {Integer.TYPE, Class.forName("de.audi.atip.hmi.KbdGenericSettings")})
-                    .invoke(kbd, new Object[] {new Integer(MODE_PAN), null});
+            Object ok = setMode(kc, kbd, mode);
             panSet = true;
-            log(new StringBuffer(64).append("keypanel mode ").append(before).append(" -> 6 (map panning): ")
+            log(new StringBuffer(64).append("keypanel mode ").append(before).append(" -> ").append(mode)
+                    .append(" (map panning): ")
                     .append(ok).toString());
         } catch (Throwable t) {
             log(cat("keypanel: ", t));
+        }
+    }
+
+    private static Object setMode(Class kc, Object kbd, int mode) throws Exception {
+        if (AaUnit.kind() == AaUnit.NEW) {
+            return kc.getMethod("setRecognizerMode", new Class[] {Integer.TYPE})
+                    .invoke(kbd, new Object[] {new Integer(mode)});
+        }
+        return kc.getMethod("setRecognizerMode",
+                new Class[] {Integer.TYPE, Class.forName("de.audi.atip.hmi.KbdGenericSettings")})
+                .invoke(kbd, new Object[] {new Integer(mode), null});
+    }
+
+    /* In NEW: which control panel it is, and whether that has a touchpad (the
+       stock Android Auto settings say yes for every car). */
+    private static boolean padThere(Object kbd) {
+        if (AaUnit.kind() != AaUnit.NEW) {
+            return true;
+        }
+        AaUnit.pad = intOf(kbd, "getCurrentKeyboardType", 0);
+        if (!padLogged && AaUnit.pad != 0) {
+            padLogged = true;
+            log(new StringBuffer(80).append("keypanel: type ").append(AaUnit.pad).append(AaUnit.knobOnly()
+                    ? ", no touchpad: the cursor has nothing to follow" : ", with a touchpad").toString());
+        }
+        return !AaUnit.knobOnly();
+    }
+
+    /** Whether this unit can have the cursor, as far as is known yet. */
+    static boolean possible() {
+        if (AaUnit.kind() == AaUnit.NONE) {
+            return false;
+        }
+        try {
+            Object kbd = kbd();
+            return kbd == null || padThere(kbd);
+        } catch (Throwable t) {
+            return true; // not up yet
         }
     }
 
@@ -568,11 +703,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
             Class kc = Class.forName("de.audi.atip.hmi.KbdService");
             int now = ((Integer) kc.getMethod("getRecognizerMode", new Class[0])
                     .invoke(kbd, new Object[0])).intValue();
-            if (now == MODE_PAN && prevMode >= 0) {
-                Object ok = kc.getMethod("setRecognizerMode",
-                        new Class[] {Integer.TYPE, Class.forName("de.audi.atip.hmi.KbdGenericSettings")})
-                        .invoke(kbd, new Object[] {new Integer(prevMode), null});
-                log(new StringBuffer(64).append("keypanel mode 6 -> ").append(prevMode).append(" (put back): ")
+            if (now == AaUnit.padMode() && prevMode >= 0) {
+                Object ok = setMode(kc, kbd, prevMode);
+                log(new StringBuffer(64).append("keypanel mode ").append(now).append(" -> ").append(prevMode).append(" (put back): ")
                         .append(ok).toString());
             } else {
                 log(cat("keypanel mode left as it is: ", new Integer(now)));
@@ -582,7 +715,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
     }
 
-    /* A touchscreen press and release at x, y of the 800x480 picture. */
+    /* A touchscreen press and release at x, y of the display. */
     private static void tap(int x, int y) {
         if (tapFailed) {
             return;
@@ -640,8 +773,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
         return v < 0 ? -v : v;
     }
 
-    private static int clamp(int v, int size) {
-        return v < 0 ? 0 : v >= size ? size - 1 : v;
+    private static int clamp(int v, int from, int to) {
+        return v < from ? from : v >= to ? to - 1 : v;
     }
 
     /* The key's source, by name: the newer builds' KeyEvent (AU37x, AUG22,
@@ -650,7 +783,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         return intOf(e, "getKeySource", dflt);
     }
 
-    private static int intOf(Object o, String getter, int dflt) {
+    static int intOf(Object o, String getter, int dflt) {
         try {
             return ((Integer) o.getClass().getMethod(getter, new Class[0]).invoke(o, new Object[0])).intValue();
         } catch (Throwable t) {
@@ -667,8 +800,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     }
 
     private static Object framework() throws Exception {
-        return Class.forName("de.audi.tghu.navi.app.Navigation")
-                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+        return AaUnit.framework();
     }
 
     private static Object hmiService() throws Exception {
@@ -679,6 +811,14 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     private static int screen() throws Exception {
         Object s = hmiService();
+        if (s != null && AaUnit.kind() == AaUnit.NEW) {
+            Object w = Class.forName("de.audi.atip.hmi.HMIService").getMethod("getRootWindow",
+                    new Class[] {Integer.TYPE}).invoke(s, new Object[] {new Integer(TERMINAL)});
+            Object now = w == null ? null : Class.forName("de.audi.atip.hmi.IRootWindow")
+                    .getMethod("getCurrentScreen", new Class[0]).invoke(w, new Object[0]);
+            return now == null ? -1 : ((Integer) Class.forName("de.audi.atip.hmi.view.Screen")
+                    .getMethod("getID", new Class[0]).invoke(now, new Object[0])).intValue();
+        }
         return s == null ? -1 : ((Integer) Class.forName("de.audi.atip.hmi.HMIService")
                 .getMethod("getCurrentScreenID", new Class[0]).invoke(s, new Object[0])).intValue();
     }

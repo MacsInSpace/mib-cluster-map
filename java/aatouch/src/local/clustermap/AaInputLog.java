@@ -64,6 +64,7 @@ public final class AaInputLog implements Runnable,
     };
     private static final int MOVE_LINES = 1500;
     private static final int TOUCH_PRESSED = 10904, TOUCH_RELEASED = 10905, TOUCH_MOVED_REL = 10912;
+    private static final int TOUCH_MOVED_ABS = 10911; // newer units: the finger's position
     private static final Object LOCK = new Object(), FILE = new Object(), WATCH = new Object();
     private static Thread worker;
     private static long t0;
@@ -298,6 +299,12 @@ public final class AaInputLog implements Runnable,
                     line = new StringBuffer(48).append("move x ").append(sx).append(" y ").append(sy)
                             .append(" (raw ").append(x).append(' ').append(y).append(')').toString();
                 }
+            } else if (id == TOUCH_MOVED_ABS) {
+                pressMoves++;
+                if (moveLines < MOVE_LINES) {
+                    moveLines++;
+                    line = new StringBuffer(48).append("at x ").append(x).append(" y ").append(y).toString();
+                }
             } else {
                 if (id == TOUCH_PRESSED) {
                     pressMoves = pressX = pressY = 0;
@@ -333,8 +340,7 @@ public final class AaInputLog implements Runnable,
     /* Adds the filter to the HMI event queue, as CarKey does. */
     private static void install() {
         try {
-            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            Object fw = AaUnit.framework();
             if (fw == null) {
                 return; // the framework is not up yet; next round
             }
@@ -446,8 +452,7 @@ public final class AaInputLog implements Runnable,
 
     /* A stock OSGi service by interface name, through the framework's own BundleContext. */
     private static Object service(String name) throws Exception {
-        Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+        Object fw = AaUnit.framework();
         Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                 .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
         Class bcc = Class.forName("org.osgi.framework.BundleContext");

@@ -41,8 +41,7 @@ final class AaHmi implements Runnable {
     static boolean post(AaHmiJob target, int job) {
         AaHmi h = new AaHmi(target, job);
         try {
-            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            Object fw = AaUnit.framework();
             Object s = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                     .getMethod("getHMIService", new Class[0]).invoke(fw, new Object[0]);
             Object d = s == null ? null : Class.forName("de.audi.atip.hmi.HMIService")
