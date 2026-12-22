@@ -291,6 +291,12 @@ datagrams to the hook. `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=reverse` and `=0`,
 work as above. Car-tested on a Superb III 2020 (790 MOST cockpit): Apple Maps
 and Google Maps follow the roller; Waze ignores CarPlay's zoom command.
 
+Three more builds have the same `MapViewerKombiStateVisible`, code for code,
+and pass `tests/vwwheelzoom_check.sh`: VW Golf `P4521` (MU1367, lsd.jxe
+55840541 bytes), SEAT `K4522` (55631081) and the Chinese VW48x `P1102`
+(55915411). No car has run it there yet, so it goes on only with
+`CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1` (or `reverse`), never with `auto`.
+
 ### Cockpit map view (Audi A6/A7 C7.5)
 
 The player replaces the picture of the cockpit's **map view** (context 73).

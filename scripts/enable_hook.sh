@@ -1962,6 +1962,11 @@ fi
 # (44046185, BizzyDave #230, 2026-12-14: also the wheel keys, media and TEL
 # classes' 30 classes and 43 members looked up by name, as on K3663).
 WHEELZOOM_TRY_SIZES="44051746 44046185"
+# The same for ClusterMapVWWheelZoom.jar (VW navigation, PR #333): lsd.jxe
+# builds whose MapViewerKombiStateVisible is the same code as P4526's and that
+# pass tests/vwwheelzoom_check.sh, but no car has run yet: VW Golf P4521
+# (55840541), SEAT K4522 (55631081), Chinese VW48x P1102 (55915411).
+VW_WHEELZOOM_TRY_SIZES="55840541 55631081 55915411"
 WHEELZOOM_REVERSE=$PRELOAD_WRITE_DIR/wheel_zoom_reverse
 WHEELZOOM_ID_FILE=$PRELOAD_WRITE_DIR/wheel_zoom_id
 # CLUSTERMAP_WHEEL_KEYS (0 | log | remap, with _NEXT / _PREV model ids): the
@@ -2012,6 +2017,16 @@ else
         if [ "$WZ_LSD" = "$WZ_TRY" ]; then
             if [ "$WZ_ASKED" = 1 ]; then
                 WZ_NAME=wheelzoom WHEELZOOM_JAR=ClusterMapWheelZoom.jar WHEELZOOM_LSD_SIZE=$WZ_TRY
+                WZ_ID=
+            else
+                WZ_TRY_NOTE="checked against this unit's interface but not yet car-tested; CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1 (or reverse) in gal_dualscreen.conf to try it"
+            fi
+        fi
+    done
+    for WZ_TRY in $VW_WHEELZOOM_TRY_SIZES; do
+        if [ "$WZ_LSD" = "$WZ_TRY" ]; then
+            if [ "$WZ_ASKED" = 1 ]; then
+                WZ_NAME=vwwheelzoom WHEELZOOM_JAR=ClusterMapVWWheelZoom.jar WHEELZOOM_LSD_SIZE=$WZ_TRY
                 WZ_ID=
             else
                 WZ_TRY_NOTE="checked against this unit's interface but not yet car-tested; CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1 (or reverse) in gal_dualscreen.conf to try it"
@@ -2082,7 +2097,7 @@ if [ -z "$WZ_WHY" ]; then
     fi
 else
     case "$TRAIN" in
-        *_AU57x_*|*_SKG13_P4526) echo "CarPlay map: steering-wheel zoom not installed, $WZ_WHY." ;;
+        *_AU57x_*|*_SKG13_P4526|*_VWG13_P4521*|*_SEG11_K4522*|*_VW48x_P1102*) echo "CarPlay map: steering-wheel zoom not installed, $WZ_WHY." ;;
     esac
 fi
 
