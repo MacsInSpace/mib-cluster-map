@@ -39,9 +39,10 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
    A tap close to the pad's edge (up, down, left, right) moves Android
    Auto's focus instead and hides the cursor, to use with the knob; turning
    the knob hides it too. Tap nearer the middle to click.
-   To drag (pan a map, scroll, move a slider): tap, then at once press
-   again and move. A click comes a moment after the tap, as it waits for
-   that.
+   To drag (pan a map, scroll, move a slider): press in the middle, hold
+   still for a moment, then move (held without moving it is a long press).
+   The green menu has other ways (12 to 14), and the cursor's look (15 to
+   18) for a phone set to a fixed light or dark look.
 3. Set a speed you like (3) and note it; tell us if it jumps, drags, or
    moves the wrong way.
 4. If nothing moves at all, switch the test log on (6), swipe, tap and circle

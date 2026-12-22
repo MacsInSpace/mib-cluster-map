@@ -16,12 +16,25 @@ import org.dsi.ifc.global.CarViewOption;
  * night(): 1 night, 0 day, -1 not known yet (the cursor is then drawn as at
  * night, white). A value the car marks not valid counts as day, as in
  * CarSpeed. Log: AaTouch's ("cursor: day design" / "cursor: night design").
+ *
+ * The look the cursor is drawn in, nightLook(), by CLUSTERMAP_AA_TOUCH_LOOK:
+ * 0 (default) the phone's picture while the player measures it (PICTURE,
+ * "<1 light, 0 dark> <mean>", fresh for PICTURE_FRESH_MS; the phone can
+ * force its own look whatever the car says), else the car's design; 1 the
+ * car's design; 2 always for a light picture (the dark dot); 3 always for a
+ * dark picture (the white dot).
  */
 final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVehicleStatesListener {
     private static final String SERVICE = "org.dsi.ifc.generalvehiclestates.DSIGeneralVehicleStates";
     private static final int ATTR_DAYNIGHT = 16, VALID = 1;
 
     private static volatile int night = -1;
+    private static final String PICTURE = "/tmp/clustermap-picture.theme";
+    private static final long PICTURE_FRESH_MS = 6000L;
+    /* CLUSTERMAP_AA_TOUCH_LOOK, and the picture as last read: -1 not fresh, 0 dark, 1 light. */
+    static volatile int lookMode;
+    private static volatile int picture = -1;
+    private static String lookSaid = "";
     private static final AaDayNight LISTENER = new AaDayNight();
     private static Object dsi;          // the service we are subscribed on; AaTouch's thread only
     private static boolean saidMissing;
@@ -31,6 +44,61 @@ final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVeh
 
     static int night() {
         return night;
+    }
+
+    /** Whether the cursor is drawn in its night look (the white dot). */
+    static boolean nightLook() {
+        int m = lookMode;
+        if (m == 2) {
+            return false;
+        }
+        if (m == 3) {
+            return true;
+        }
+        int p = picture;
+        if (m == 0 && p >= 0) {
+            return p == 0;
+        }
+        return night != 0; // not known yet: white
+    }
+
+    /** From AaTouch's round: the player's measure again; true when the look to draw changed. */
+    static boolean readPicture() {
+        boolean before = nightLook();
+        int p = -1;
+        java.io.FileInputStream in = null;
+        try {
+            java.io.File f = new java.io.File(PICTURE);
+            long age = System.currentTimeMillis() - f.lastModified();
+            if (f.exists() && age >= -PICTURE_FRESH_MS && age < PICTURE_FRESH_MS) {
+                in = new java.io.FileInputStream(f);
+                int c = in.read();
+                p = c == '1' ? 1 : c == '0' ? 0 : -1;
+            }
+        } catch (Throwable ignored) {
+            p = -1;
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        picture = p;
+        int m = lookMode;
+        String said = m == 2 ? "always for a light picture" : m == 3 ? "always for a dark picture"
+                : m == 0 && p >= 0 ? (p == 1 ? "the phone's picture: light" : "the phone's picture: dark")
+                : night < 0 ? "the car's design (not known yet)" : night == 1 ? "the car's design: night" : "the car's design: day";
+        if (!said.equals(lookSaid)) {
+            lookSaid = said;
+            AaTouch.log(cat("cursor look: ", said));
+        }
+        return nightLook() != before;
+    }
+
+    private static String cat(String a, String b) {
+        return new StringBuffer(a).append(b).toString();
     }
 
     /** Subscribed while on, let go when not; again if the service changed. */

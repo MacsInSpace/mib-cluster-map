@@ -19,8 +19,20 @@ case "`setting CLUSTERMAP_AA_TOUCH_EDGE`" in
     1) e="focus arrow only while no cursor shows" ;;
     *) e="focus arrow always" ;;
 esac
+case "`setting CLUSTERMAP_AA_TOUCH_DRAG`" in
+    0) d="off" ;;
+    2) d="tap, then press and move" ;;
+    *) d="hold still, then move" ;;
+esac
+case "`setting CLUSTERMAP_AA_TOUCH_LOOK`" in
+    1) l="the car's design" ;;
+    2) l="for a light picture" ;;
+    3) l="for a dark picture" ;;
+    *) l="automatic" ;;
+esac
 if [ "`setting CLUSTERMAP_AA_TOUCH_CURSOR`" = 1 ]; then
     echo "Cursor: ON, speed ${s:-100}%, edge tap: $e"
+    echo "Drag: $d. Look: $l."
 else
     echo "Cursor: OFF"
 fi

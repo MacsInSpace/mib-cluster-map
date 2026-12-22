@@ -10,7 +10,7 @@ package local.clustermap;
  * by day (as the speed badge's text), after the car's day/night design
  * (AaDayNight); the texture is drawn again only when that changes. The
  * shadow or glow is HALO rings of fading alpha around the dot (HALO_ALPHA,
- * drawn outer first, so each band ends up at 12, 22, 36 and 55 percent).
+ * drawn outer first, so each band ends up at 19, 34, 54 and 77 percent).
  *
  * The newer Audi interface has other graphics classes: there AaTouchViewEal
  * draws the same cursor (AaUnit tells which).
@@ -31,7 +31,7 @@ final class AaTouchView {
     static final int NIGHT_FILL = 0xFAFFFFFF, NIGHT_HALO = 0x000000;
     static final int DAY_FILL = 0xF5282828, DAY_HALO = 0xFFFFFF;
     /* Outermost ring first, 4 px out to 1 px out; blended over each other. */
-    static final int[] HALO_ALPHA = {31, 29, 46, 76};
+    static final int[] HALO_ALPHA = {48, 48, 77, 128};
 
     private static boolean failed, attached;
     private static Object root, composite, texture;

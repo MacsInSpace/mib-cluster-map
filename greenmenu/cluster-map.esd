@@ -662,3 +662,31 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_edge_off.sh"
     label   "11. Edge tap: no arrows, it clicks"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_drag_hold.sh"
+    label   "12. Drag: hold still, then move (clicks at once)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_drag_taptap.sh"
+    label   "13. Drag: tap, then press and move (clicks wait)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_drag_off.sh"
+    label   "14. Drag: off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_auto.sh"
+    label   "15. Cursor look: automatic (phone's picture, else car)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_car.sh"
+    label   "16. Cursor look: the car's day/night design"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_light.sh"
+    label   "17. Cursor look: for a light picture (dark dot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_dark.sh"
+    label   "18. Cursor look: for a dark picture (white dot)"
