@@ -26,7 +26,7 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
 |---|---|
 | 1 / 2 | Cursor ON / OFF |
 | 3 | Cursor speed: turn the knob, press it to save (40-200 %) |
-| 4 | Cursor speed back to normal (100 %) |
+| 4 | Cursor speed back to normal (120 %) |
 | 5 | Status and the log's last lines |
 | 6 / 7 / 8 | Test log of keys and touchpad: on / off / status |
 

@@ -633,7 +633,7 @@ script
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_speed_normal.sh"
-    label   "4. Cursor speed back to normal (100%)"
+    label   "4. Cursor speed back to normal (120%)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_cursor_status.sh"

@@ -72,8 +72,8 @@ import java.lang.reflect.Method;
  * without it), checked every 2 s; off puts the mode back.
  * CLUSTERMAP_AA_TOUCH_SLOW and _FAST: percent, default 150 and 350;
  * CLUSTERMAP_AA_TOUCH_EDGE, 0 to 2, default 2 (green menu);
- * CLUSTERMAP_AA_TOUCH_SPEED, percent of both, 40 to 200, default 100 (green
- * menu).
+ * CLUSTERMAP_AA_TOUCH_SPEED, percent of both, 40 to 200, default 120 (green
+ * menu; 120 felt more natural than 100 in an A6 C7.5).
  */
 public final class AaTouch implements Runnable, AaHmiJob {
     private static final String CONF = System.getProperty("clustermap.aatouch.conf",
@@ -278,7 +278,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         AaDayNight.keep(want);
         int s = percent(conf, "CLUSTERMAP_AA_TOUCH_SLOW=", 150), f = percent(conf, "CLUSTERMAP_AA_TOUCH_FAST=", 350);
-        int v = percent(conf, "CLUSTERMAP_AA_TOUCH_SPEED=", 100);
+        int v = percent(conf, "CLUSTERMAP_AA_TOUCH_SPEED=", 120);
         int em = digit(conf, "CLUSTERMAP_AA_TOUCH_EDGE=", 2);
         em = em > 2 ? 2 : em;
         int dm = digit(conf, "CLUSTERMAP_AA_TOUCH_DRAG=", DRAG_HOLD);

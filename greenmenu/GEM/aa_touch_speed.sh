@@ -1,11 +1,11 @@
 #!/bin/sh
 # Green menu: the Android Auto touchpad cursor's speed, in percent
-# (CLUSTERMAP_AA_TOUCH_SPEED, 40 to 200, normal 100).
+# (CLUSTERMAP_AA_TOUCH_SPEED, 40 to 200, normal 120).
 #   aa_touch_speed.sh knob     turn the MMI knob, 5 a detent; the value is
 #                              shown as it changes. Pressing the knob or BACK,
 #                              or 30 s without a turn, saves it. The jar's
 #                              AaTouchKnob has the knob meanwhile.
-#   aa_touch_speed.sh normal   back to 100
+#   aa_touch_speed.sh normal   back to 120
 # AaTouch reads the setting again within 2 s.
 . "`dirname "$0"`/common.sh"
 CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
@@ -14,10 +14,10 @@ KEY=CLUSTERMAP_AA_TOUCH_SPEED
 v=`sed -n "s/^$KEY=\([0-9]*\).*/\1/p" "$CONF" 2>/dev/null | sed -n '1p'`
 case "$v" in
     [4-9][0-9]|1[0-9][0-9]|200) ;;
-    *) v=100 ;;
+    *) v=120 ;;
 esac
 case "${1:-}" in
-    normal) v=100 ;;
+    normal) v=120 ;;
     knob)
         if ! sh "$PKG/lsd_jar.sh" loaded ClusterMapAaTouch.jar; then
             echo "The cursor's jar (ClusterMapAaTouch.jar) is not loaded, so the knob cannot set the speed. Install (ClusterMap > 2) and reboot."
