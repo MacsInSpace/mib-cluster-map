@@ -14,8 +14,13 @@ else
     echo "Cursor jars: not loaded. Install (ClusterMap > 2) and reboot."
 fi
 s=`setting CLUSTERMAP_AA_TOUCH_SPEED`
+case "`setting CLUSTERMAP_AA_TOUCH_EDGE`" in
+    0) e="no arrows, it clicks" ;;
+    1) e="focus arrow only while no cursor shows" ;;
+    *) e="focus arrow always" ;;
+esac
 if [ "`setting CLUSTERMAP_AA_TOUCH_CURSOR`" = 1 ]; then
-    echo "Cursor: ON, speed ${s:-100}%"
+    echo "Cursor: ON, speed ${s:-100}%, edge tap: $e"
 else
     echo "Cursor: OFF"
 fi

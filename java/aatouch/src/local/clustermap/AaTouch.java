@@ -32,12 +32,20 @@ import java.lang.reflect.Method;
  *    sent to the phone as a touchscreen
  *    press and release at the cursor, through the stock
  *    DSIAndroidAuto2.postTouchEvent (from the OSGi registry);
- *  - while the cursor is not on screen, a press at the pad's edge that did not
- *    move is an arrow for Android Auto's focus, as stock sends it: the
- *    joystick event right after a press says which edge. It is decided at the
- *    release, as a swipe that starts at the edge has a direction too. With
- *    the cursor on screen every tap is a click. The knob hides the cursor, so
- *    arrows and knob work together. Newer units send their joystick themselves;
+ *  - on the older pads a click waits DRAG_WAIT_MS: a press in the middle
+ *    right after a tap that then moves is a drag (finger down at the cursor,
+ *    moves with it, up at the release, as a laptop's touchpad does); a press
+ *    that does not move is a second click, so a double tap stays one;
+ *  - a tap at the pad's edge is an arrow for Android Auto's focus, as stock
+ *    sends it, and hides the cursor at once (CLUSTERMAP_AA_TOUCH_EDGE: 2
+ *    always, the default; 1 only while the cursor is hidden; 0 never, the
+ *    edge clicks like the middle); a tap in the middle clicks, or
+ *    shows the cursor when it is hidden. The edge is the pad's own, as stock
+ *    has it: the joystick event right after a press says which (about the
+ *    outer quarter). It is decided at the release, so a swipe that starts at
+ *    the edge still moves the cursor. A corner has no arrow: it clicks while
+ *    the cursor shows. The knob hides the cursor, so arrows and knob work
+ *    together. Newer units send their joystick themselves;
  *  - the newer Audi interface (AUG22, AU37x, AU43x, AU62x, AU276) has other
  *    ids, modes and graphics (AaUnit, AaTouchViewEal), and most of its pads
  *    send the finger's position (10911), from touch to lift: position();
@@ -57,6 +65,7 @@ import java.lang.reflect.Method;
  * Settings: CLUSTERMAP_AA_TOUCH_CURSOR=1 in gal_dualscreen.conf (off
  * without it), checked every 2 s; off puts the mode back.
  * CLUSTERMAP_AA_TOUCH_SLOW and _FAST: percent, default 150 and 350;
+ * CLUSTERMAP_AA_TOUCH_EDGE, 0 to 2, default 2 (green menu);
  * CLUSTERMAP_AA_TOUCH_SPEED, percent of both, 40 to 200, default 100 (green
  * menu).
  */
@@ -74,6 +83,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static final int KEY_PRESSED = 10401, KEY_TURNED = 10403, KEY_MOVED = 10404, KEY_KNOB = 17;
     private static final int KBD_TOUCHPAD = 9, KEY_TP_ENCODER_X = 64, KEY_TP_ENCODER_Y = 65;
     private static final int STEP_PX = 24, TAP_SLOP = 5;
+    /* How long a click waits for a press that would make it a drag. */
+    private static final long DRAG_WAIT_MS = 300L;
     /* Pads that send positions: a new touch after ABS_GAP_MS without one; no
        moves for KNOB_MS after the knob, which the pad may sit on; a tap is a
        touch of at most TAP_MS that stayed within ABS_SLOP steps (2 mm). */
@@ -83,7 +94,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static final int SLOW_STEPS = 2, FAST_STEPS = 10;
     private static final long FRAME_MS = 25L, GLIDE_MS = 50L;
     /* org.dsi.ifc.androidauto2: touchscreen source, finger down and up (as #334) */
-    private static final int SOURCE_TOUCHSCREEN = 1, ACTION_DOWN = 0, ACTION_UP = 1;
+    private static final int SOURCE_TOUCHSCREEN = 1, ACTION_DOWN = 0, ACTION_UP = 1, ACTION_MOVE = 2;
     private static final int JOB_APPLY = 1, JOB_HIDE = 2, JOB_RESTORE = 3, JOB_PAN = 4;
     private static final long PAN_MS = 1000L;
 
@@ -104,13 +115,23 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static int moveX, moveY;        // hundredths of a pixel
     private static int pressMoved, taps;    // pad steps; taps to send
     private static int slow = 150, fast = 350;
+    /* CLUSTERMAP_AA_TOUCH_EDGE: 2 arrows always, 1 only while hidden, 0 none. */
+    private static int edgeMode = 2;
+    private static boolean pressDotUp; // whether the cursor showed when the press began
     /* The last position of a pad that sends them, and where the touch began. */
     private static boolean absValid, absMulti;
-    /* Whether the cursor is on screen (or about to be), whether the current
-       press began without it, that press's edge (JoystickEvent's direction, 0
-       the middle), and the arrow to send (an Android key code, 0 none). */
-    private static boolean cursorUp, arrowPress;
-    private static int edge, arrow;
+    /* Whether the cursor is on screen (or about to be), the current press's
+       edge (JoystickEvent's directions: 2 N, 4 E, 6 S, 8 W, odd a corner, 0
+       the middle) and where it began, and the arrow to send (an Android key
+       code, 0 none). */
+    private static boolean cursorUp;
+    private static int edge, arrow, pressX, pressY;
+    /* Drag (older pads): clicks held since heldAt; whether the current press
+       may become a drag, and its moves held until it does; a drag running;
+       its finger down and up for the HMI thread to send. */
+    private static int heldClicks, heldMoveX, heldMoveY;
+    private static long heldAt;
+    private static boolean dragMaybe, dragging, dragDown, dragUp;
     private static int absX, absY, absFrom, absFromY, touchX, touchY;
     private static long absAt, knobAt, tapAt;
     /* The frame posted to the HMI thread (0 none), and whether it must go on. */
@@ -127,6 +148,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static long arriveAt, drawnAt;
     private static int frames, drawMs, drawMax, drawReports;
     private static boolean panSet, tapFailed, padLogged;
+    private static boolean dragOn, dragFailed;
+    private static int dragLastX, dragLastY, dragMoves;
     private static int prevMode = -1;
     private static Object aa;
     private static Method postTouch, postButton;
@@ -164,6 +187,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 }
                 int job = 0;
                 synchronized (WAKE) {
+                    if (heldClicks > 0 && !pressActive && (now - heldAt >= DRAG_WAIT_MS || now < heldAt)) {
+                        taps += heldClicks; // no drag came: the click goes now
+                        heldClicks = 0;
+                        wantApply = true;
+                    }
                     if (framePosted != 0 && now - framePosted > 1000L) {
                         framePosted = 0; // lost, or the HMI is stuck: do not wait for it for ever
                     }
@@ -190,6 +218,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         if (left > 0) {
                             WAKE.wait(left > 200L ? 200L : left);
                         }
+                    } else if (heldClicks > 0 && !pressActive) {
+                        long left = DRAG_WAIT_MS - (System.currentTimeMillis() - heldAt);
+                        WAKE.wait(left < 1L ? 1L : left > DRAG_WAIT_MS ? DRAG_WAIT_MS : left);
                     } else {
                         WAKE.wait(on ? 500L : ROUND_MS);
                     }
@@ -217,14 +248,21 @@ public final class AaTouch implements Runnable, AaHmiJob {
         AaDayNight.keep(want);
         int s = percent(conf, "CLUSTERMAP_AA_TOUCH_SLOW=", 150), f = percent(conf, "CLUSTERMAP_AA_TOUCH_FAST=", 350);
         int v = percent(conf, "CLUSTERMAP_AA_TOUCH_SPEED=", 100);
+        int em = digit(conf, "CLUSTERMAP_AA_TOUCH_EDGE=", 2);
+        em = em > 2 ? 2 : em;
         v = v < 40 ? 40 : v > 200 ? 200 : v;
         s = s * v / 100;
         f = f * v / 100;
-        boolean other;
+        boolean other, otherEdge;
         synchronized (WAKE) {
             other = s != slow || f != fast;
             slow = s;
             fast = f;
+            otherEdge = em != edgeMode;
+            edgeMode = em;
+        }
+        if (otherEdge && want && on) {
+            log(cat("edge tap: ", edgeName(em)));
         }
         if (other && want) {
             log(new StringBuffer(64).append("speed ").append(v).append("%: slow ").append(s).append(", fast ")
@@ -245,6 +283,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 log("WARNING: the phone was told of no touchscreen at this start: taps are ignored until a reboot");
             }
             install();
+            log(cat("edge tap: ", edgeName(em)));
             on = true;
         } else {
             on = false;
@@ -313,6 +352,10 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 x = ((Integer) c.getMethod("getX", new Class[0]).invoke(p, new Object[0])).intValue();
                 y = ((Integer) c.getMethod("getY", new Class[0]).invoke(p, new Object[0])).intValue();
             }
+            if (id == TOUCH_PRESSED && AaUnit.kind() != AaUnit.NEW) {
+                x = intOf(p, "getX", -1);
+                y = intOf(p, "getY", -1);
+            }
             if (id == TOUCH_MOVED_ABS) {
                 x = intOf(p, "getX", 0);
                 y = intOf(p, "getY", 0);
@@ -324,6 +367,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         String line = null;
         long now = System.currentTimeMillis();
+        boolean hideNow = false;
         synchronized (WAKE) {
             if (r != null) {
                 receiver = r;
@@ -339,18 +383,42 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 pressNo++;
                 absValid = absMulti = false;
                 touchX = touchY = 0;
-                arrowPress = !cursorUp;
-                edge = 0;
+                pressX = x;
+                pressY = y;
+                edge = 0; // the joystick event right after says which edge
+                pressDotUp = cursorUp;
+                dragMaybe = false;
+                heldMoveX = heldMoveY = 0;
+                if (heldClicks > 0) {
+                    if (now - heldAt <= DRAG_WAIT_MS && now >= heldAt) {
+                        dragMaybe = true; // right after a tap: a drag if it moves (not at an edge)
+                    } else {
+                        taps += heldClicks;
+                        heldClicks = 0;
+                    }
+                }
             } else if (id == TOUCH_MOVED_ABS) {
                 line = position(x, y, fingers, now);
                 cursorUp |= !pressActive || pressMoved > ABS_SLOP;
             } else if (id == TOUCH_MOVED_REL) {
                 int sx = steps(x), sy = steps(y), g = gain(Math.max(abs(sx), abs(sy)));
                 int dx = sx * g, dy = sy * g;
-                moveX += dx;
-                moveY += dy;
+                if (dragMaybe && !dragging) {
+                    heldMoveX += dx; // not yet: it may still be a click
+                    heldMoveY += dy;
+                } else {
+                    moveX += dx;
+                    moveY += dy;
+                }
                 if (pressActive) {
                     pressMoved += abs(sx) + abs(sy);
+                }
+                if (dragMaybe && !dragging && pressActive && pressMoved > TAP_SLOP && !tapSent) {
+                    dragging = dragDown = true; // the finger goes down where the cursor stood
+                    heldClicks = 0;
+                    moveX += heldMoveX;
+                    moveY += heldMoveY;
+                    heldMoveX = heldMoveY = 0;
                 }
                 cursorUp |= !pressActive || pressMoved > TAP_SLOP;
                 moves++;
@@ -360,31 +428,58 @@ public final class AaTouch implements Runnable, AaHmiJob {
                             .append(", cursor ").append(dx / 100).append(' ').append(dy / 100).append(" px").toString();
                 }
             } else if (id == TOUCH_RELEASED) {
-                boolean tap = pressActive && !tapSent && (AaUnit.kind() != AaUnit.NEW ? pressMoved <= TAP_SLOP
+                boolean dragged = dragging;
+                boolean tap = !dragged && pressActive && !tapSent && (AaUnit.kind() != AaUnit.NEW ? pressMoved <= TAP_SLOP
                         : pressMoved <= ABS_SLOP && !absMulti && now - lastPress <= TAP_MS
                         && lastPress - knobAt > KNOB_MS);
+                if (dragged) {
+                    dragging = false;
+                    dragUp = true;
+                    tapSent = true; // the pad's TAPPED after it is no click
+                }
                 absValid = false;
-                line = new StringBuffer(80).append("press ").append(pressNo).append(": moved ").append(pressMoved)
-                        .append(" pad steps, ").append(!tap ? "no tap" : edge == 0 ? "tap" : "edge ").append(tap && edge != 0
+                line = new StringBuffer(96).append("press ").append(pressNo).append(" at ").append(pressX).append(' ')
+                        .append(pressY).append(": moved ").append(pressMoved)
+                        .append(" pad steps, ").append(dragged ? "drag" : !tap ? "no tap" : edge == 0 ? "tap" : "edge ").append(tap && edge != 0
                                 ? String.valueOf(edge) : "").append(", finger moves so far ")
                         .append(moves).append(", encoder steps so far ").append(steps).toString();
                 pressActive = false;
                 if (tap) {
                     tapSent = true;
                     tapAt = now;
-                    if (edge == 0) {
-                        taps++;
+                    int key = arrowKey(edge);
+                    if (key != 0) {
+                        arrow = key;
+                        cursorUp = false; // the focus is in use: hide at once
+                        hideNow = true;
+                    } else if (edge == 0 || cursorUp) {
+                        // the middle, or a corner while the cursor shows
+                        if (AaUnit.kind() == AaUnit.NEW) {
+                            taps++;
+                        } else if (dragMaybe) {
+                            taps += heldClicks + 1; // a double tap: both clicks now
+                            heldClicks = 0;
+                        } else {
+                            heldClicks++; // waits for a drag
+                            heldAt = now;
+                        }
                         cursorUp = true;
-                    } else {
-                        arrow = arrowKey(edge);
                     }
                     // what the finger rolled while tapping does not count
                     moveX -= touchX;
                     moveY -= touchY;
+                } else if (dragMaybe && !dragged) {
+                    taps += heldClicks; // neither a click nor a drag: the first click goes
+                    heldClicks = 0;
+                    moveX += heldMoveX;
+                    moveY += heldMoveY;
                 }
+                dragMaybe = false;
+                heldMoveX = heldMoveY = 0;
                 touchX = touchY = 0;
             } else if (id == TOUCH_TAPPED) {
-                if (!tapSent || AaUnit.kind() == AaUnit.NEW && now - tapAt > TAPPED_AGAIN_MS) {
+                // after the release; an edge press is an arrow or nothing, never a click
+                if (arrowKey(edge) == 0 && (!tapSent || AaUnit.kind() == AaUnit.NEW && now - tapAt > TAPPED_AGAIN_MS)) {
                     tapSent = true;
                     tapAt = now;
                     taps++;
@@ -392,7 +487,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
                     line = cat("tap from the pad's TAPPED, press ", new Integer(pressNo));
                 }
             }
-            lastUse = now;
+            // hidden stays hidden: a later event (the pad's TAPPED, a hover) must not keep it for HIDE_MS
+            lastUse = hideNow || !cursorUp ? now - HIDE_MS : now;
             wantApply = true;
             WAKE.notifyAll();
         }
@@ -458,6 +554,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
             if ((id == KEY_PRESSED || id == KEY_TURNED) && code == KEY_KNOB) {
                 knobAt = now;
                 if (cursorUp && !pressActive) {
+                    cursorUp = false;
+                    heldClicks = 0; // the knob instead: no click under a hidden cursor
                     lastUse = now - HIDE_MS; // the focus is in use: hide at once
                     WAKE.notifyAll();
                 }
@@ -467,11 +565,19 @@ public final class AaTouch implements Runnable, AaHmiJob {
             if (id == KEY_MOVED && pressActive) {
                 int dir = intOf(e, "getDirection", 0);
                 if (pressJoystick) {
-                    if (arrowPress) {
-                        edge = dir;
-                    }
+                    edge = edgeMode == 0 || edgeMode == 1 && pressDotUp ? 0 : dir;
                     if (edge == 0 && !cursorUp) {
                         cursorUp = true; // a touch in the middle shows it
+                        wantApply = true;
+                        WAKE.notifyAll();
+                    }
+                    if (edge != 0 && dragMaybe && !dragging) {
+                        dragMaybe = false; // an edge: no drag, the held click goes now
+                        taps += heldClicks;
+                        heldClicks = 0;
+                        moveX += heldMoveX;
+                        moveY += heldMoveY;
+                        heldMoveX = heldMoveY = 0;
                         wantApply = true;
                         WAKE.notifyAll();
                     }
@@ -548,6 +654,13 @@ public final class AaTouch implements Runnable, AaHmiJob {
                     pressActive = false;
                 } else {
                     lastUse = System.currentTimeMillis() - HIDE_MS; // hide at once
+                    heldClicks = 0;
+                    dragMaybe = false;
+                    if (dragging) {
+                        dragging = false;
+                        dragUp = true; // never leave the phone a finger down
+                        wantApply = true;
+                    }
                 }
                 WAKE.notifyAll();
             }
@@ -597,12 +710,15 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     /* One frame: what the pad sent since the last, a step of the glide, taps. */
     private static void apply() {
-        boolean pan, up;
+        boolean pan, up, down, lift;
         int dx, dy, n, key;
         Object r;
         synchronized (WAKE) {
             pan = wantPan && onAA;
             wantPan = false;
+            down = dragDown;
+            lift = dragUp;
+            dragDown = dragUp = false;
             dx = moveX;
             dy = moveY;
             n = taps;
@@ -615,6 +731,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
             synchronized (WAKE) {
                 gliding = false;
             }
+            drag(ACTION_UP, dragLastX, dragLastY); // switched off mid-drag: lift the finger
             return;
         }
         if (pan) {
@@ -627,6 +744,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
             placedW = AaUnit.width;
             drawnX = cursorX = (AaUnit.left + AaUnit.right) * 50;
             drawnY = cursorY = (AaUnit.top + AaUnit.bottom) * 50;
+        }
+        if (down) {
+            drag(ACTION_DOWN, cursorX / 100, cursorY / 100); // before this frame's moves
         }
         long now = System.currentTimeMillis();
         boolean stood = drawnX == cursorX && drawnY == cursorY;
@@ -647,6 +767,18 @@ public final class AaTouch implements Runnable, AaHmiJob {
             drawnY += (int) ((cursorY - drawnY) * part / whole);
         }
         drawnAt = now;
+        if (dragOn) {
+            if (lift) {
+                drawnX = cursorX; // the finger comes up where the cursor ends
+                drawnY = cursorY;
+            }
+            if (drawnX / 100 != dragLastX || drawnY / 100 != dragLastY) {
+                drag(ACTION_MOVE, drawnX / 100, drawnY / 100);
+            }
+            if (lift) {
+                drag(ACTION_UP, dragLastX, dragLastY);
+            }
+        }
         if (key != 0) {
             arrow(key);
         }
@@ -789,6 +921,35 @@ public final class AaTouch implements Runnable, AaHmiJob {
                     ? ((java.lang.reflect.InvocationTargetException) t).getTargetException() : t;
             tapFailed = true;
             log(cat("tap failed, no more taps until the next start: ", c));
+        }
+    }
+
+    /* The drag's finger, as a touchscreen's: down, moved, up (HMI thread). */
+    private static void drag(int action, int x, int y) {
+        if (dragFailed || action != ACTION_DOWN && !dragOn) {
+            return;
+        }
+        try {
+            post(action, x, y);
+            dragLastX = x;
+            dragLastY = y;
+            if (action == ACTION_DOWN) {
+                dragOn = true;
+                dragMoves = 0;
+                log(new StringBuffer(48).append("drag: down at ").append(x).append(' ').append(y).toString());
+            } else if (action == ACTION_MOVE) {
+                dragMoves++;
+            } else {
+                dragOn = false;
+                log(new StringBuffer(64).append("drag: up at ").append(x).append(' ').append(y).append(", ")
+                        .append(dragMoves).append(" moves sent").toString());
+            }
+        } catch (Throwable t) {
+            Throwable c = t instanceof java.lang.reflect.InvocationTargetException
+                    ? ((java.lang.reflect.InvocationTargetException) t).getTargetException() : t;
+            dragFailed = true;
+            dragOn = false;
+            log(cat("drag failed, no more drags until the next start: ", c));
         }
     }
 
@@ -943,6 +1104,22 @@ public final class AaTouch implements Runnable, AaHmiJob {
     }
 
     /* A percentage from its line, 25 to 600, else dflt. */
+    private static String edgeName(int mode) {
+        return mode == 2 ? "focus arrow always, hides the cursor"
+                : mode == 1 ? "focus arrow only while no cursor shows" : "no arrows, it clicks";
+    }
+
+    /* A one-digit setting; dflt when it is missing or not a digit. */
+    private static int digit(String conf, String key, int dflt) {
+        int i = conf.startsWith(key) ? 0 : conf.indexOf(cat("\n", key));
+        if (i < 0) {
+            return dflt;
+        }
+        i = conf.indexOf('=', i) + 1;
+        char c = i < conf.length() ? conf.charAt(i) : ' ';
+        return c >= '0' && c <= '9' ? c - '0' : dflt;
+    }
+
     private static int percent(String conf, String key, int dflt) {
         int i = conf.startsWith(key) ? 0 : conf.indexOf(cat("\n", key));
         if (i < 0) {

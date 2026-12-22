@@ -36,9 +36,12 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
 2. On the Android Auto screen: move a finger on the touchpad and a round
    cursor follows; a tap clicks there. The knob, BACK and the soft keys work
    as before. Try a few apps: maps, media, messages.
-   While no cursor shows, pressing the pad's edge (up, down, left, right)
-   moves Android Auto's focus instead, to use with the knob; turning the knob
-   hides the cursor.
+   A tap close to the pad's edge (up, down, left, right) moves Android
+   Auto's focus instead and hides the cursor, to use with the knob; turning
+   the knob hides it too. Tap nearer the middle to click.
+   To drag (pan a map, scroll, move a slider): tap, then at once press
+   again and move. A click comes a moment after the tap, as it waits for
+   that.
 3. Set a speed you like (3) and note it; tell us if it jumps, drags, or
    moves the wrong way.
 4. If nothing moves at all, switch the test log on (6), swipe, tap and circle

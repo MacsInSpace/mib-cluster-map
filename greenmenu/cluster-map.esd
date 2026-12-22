@@ -650,3 +650,15 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/test_logs_status.sh"
     label   "8. Test log: status and last lines"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_edge_always.sh"
+    label   "9. Edge tap: focus arrow always, hides the cursor"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_edge_hidden.sh"
+    label   "10. Edge tap: focus arrow only while no cursor shows"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_edge_off.sh"
+    label   "11. Edge tap: no arrows, it clicks"
