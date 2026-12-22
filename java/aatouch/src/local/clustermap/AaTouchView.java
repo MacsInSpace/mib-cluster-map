@@ -27,7 +27,11 @@ final class AaTouchView {
     /* Feedback: the dot's size for a moment after a click, and while a drag
        holds a finger down on the phone (odd, so they stay round). */
     static final int DOT_TAP = 11, DOT_GRAB = 13;
-    private static final int TEXTURE_FORMAT = 3;              // as WidgetFinderDiag
+    /* fi.hybrid.hwg.Bitmap.RGBA, as NaviMapInfoTextWidget's framed text. Not
+       3 (ALPHA, WidgetFinderDiag's one-colour highlight): that keeps no colour,
+       so on an A6 C7.5 the dark parts (the day dot, the night shadow) were
+       not drawn and only the light ones showed. */
+    private static final int TEXTURE_FORMAT = 1;
     private static final int DEPTH_FRONT = Integer.MIN_VALUE; // in front of everything
     private static final int TERMINAL = 0;
     private static final int RENDERING_QUALITY_BEST = 4610;
