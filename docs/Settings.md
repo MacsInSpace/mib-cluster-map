@@ -428,8 +428,11 @@ soon as it is available, and later artwork updates are still accepted.
 <details>
 <summary><code>CLUSTERMAP_VC_VIEW_SYNC</code>: follow the Virtual Cockpit View button (shipped: off)</summary>
 
-Audi A3 8V `P5089` only: `1` enables the optional Java detector for Classic,
-Large and Sport view changes. It writes the active view to `/tmp/gal_view`,
+Audi A3 8V `P5089`, and as a test the Audi TT 8S `P5098` (#99: every class
+and method the detector uses is the same code there; not car-tested on a TT
+yet): `1` enables the optional Java detector for Classic, Large and Sport view
+changes. It adds one option to `lsd.sh`'s Java line (a copy of the file is
+kept), the same edit as on the A3; uninstall takes it out. It writes the active view to `/tmp/gal_view`,
 which the hook uses to select per-view insets. It can be enabled without
 `CLUSTERMAP_AU37X_COVER`, or alongside it; install again after changing.
 Requires per-view insets to be configured for different inset values to take

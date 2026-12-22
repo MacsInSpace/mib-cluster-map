@@ -2192,6 +2192,14 @@ fi
 VS=`sed -n 's/^CLUSTERMAP_VC_VIEW_SYNC=\([a-z0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 VS_JAR=VCViewSwitch.jar
+# lsd.jxe sizes it was checked against: P5089 (Kash's A3, car-tested) and P5098
+# (Audi TT 8S, #99): every class and method it reaches is the same code on both
+# (research/tools/jar_index.py, 2026-12-22); not car-tested on the TT yet.
+vs_size_ok()
+{
+    case "$1" in 60645336|60653771) return 0 ;; esac
+    return 1
+}
 VS_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_vcviewsync_added
 VS_WHY=
 VS_ACTIVE=0
@@ -2199,8 +2207,8 @@ if [ "$VS" != 1 ]; then
     VS_WHY="off (CLUSTERMAP_VC_VIEW_SYNC=1 turns it on)"
 elif ! train_has "$PROFILES" "$TRAIN" vcviewsync; then
     VS_WHY="not made for $TRAIN"
-elif [ "`file_size /ifs/lsd.jxe`" != 60645336 ]; then
-    VS_WHY="this unit's interface (lsd.jxe, `file_size /ifs/lsd.jxe` bytes) is not the 60645336-byte build it was made for"
+elif ! vs_size_ok "`file_size /ifs/lsd.jxe`"; then
+    VS_WHY="this unit's interface (lsd.jxe, `file_size /ifs/lsd.jxe` bytes) is not a build it was checked against"
 elif [ ! -r "$CARD_ROOT/carplay/$VS_JAR" ] || [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then
     VS_WHY="its files are not in this package"
 fi
