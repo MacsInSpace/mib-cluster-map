@@ -8,10 +8,10 @@ setting()
     v=`sed -n "s/^$1=\([^ 	]*\).*/\1/p" "$CONF" 2>/dev/null | sed -n '1p'`
     echo "${v:-0}"
 }
-if sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar; then
-    echo "Interface jar: loaded (it carries the badge's speed)"
+if sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar && sh "$PKG/lsd_jar.sh" loaded ClusterMapStart.jar; then
+    echo "Speed jars: loaded (ClusterMapStart.jar, ClusterMapSpeed.jar)"
 else
-    echo "Interface jar: not loaded; the badge needs it (AU57x K3663)."
+    echo "Speed jars: not loaded; turn the badge ON, install again (ClusterMap > 2) and reboot (A6/A7 C7.5 K3663, A6 P3634 so far)."
 fi
 if [ "`setting CLUSTERMAP_SPEED_BADGE`" = 1 ]; then
     direct=`setting GAL_PLAYER_NVSS_DIRECT`

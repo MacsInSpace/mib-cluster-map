@@ -150,8 +150,13 @@ The limit is the one the car's traffic sign recognition gives (camera, map
 or both, as the cockpit's sign) where the car sends it to the MMI, else the
 navigation's; the log says which.
 
-The speed comes through `ClusterMapWheelZoom.jar` (**AU57x K3663**, other
-trains on request): the car's own speed where the car sends it (the data
+The speed comes through the package's own `ClusterMapSpeed.jar`, started by
+`ClusterMapStart.jar` (one stock Android Auto class, as stock otherwise).
+The installer adds both with this setting at `1`, where the unit's
+interface (`lsd.jxe`) is a build they were checked against: **A6/A7 C7.5
+K3663**, and **A6 C7.5 P3634** (not car-tested); more as owners' firmware is
+checked. Turning it on from the green menu then needs an install and a
+reboot the first time. The speed is the car's own speed where the car sends it (the data
 the MMI gives Audi's tablets), else the navigation's (true speed, in 2 km/h
 steps, about once a second, a little under the needle); `0` whenever the car
 stands still. No speed for 30 s and the badge goes. Drawn
@@ -751,9 +756,7 @@ interface build they were made for. Reboot after installing.
 A6/A7 C7.5 `K3663` and the Chinese `K1006_2`: the roller zooms the CarPlay
 map on the cockpit, as it zooms the car's own map. `reverse` if it zooms
 the wrong way round, `0` to leave the roller to the car's map. Zooming in
-not working on some cars is being looked at (#171). The same jar carries the
-speed badge's speed, so on `K3663` `CLUSTERMAP_SPEED_BADGE=1` installs it
-too, also with `0` here or without the CarPlay map.
+not working on some cars is being looked at (#171).
 
 **US A6/A7 `K3341` and `P3237`:** checked against those interface builds,
 but not car-tested yet, so it goes on only when you ask: `1` (or `reverse`).

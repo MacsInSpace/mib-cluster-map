@@ -111,7 +111,7 @@ public final class SpeedBadge implements Runnable,
     private SpeedBadge() {
     }
 
-    /** From the wheel-zoom timer's constructor; only the first call counts. */
+    /** From ClusterMapStart.jar, once per start; only the first call counts. */
     public static void start() {
         try {
             synchronized (LOCK) {

@@ -2050,11 +2050,6 @@ WHEELZOOM_TRY_SIZES="44051746 44046185"
 # (55840541), SEAT K4522 (55631081), Chinese VW48x P1102 (55915411).
 VW_WHEELZOOM_TRY_SIZES="55840541 55631081 55915411"
 WHEELZOOM_REVERSE=$PRELOAD_WRITE_DIR/wheel_zoom_reverse
-WHEELZOOM_OFF=$PRELOAD_WRITE_DIR/wheel_zoom_off
-# The same jar carries features with settings of their own. Any of these at 1
-# is reason enough to add it where profiles.conf says "wheelzoom", also with
-# the zoom at 0 (WHEELZOOM_OFF then tells the jar) or without the CarPlay map.
-WHEELZOOM_ALSO_FOR="CLUSTERMAP_SPEED_BADGE"
 WHEELZOOM_ID_FILE=$PRELOAD_WRITE_DIR/wheel_zoom_id
 # CLUSTERMAP_WHEEL_KEYS (0 | log | remap, with _NEXT / _PREV model ids): the
 # wheel-zoom jar also carries WheelKeys, which reads these lines from the
@@ -2121,24 +2116,11 @@ else
         fi
     done
 fi
-# Why the roller does not zoom the CarPlay map, and what else wants the jar.
-WZ_NOZOOM=
-if [ "$WZ" = 0 ]; then
-    WZ_NOZOOM="turned off (CLUSTERMAP_CARPLAY_WHEEL_ZOOM=0)"
-elif [ "$CARPLAY_OK" -ne 1 ]; then
-    WZ_NOZOOM="the CarPlay map is not installed"
-fi
-WZ_FOR=
-if train_has "$PROFILES" "$TRAIN" wheelzoom; then
-    for WZ_KEY in $WHEELZOOM_ALSO_FOR; do
-        WZ_VAL=`sed -n "s/^$WZ_KEY=\([a-z0-9]*\)[ 	]*\$/\1/p" \
-            "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | sed -n '1p'`
-        if [ "$WZ_VAL" = 1 ]; then WZ_FOR="${WZ_FOR:+$WZ_FOR, }$WZ_KEY=1"; fi
-    done
-fi
 WZ_WHY=
-if [ -n "$WZ_NOZOOM" ] && [ -z "$WZ_FOR" ]; then
-    WZ_WHY=$WZ_NOZOOM
+if [ "$WZ" = 0 ]; then
+    WZ_WHY="turned off (CLUSTERMAP_CARPLAY_WHEEL_ZOOM=0)"
+elif [ "$CARPLAY_OK" -ne 1 ]; then
+    WZ_WHY="the CarPlay map is not installed"
 elif [ -z "$WZ_NAME" ] && [ -n "$WZ_TRY_NOTE" ]; then
     WZ_WHY=$WZ_TRY_NOTE
 elif [ -z "$WZ_NAME" ]; then
@@ -2157,7 +2139,7 @@ for WZ_EXTRA in wheelzoom:ClusterMapWheelZoom.jar navasiazoom:ClusterMapNavAsiaZ
     [ -z "$WZ_WHY" ] && [ "$WZ_OLD" = "$WZ_NAME" ] && continue
     if [ -f "$WZ_OLD_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $WZ_OLD_JAR; then
         if sh "$CARD_ROOT/lsd_jar.sh" remove $WZ_OLD_JAR; then
-            if mount -uw /mnt/app 2>/dev/null; then rm -f "$WZ_OLD_MARKER" "$WHEELZOOM_REVERSE" "$WHEELZOOM_OFF" "$WHEELZOOM_ID_FILE"; mount -ur /mnt/app 2>/dev/null || true; fi
+            if mount -uw /mnt/app 2>/dev/null; then rm -f "$WZ_OLD_MARKER" "$WHEELZOOM_REVERSE" "$WHEELZOOM_ID_FILE"; mount -ur /mnt/app 2>/dev/null || true; fi
         else
             echo "WARNING: could not remove $WZ_OLD_JAR; lsd.sh is unchanged." >&2
         fi
@@ -2168,7 +2150,6 @@ if [ -z "$WZ_WHY" ]; then
         if mount -uw /mnt/app 2>/dev/null; then
             : > "/mnt/app/eso/hmi/lsd/.aacluster_${WZ_NAME}_added"
             if [ "$WZ" = reverse ]; then : > "$WHEELZOOM_REVERSE"; else rm -f "$WHEELZOOM_REVERSE"; fi
-            if [ "$WZ" = 0 ]; then : > "$WHEELZOOM_OFF"; else rm -f "$WHEELZOOM_OFF"; fi
             if [ "$WZ_NAME" = navasiazoom ] && [ -n "$WZ_ID" ]; then
                 echo "$WZ_ID" > "$WHEELZOOM_ID_FILE"
             else
@@ -2176,14 +2157,7 @@ if [ -z "$WZ_WHY" ]; then
             fi
             mount -ur /mnt/app 2>/dev/null || true
         fi
-        if [ -z "$WZ_NOZOOM" ]; then
-            echo "CarPlay map: steering-wheel zoom on${WZ:+ ($WZ)}${WZ_ID:+, roller id $WZ_ID}: the roller zooms the CarPlay map while it is on the cockpit."
-        else
-            echo "CarPlay map: no steering-wheel zoom, $WZ_NOZOOM."
-        fi
-        if [ -n "$WZ_FOR" ]; then
-            echo "Interface jar ($WHEELZOOM_JAR): installed for $WZ_FOR."
-        fi
+        echo "CarPlay map: steering-wheel zoom on${WZ:+ ($WZ)}${WZ_ID:+, roller id $WZ_ID}: the roller zooms the CarPlay map while it is on the cockpit."
         if [ "$WZ_NAME" = wheelzoom ] && [ "$WK" = remap ]; then
             echo "Wheel keys: remap: next track button ${WK_NEXT}, previous track button $WK_PREV (0 = stock; log: /tmp/clustermap-wheelkeys.log). A double tap gives a key its own job back. Green menu > ClusterMap > ClusterMapWheelKeys switches them."
         elif [ "$WZ_NAME" = wheelzoom ] && [ "$WK" = log ]; then
@@ -2207,6 +2181,65 @@ else
     case "$TRAIN" in
         *_AU57x_*|*_SKG13_P4526|*_VWG13_P4521*|*_SEG11_K4522*|*_VW48x_P1102*) echo "CarPlay map: steering-wheel zoom not installed, $WZ_WHY." ;;
     esac
+fi
+
+# ---- The package's own Java features: speed badge ---------------------------
+# ClusterMapStart.jar replaces one tiny stock class, the Android Auto
+# transfer-object factory, which the HMI's Android Auto app creates once per
+# start; it is the same as stock and starts each feature jar beside it.
+# ClusterMapSpeed.jar (no stock class replaced) feeds the speed badge
+# (player/badge.h): the car's speed, the limit and the knob placement.
+# Both go in only with CLUSTERMAP_SPEED_BADGE=1 and only where lsd.jxe is a
+# build they were checked against (OWN_JAVA_LSD_SIZES), so no other car gets
+# a replaced class: A6/A7 C7.5 K3663 (MU1425, car-tested) and A6 C7.5 P3634
+# (MU0910: the same classes, differing only in log ids; not car-tested).
+OWN_JAVA_LSD_SIZES="44688282 44686159"
+OWN_START_JAR=ClusterMapStart.jar
+OWN_SPEED_JAR=ClusterMapSpeed.jar
+OWN_LSD=`file_size /ifs/lsd.jxe`
+OWN_SPEED=`sed -n 's/^CLUSTERMAP_SPEED_BADGE=\([01]\)[ 	]*$/\1/p' \
+    "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | sed -n '1p'`
+OWN_FITS=0
+for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
+    if [ "$OWN_LSD" = "$OWN_SIZE" ]; then OWN_FITS=1; fi
+done
+OWN_WHY=
+if [ "$OWN_SPEED" != 1 ]; then
+    OWN_WHY=off
+elif [ "$OWN_FITS" != 1 ]; then
+    OWN_WHY="not checked against this unit's interface yet (lsd.jxe, ${OWN_LSD:-unreadable} bytes)"
+elif [ ! -r "$CARD_ROOT/carplay/$OWN_START_JAR" ] || [ ! -r "$CARD_ROOT/carplay/$OWN_SPEED_JAR" ] ||
+     [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then
+    OWN_WHY="its files are not in this package"
+fi
+if [ -z "$OWN_WHY" ]; then
+    if sh "$CARD_ROOT/lsd_jar.sh" add $OWN_START_JAR "$CARD_ROOT/carplay/$OWN_START_JAR" &&
+       sh "$CARD_ROOT/lsd_jar.sh" add $OWN_SPEED_JAR "$CARD_ROOT/carplay/$OWN_SPEED_JAR"; then
+        if mount -uw /mnt/app 2>/dev/null; then
+            : > /mnt/app/eso/hmi/lsd/.aacluster_start_added
+            : > /mnt/app/eso/hmi/lsd/.aacluster_speed_added
+            mount -ur /mnt/app 2>/dev/null || true
+        fi
+        echo "Speed badge: on, with $OWN_START_JAR and $OWN_SPEED_JAR (after the reboot); green menu > ClusterMap > ClusterMapSpeed places it."
+    else
+        echo "WARNING: could not add the speed badge's jars; lsd.sh is unchanged. The badge stays empty." >&2
+    fi
+else
+    # Taken out again only where this installer put them.
+    for OWN_EXTRA in speed:$OWN_SPEED_JAR start:$OWN_START_JAR; do
+        OWN_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_${OWN_EXTRA%%:*}_added
+        OWN_JAR=${OWN_EXTRA#*:}
+        if [ -f "$OWN_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $OWN_JAR; then
+            if sh "$CARD_ROOT/lsd_jar.sh" remove $OWN_JAR; then
+                if mount -uw /mnt/app 2>/dev/null; then rm -f "$OWN_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
+            else
+                echo "WARNING: could not remove $OWN_JAR; lsd.sh is unchanged." >&2
+            fi
+        fi
+    done
+    if [ "$OWN_WHY" != off ]; then
+        echo "Speed badge: no speed on this unit, $OWN_WHY."
+    fi
 fi
 
 # ---- CarPlay map: put the cockpit in its map view (AU57x cockpit) -----------

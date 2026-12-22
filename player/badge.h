@@ -11,8 +11,8 @@
  * turns CLUSTERMAP_SPEED_BADGE_OVER_COLOR (CLUSTERMAP_SPEED_BADGE_RED=0: never). The picture is wide enough for
  * three digits, so it keeps its place when the speed passes 99.
  *
- * Where the speed comes from: ClusterMapWheelZoom.jar's SpeedBadge (AU57x
- * K3663, other trains on request) writes BADGE_STATE, one line "<speed>
+ * Where the speed comes from: ClusterMapSpeed.jar's SpeedBadge (AU57x
+ * K3663 and P3634 so far) writes BADGE_STATE, one line "<speed>
  * <unit> <limit> <night>", unit 1 km/h or 2 mph, limit 0 when none is known,
  * night 1 in the car's night design (older lines without it: day): the
  * car's own speed where the car sends it, else the unit's navigation's, 0

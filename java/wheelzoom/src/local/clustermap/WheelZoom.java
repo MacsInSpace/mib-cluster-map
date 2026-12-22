@@ -33,9 +33,6 @@ public final class WheelZoom {
     private static final String OFF = "/tmp/clustermap-wheelzoom-off";
     /* Written by the installer for CLUSTERMAP_CARPLAY_WHEEL_ZOOM=reverse. */
     private static final String REVERSE = "/mnt/app/eso/lib/gal_dualscreen/wheel_zoom_reverse";
-    /* Written by the installer for CLUSTERMAP_CARPLAY_WHEEL_ZOOM=0 when another
-     * feature needs this jar. */
-    private static final String SET_OFF = "/mnt/app/eso/lib/gal_dualscreen/wheel_zoom_off";
     private static final String LOG = "/tmp/clustermap-wheelzoom.log";
     private static final int LOG_MAX = 32768;
     private static final int PORT = 19822;
@@ -109,7 +106,7 @@ public final class WheelZoom {
     }
 
     private static boolean carplayOnCockpit() {
-        if (new File(OFF).exists() || new File(SET_OFF).exists() || !new File(SUPERVISOR).exists()) {
+        if (new File(OFF).exists() || !new File(SUPERVISOR).exists()) {
             return false;
         }
         FileInputStream in = null;

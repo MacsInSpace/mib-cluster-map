@@ -137,8 +137,8 @@ case "$WHAT" in
         echo "Speed badge: back to its built-in place and size. Saved."
         ;;
     h|v|s)
-        if ! sh "$PKG/lsd_jar.sh" loaded ClusterMapWheelZoom.jar; then
-            echo "The interface jar (ClusterMapWheelZoom.jar) is not loaded, so the knob cannot move the badge. Install again (ClusterMap > 2) and reboot."
+        if ! sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar; then
+            echo "The speed badge's jar (ClusterMapSpeed.jar) is not loaded, so the knob cannot move the badge. Turn the badge ON, install again (ClusterMap > 2) and reboot."
             exit 1
         fi
         if ! on_cockpit; then
