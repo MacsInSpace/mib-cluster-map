@@ -39,6 +39,9 @@ import java.lang.reflect.Method;
  *    touchpad: a click waits DRAG_WAIT_MS, and a press in the middle right
  *    after a tap that then moves is a drag; one that does not move is a
  *    second click, so a double tap stays one. 0 no drag, clicks at once;
+ *  - feedback: after a click the dot grows to DOT_TAP for TAP_POP_MS, and
+ *    while a drag (or long press) holds a finger down on the phone it stays
+ *    DOT_GRAB (AaTouchView), so a tap and a grab can be told apart;
  *  - a tap at the pad's edge is an arrow for Android Auto's focus, as stock
  *    sends it, and hides the cursor at once (CLUSTERMAP_AA_TOUCH_EDGE: 2
  *    always, the default; 1 only while the cursor is hidden; 0 never, the
@@ -91,6 +94,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
     /* How long a press in the middle stays still before it grabs (drag mode 1). */
     private static final long HOLD_MS = 400L;
     private static final int DRAG_OFF = 0, DRAG_HOLD = 1, DRAG_TAP_TAP = 2;
+    /* How long the dot shows a click by growing (AaTouchView.DOT_TAP). */
+    private static final long TAP_POP_MS = 200L;
     /* Pads that send positions: a new touch after ABS_GAP_MS without one; no
        moves for KNOB_MS after the knob, which the pad may sit on; a tap is a
        touch of at most TAP_MS that stayed within ABS_SLOP steps (2 mm). */
@@ -159,6 +164,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static boolean panSet, tapFailed, padLogged;
     private static boolean dragOn, dragFailed;
     private static int dragLastX, dragLastY, dragMoves;
+    private static long tapPopAt; // when the last click's pop began, 0 none
     private static int prevMode = -1;
     private static Object aa;
     private static Method postTouch, postButton;
@@ -835,7 +841,15 @@ public final class AaTouch implements Runnable, AaHmiJob {
             }
             return;
         }
-        AaTouchView.show(drawnX / 100, drawnY / 100, AaDayNight.nightLook(), r); // CLUSTERMAP_AA_TOUCH_LOOK
+        if (n > 0) {
+            tapPopAt = now; // the clicks below: the dot grows for a moment
+        }
+        boolean pop = tapPopAt != 0 && now - tapPopAt < TAP_POP_MS && now >= tapPopAt;
+        if (!pop) {
+            tapPopAt = 0;
+        }
+        int dot = dragOn ? AaTouchView.DOT_GRAB : pop ? AaTouchView.DOT_TAP : (int) AaTouchView.DOT;
+        AaTouchView.show(drawnX / 100, drawnY / 100, AaDayNight.nightLook(), dot, r); // CLUSTERMAP_AA_TOUCH_LOOK
         int ms = (int) (System.currentTimeMillis() - now);
         frames++;
         drawMs += ms;
@@ -845,7 +859,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         for (int i = 0; i < n; i++) {
             tap(cursorX / 100, cursorY / 100);
         }
-        boolean more = drawnX != cursorX || drawnY != cursorY;
+        boolean more = drawnX != cursorX || drawnY != cursorY || tapPopAt != 0; // a pop ends in a frame of its own
         synchronized (WAKE) {
             gliding = more;
         }

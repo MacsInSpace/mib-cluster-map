@@ -24,6 +24,9 @@ package local.clustermap;
 final class AaTouchView {
     static final int SIZE = 24, SCREEN_W = 800, SCREEN_H = 480;
     static final float DOT = 9.0f;
+    /* Feedback: the dot's size for a moment after a click, and while a drag
+       holds a finger down on the phone (odd, so they stay round). */
+    static final int DOT_TAP = 11, DOT_GRAB = 13;
     private static final int TEXTURE_FORMAT = 3;              // as WidgetFinderDiag
     private static final int DEPTH_FRONT = Integer.MIN_VALUE; // in front of everything
     private static final int TERMINAL = 0;
@@ -36,19 +39,20 @@ final class AaTouchView {
     private static boolean failed, attached;
     private static Object root, composite, texture;
     private static int theme = -1; // 0 day, 1 night as drawn, -1 not yet
+    private static int drawnDot = -1; // the dot's size as drawn
 
     private AaTouchView() {
     }
 
-    /** The cursor with its centre at x, y in screen pixels. */
-    static void show(int x, int y, boolean night, Object receiver) {
+    /** The cursor with its centre at x, y, the dot dot px across (DOT, DOT_TAP or DOT_GRAB). */
+    static void show(int x, int y, boolean night, int dot, Object receiver) {
         if (failed) {
             return;
         }
         try {
             if (AaUnit.kind() == AaUnit.NEW) {
                 Object gui = gui();
-                if (gui != null && AaTouchViewEal.show(gui, x, y, night)) {
+                if (gui != null && AaTouchViewEal.show(gui, x, y, night, dot)) {
                     repaint(receiver);
                 }
                 return;
@@ -57,9 +61,10 @@ final class AaTouchView {
                 return;
             }
             int t = night ? 1 : 0;
-            if (t != theme) {
-                draw(night);
+            if (t != theme || dot != drawnDot) {
+                draw(night, dot);
                 theme = t;
+                drawnDot = dot;
             }
             call(texture, "fi.hybrid.hwg.Drawable", "setPosition", new Class[] {Integer.TYPE, Integer.TYPE},
                     new Object[] {new Integer(x - SIZE / 2), new Integer(y - SIZE / 2)});
@@ -151,12 +156,12 @@ final class AaTouchView {
         call(composite, "fi.hybrid.hwg.Composite", "addDrawable",
                 new Class[] {Class.forName("fi.hybrid.hwg.Drawable"), Integer.TYPE},
                 new Object[] {texture, new Integer(0)});
-        AaTouch.log("cursor: made (24 px texture, 9 px dot, in a screen-sized composite)");
+        AaTouch.log("cursor: made (24 px texture, 9 px dot, 11 for a click, 13 while held, in a screen-sized composite)");
         return true;
     }
 
     /* The round cursor into the texture. */
-    private static void draw(boolean night) throws Exception {
+    private static void draw(boolean night, int dot) throws Exception {
         Class gc = Class.forName("fi.hybrid.a2dg.Graphics2D");
         Class paint = Class.forName("fi.hybrid.a2dg.Paint");
         Object g = gc.getMethod("getInstance", new Class[0]).invoke(null, new Object[0]);
@@ -191,7 +196,7 @@ final class AaTouchView {
                 java.lang.reflect.Method fillPath = gc.getMethod("fillPath", new Class[] {pc});
                 Float c = new Float(SIZE / 2.0f + 0.5f);
                 for (int i = 0; i <= halo.length; i++) {
-                    float d = DOT + 2.0f * (halo.length - i);
+                    float d = dot + 2.0f * (halo.length - i);
                     reset.invoke(path, new Object[0]);
                     ellipse.invoke(path, new Object[] {c, c, new Float(d), new Float(d)});
                     setFill.invoke(g, new Object[] {i < halo.length ? halo[i] : fill});

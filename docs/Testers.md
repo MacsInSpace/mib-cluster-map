@@ -41,6 +41,8 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
    the knob hides it too. Tap nearer the middle to click.
    To drag (pan a map, scroll, move a slider): press in the middle, hold
    still for a moment, then move (held without moving it is a long press).
+   The dot grows a little for a moment at each click, and stays bigger
+   while a drag or long press holds.
    The green menu has other ways (12 to 14), and the cursor's look (15 to
    18) for a phone set to a fixed light or dark look.
 3. Set a speed you like (3) and note it; tell us if it jumps, drags, or
