@@ -32,6 +32,12 @@ import java.lang.reflect.Method;
  *    sent to the phone as a touchscreen
  *    press and release at the cursor, through the stock
  *    DSIAndroidAuto2.postTouchEvent (from the OSGi registry);
+ *  - while the cursor is not on screen, a press at the pad's edge that did not
+ *    move is an arrow for Android Auto's focus, as stock sends it: the
+ *    joystick event right after a press says which edge. It is decided at the
+ *    release, as a swipe that starts at the edge has a direction too. With
+ *    the cursor on screen every tap is a click. The knob hides the cursor, so
+ *    arrows and knob work together. Newer units send their joystick themselves;
  *  - the newer Audi interface (AUG22, AU37x, AU43x, AU62x, AU276) has other
  *    ids, modes and graphics (AaUnit, AaTouchViewEal), and most of its pads
  *    send the finger's position (10911), from touch to lift: position();
@@ -100,6 +106,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static int slow = 150, fast = 350;
     /* The last position of a pad that sends them, and where the touch began. */
     private static boolean absValid, absMulti;
+    /* Whether the cursor is on screen (or about to be), whether the current
+       press began without it, that press's edge (JoystickEvent's direction, 0
+       the middle), and the arrow to send (an Android key code, 0 none). */
+    private static boolean cursorUp, arrowPress;
+    private static int edge, arrow;
     private static int absX, absY, absFrom, absFromY, touchX, touchY;
     private static long absAt, knobAt, tapAt;
     /* The frame posted to the HMI thread (0 none), and whether it must go on. */
@@ -118,7 +129,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static boolean panSet, tapFailed, padLogged;
     private static int prevMode = -1;
     private static Object aa;
-    private static Method postTouch;
+    private static Method postTouch, postButton;
     private static long t0;
 
     private AaTouch() {
@@ -163,6 +174,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         job = JOB_APPLY;
                     } else if (on && lastUse != 0 && now - lastUse >= HIDE_MS) {
                         lastUse = 0;
+                        cursorUp = false;
                         job = JOB_HIDE;
                     } else if (on && onAA && !pressActive && (now - panAt >= PAN_MS || now < panAt)) {
                         panAt = now;
@@ -327,8 +339,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 pressNo++;
                 absValid = absMulti = false;
                 touchX = touchY = 0;
+                arrowPress = !cursorUp;
+                edge = 0;
             } else if (id == TOUCH_MOVED_ABS) {
                 line = position(x, y, fingers, now);
+                cursorUp |= !pressActive || pressMoved > ABS_SLOP;
             } else if (id == TOUCH_MOVED_REL) {
                 int sx = steps(x), sy = steps(y), g = gain(Math.max(abs(sx), abs(sy)));
                 int dx = sx * g, dy = sy * g;
@@ -337,6 +352,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 if (pressActive) {
                     pressMoved += abs(sx) + abs(sy);
                 }
+                cursorUp |= !pressActive || pressMoved > TAP_SLOP;
                 moves++;
                 if (!firstMoveLogged) {
                     firstMoveLogged = true;
@@ -349,13 +365,19 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         && lastPress - knobAt > KNOB_MS);
                 absValid = false;
                 line = new StringBuffer(80).append("press ").append(pressNo).append(": moved ").append(pressMoved)
-                        .append(" pad steps, ").append(tap ? "tap" : "no tap").append(", finger moves so far ")
+                        .append(" pad steps, ").append(!tap ? "no tap" : edge == 0 ? "tap" : "edge ").append(tap && edge != 0
+                                ? String.valueOf(edge) : "").append(", finger moves so far ")
                         .append(moves).append(", encoder steps so far ").append(steps).toString();
                 pressActive = false;
                 if (tap) {
                     tapSent = true;
                     tapAt = now;
-                    taps++;
+                    if (edge == 0) {
+                        taps++;
+                        cursorUp = true;
+                    } else {
+                        arrow = arrowKey(edge);
+                    }
                     // what the finger rolled while tapping does not count
                     moveX -= touchX;
                     moveY -= touchY;
@@ -366,6 +388,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                     tapSent = true;
                     tapAt = now;
                     taps++;
+                    cursorUp = true;
                     line = cat("tap from the pad's TAPPED, press ", new Integer(pressNo));
                 }
             }
@@ -434,9 +457,29 @@ public final class AaTouch implements Runnable, AaHmiJob {
         synchronized (WAKE) {
             if ((id == KEY_PRESSED || id == KEY_TURNED) && code == KEY_KNOB) {
                 knobAt = now;
+                if (cursorUp && !pressActive) {
+                    lastUse = now - HIDE_MS; // the focus is in use: hide at once
+                    WAKE.notifyAll();
+                }
             }
             // newer pads say "pressed" at every touch, and the joystick is its own
             pressJoystick = AaUnit.kind() != AaUnit.NEW && id == KEY_MOVED && now - lastPress >= 0 && now - lastPress < JOYSTICK_AFTER_MS;
+            if (id == KEY_MOVED && pressActive) {
+                int dir = intOf(e, "getDirection", 0);
+                if (pressJoystick) {
+                    if (arrowPress) {
+                        edge = dir;
+                    }
+                    if (edge == 0 && !cursorUp) {
+                        cursorUp = true; // a touch in the middle shows it
+                        wantApply = true;
+                        WAKE.notifyAll();
+                    }
+                } else if (dir != 0) {
+                    tapSent = true; // the joystick was pushed: no click on top
+                    tapAt = now;
+                }
+            }
         }
         if (!encoder && !pressJoystick && keySource(e, -1) != KBD_TOUCHPAD) {
             return true;
@@ -459,6 +502,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                     pressMoved += abs(d);
                 }
                 steps++;
+                cursorUp = true;
                 wantPan = true; // the pad is not in map panning: ask again
                 if (!firstStepLogged) {
                     firstStepLogged = true;
@@ -519,6 +563,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     public void hmiRun(int job) {
         if (job == JOB_RESTORE) {
+            synchronized (WAKE) {
+                cursorUp = false;
+            }
             AaTouchView.hide(null);
             restore();
             return;
@@ -550,8 +597,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     /* One frame: what the pad sent since the last, a step of the glide, taps. */
     private static void apply() {
-        boolean pan;
-        int dx, dy, n;
+        boolean pan, up;
+        int dx, dy, n, key;
         Object r;
         synchronized (WAKE) {
             pan = wantPan && onAA;
@@ -559,7 +606,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
             dx = moveX;
             dy = moveY;
             n = taps;
-            moveX = moveY = taps = 0;
+            key = arrow;
+            up = cursorUp;
+            moveX = moveY = taps = arrow = 0;
             r = receiver;
         }
         if (!on) {
@@ -598,6 +647,17 @@ public final class AaTouch implements Runnable, AaHmiJob {
             drawnY += (int) ((cursorY - drawnY) * part / whole);
         }
         drawnAt = now;
+        if (key != 0) {
+            arrow(key);
+        }
+        if (!up) { // nothing to draw: the place is only kept
+            drawnX = cursorX;
+            drawnY = cursorY;
+            synchronized (WAKE) {
+                gliding = false;
+            }
+            return;
+        }
         AaTouchView.show(drawnX / 100, drawnY / 100, AaDayNight.night() != 0, r); // not known yet: white
         int ms = (int) (System.currentTimeMillis() - now);
         frames++;
@@ -732,7 +792,26 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
     }
 
-    private static void post(int action, int x, int y) throws Exception {
+    /* JoystickEvent's direction as Android's key, as stock's key controller
+       has it: N up, E right, S down, W left; a corner is none. */
+    private static int arrowKey(int dir) {
+        return dir == 2 ? 19 : dir == 4 ? 22 : dir == 6 ? 20 : dir == 8 ? 21 : 0;
+    }
+
+    /* An arrow for Android Auto's focus, pressed and released. */
+    private static void arrow(int key) {
+        try {
+            connect();
+            postButton.invoke(aa, new Object[] {new Integer(key), new Integer(ACTION_DOWN)});
+            postButton.invoke(aa, new Object[] {new Integer(key), new Integer(ACTION_UP)});
+            log(cat("arrow sent, key ", new Integer(key)));
+        } catch (Throwable t) {
+            log(cat("arrow failed: ", t instanceof java.lang.reflect.InvocationTargetException
+                    ? ((java.lang.reflect.InvocationTargetException) t).getTargetException() : t));
+        }
+    }
+
+    private static void connect() throws Exception {
         Class tc = Class.forName("org.dsi.ifc.androidauto2.TouchEvent");
         if (aa == null) {
             aa = service("org.dsi.ifc.androidauto2.DSIAndroidAuto2");
@@ -741,8 +820,15 @@ public final class AaTouch implements Runnable, AaHmiJob {
             }
             postTouch = Class.forName("org.dsi.ifc.androidauto2.DSIAndroidAuto2").getMethod("postTouchEvent",
                     new Class[] {Integer.TYPE, Array.newInstance(tc, 0).getClass(), Integer.TYPE, Integer.TYPE});
+            postButton = Class.forName("org.dsi.ifc.androidauto2.DSIAndroidAuto2").getMethod("postButtonEvent",
+                    new Class[] {Integer.TYPE, Integer.TYPE});
             log(cat("android auto service: ", aa.getClass().getName()));
         }
+    }
+
+    private static void post(int action, int x, int y) throws Exception {
+        connect();
+        Class tc = Class.forName("org.dsi.ifc.androidauto2.TouchEvent");
         Object ev = tc.getConstructor(new Class[] {Integer.TYPE, Integer.TYPE, Integer.TYPE})
                 .newInstance(new Object[] {new Integer(x), new Integer(y), new Integer(0)});
         Object arr = Array.newInstance(tc, 1);
