@@ -8,6 +8,8 @@ import local.clustermap.MediaText;
 import local.clustermap.CallLog;
 import local.clustermap.CarKey;
 import local.clustermap.HeaterKey;
+import local.clustermap.SpeedBadge;
+import local.clustermap.SpeedPlace;
 import local.clustermap.TelKey;
 import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
@@ -132,6 +134,20 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
         // does nothing unless CLUSTERMAP_HEATER_KEY is set in the settings file.
         try {
             HeaterKey.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The speed badge's source (SpeedBadge): the speed, unit and limit for
+        // the player; nothing unless CLUSTERMAP_SPEED_BADGE=1.
+        try {
+            SpeedBadge.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // Moving the speed badge with the MMI knob for the green menu
+        // (SpeedPlace): nothing until the menu asks for it.
+        try {
+            SpeedPlace.start();
         } catch (Throwable t) {
             // never stop the navigation loading
         }

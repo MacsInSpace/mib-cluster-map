@@ -847,6 +847,7 @@ static void nvss_ask_keyframe(int how) {
     LOG("hwdecode: asked the phone for a keyframe (%s, %u of %u) t=%llu.%03llu",
         how == NR_ASK_FOCUS ? "focus grant" : "UiConfig", g_nr.asks, g_nr.ask_max, T_ARGS(now_us()));
 }
+static bool g_badgeOn = false;            /* CLUSTERMAP_SPEED_BADGE (player/badge.h) */
 
 #ifdef __QNX__
 struct NvssOpenParams { uint32_t output, reserved; uint8_t priority, useLayer, layer, pad; uint32_t buffers, r2, r3; };
@@ -975,6 +976,8 @@ static bool nvss_open(int frameW, int frameH, int windowW, int windowH,
             windowW, windowH, (unsigned long long)((now_us() - began) / 1000ULL));
     }
     g_nvssActive = true;
+    if (g_badgeOn)
+        LOG("speed badge: not drawn, this decoder draws straight to the cockpit (GAL_PLAYER_NVSS_DIRECT=0 lets the player draw it)");
     return true;
 }
 
@@ -1618,6 +1621,7 @@ static void check_program(GLuint prog, const char* name) {
 }
 
 #include "splash.h"
+#include "badge.h"
 
 void InitGL() {
     GLuint vs = glCreateShader(GL_VERTEX_SHADER);
@@ -2592,6 +2596,36 @@ static void load_player_config() {
             } else if (strcmp(key, "CLUSTERMAP_SPLASH") == 0) {
                 /* 0: no start-up splash (player/splash.h). */
                 g_splashOn = atoi(val) != 0;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE") == 0) {
+                /* 1: the speed badge over the map (player/badge.h). */
+                g_badgeOn = atoi(val) == 1;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_STYLE") == 0) {
+                /* 1 text with a shadow or glow, 2 a white circle (player/badge.h). */
+                int v = atoi(val);
+                if (v == BADGE_TEXT || v == BADGE_CIRCLE) g_badgeStyle = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_SIZE") == 0) {
+                int v = atoi(val);
+                if (v == 0 || (v >= BADGE_MIN && v <= BADGE_MAX)) g_badgeSize = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_LEFT") == 0) {
+                int v = atoi(val);
+                if (v >= -1 && v <= 1920) g_badgeLeft = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_RIGHT") == 0) {
+                int v = atoi(val);
+                if (v >= -1 && v <= 1920) g_badgeRight = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_TOP") == 0) {
+                int v = atoi(val);
+                if (v >= -1 && v <= 1080) g_badgeTop = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_BOTTOM") == 0) {
+                int v = atoi(val);
+                if (v >= -1 && v <= 1080) g_badgeBottom = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_OVER") == 0) {
+                int v = atoi(val);
+                if (v >= 0 && v <= 100) g_badgeOver = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_OVER_COLOR") == 0) {
+                /* RRGGBB, with or without a leading #. */
+                const char* h = val[0] == '#' ? val + 1 : val;
+                if (strlen(h) == 6 && strspn(h, "0123456789abcdefABCDEF") == 6)
+                    g_badgeOverColor = (unsigned)strtoul(h, NULL, 16);
             } else if (strcmp(key, "CLUSTERMAP_HD_RECOVERY") == 0) {
                 if (strcmp(val, "stock") == 0) g_hdRecovery = HD_RECOVERY_STOCK;
                 else if (strcmp(val, "restart") == 0) g_hdRecovery = HD_RECOVERY_RESTART;
@@ -3275,6 +3309,7 @@ int main(int argc, char* argv[]) {
                     LOGE("render: SHADER PATH FAILED -- GPU YUV requires shaders! (Screen is blank)");
             }
             splash_draw(windowWidth, windowHeight, now_us());
+            badge_draw(windowWidth, windowHeight, now_us());
 
 #ifdef __QNX__
             if (!eglSwapBuffers(eglDisplay, eglSurface)) {

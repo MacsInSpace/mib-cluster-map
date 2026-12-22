@@ -53,9 +53,12 @@ static GLuint splash_texture(int w, int h, const unsigned char* px) {
     return t;
 }
 
-/* After InitGL. Any failure just turns the splash off. */
-static void splash_init() {
-    if (!g_splashOn) { LOG("splash: off (CLUSTERMAP_SPLASH=0)"); return; }
+/* The textured-rectangle program the splash and the speed badge share
+ * (player/badge.h). Built once; false if the GPU refused it. */
+static bool overlay_program() {
+    static int s_state = 0;               /* 0 not tried, 1 ok, -1 failed */
+    if (s_state != 0) return s_state > 0;
+    s_state = -1;
     GLuint vs = glCreateShader(GL_VERTEX_SHADER);
     glShaderSource(vs, 1, &kSplashVs, NULL);
     glCompileShader(vs);
@@ -76,10 +79,17 @@ static void splash_init() {
     g_splashTexLoc = glGetUniformLocation(g_splashProg, "t");
     g_splashTintLoc = glGetUniformLocation(g_splashProg, "tint");
     if (!linked || g_splashPos < 0 || g_splashUv < 0) {
-        LOGE("splash: shader not usable; no splash");
-        g_splashOn = false;
-        return;
+        LOGE("splash: shader not usable; no splash or speed badge");
+        return false;
     }
+    s_state = 1;
+    return true;
+}
+
+/* After InitGL. Any failure just turns the splash off. */
+static void splash_init() {
+    if (!g_splashOn) { LOG("splash: off (CLUSTERMAP_SPLASH=0)"); return; }
+    if (!overlay_program()) { g_splashOn = false; return; }
     /* The dot: #5DCAA5, edge smoothed over one texel. */
     static unsigned char dot[SPLASH_DOT_TEX * SPLASH_DOT_TEX * 4];
     for (int y = 0; y < SPLASH_DOT_TEX; ++y) {

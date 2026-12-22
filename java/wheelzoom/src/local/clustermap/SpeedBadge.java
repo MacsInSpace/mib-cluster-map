@@ -1,0 +1,541 @@
+package local.clustermap;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import org.dsi.ifc.trafficregulation.RoadClassSpeedInfo;
+import org.dsi.ifc.trafficregulation.TrafficSignInformation;
+import org.dsi.ifc.trafficregulation.TrafficSignInformationOnRoute;
+
+/**
+ * mib-cluster-map: the speed badge's source on the AU57x K3663. Hands the
+ * car's speed, the MMI's unit and the current speed limit to the stream
+ * player, which draws the badge over the phone's map in the cockpit
+ * (player/badge.h).
+ *
+ * Speed, best first:
+ * 1. The car's own speed (CarSpeed: DSICarVehicleStates, the data the stock
+ *    code gives Audi's tablets), a float: by default the speed the cockpit
+ *    shows, or the true speed (CLUSTERMAP_SPEED_BADGE_SOURCE=real). The car
+ *    sends it when it changes; its last valid value is used until the car
+ *    says it is not valid. Not every car sends it.
+ * 2. The navigation's position (DSINavigation attribute 28, kept by the stock
+ *    navigation in DSIResponseContainer, read through reflection): true speed
+ *    (GPS) in 2 km/h steps, about once a second while moving, every few
+ *    seconds or not at all when stopped. CLUSTERMAP_SPEED_BADGE_SOURCE=nav
+ *    uses only this.
+ * When the car says it stands still (DSIGeneralVehicleStates 22) the speed
+ * is 0, whatever the navigation knows.
+ *
+ * Unit: de.audi.atip.metrics.Speed.getSystemUnit(), 1 km/h, 2 mph, read
+ * again every CONF_MS so a change in the MMI's settings follows.
+ *
+ * Limit: our own listener on the stock DSITrafficRegulation service, current
+ * sign only (attribute 3): the sign's highestPrioritySpeedLimit, when it is
+ * a real limit (type 1, not a recommended speed), converted to the badge's
+ * unit (the sign's unit: 0 km/h, 1 mph). 0 = no limit known. Subscribed again
+ * every SUBSCRIBE_MS; every RETRY_MS while this or one of
+ * CarSpeed's services is not up yet (the worker starts with the navigation,
+ * without waiting).
+ *
+ * State file: /tmp/clustermap-speed.state, one line "<speed> <unit> <limit>
+ * <night>", unit 1 km/h or 2 mph, night 1 in the car's night design, written (new file, then renamed over the old) when it
+ * changes and at least every HEARTBEAT_MS while a speed is known (on the
+ * units /tmp is /dev/shmem, which cannot rename: there the file is written
+ * in place). Without a
+ * new speed for FRESH_MS (no car speed, no navigation update, not standing
+ * still) it is no longer written, and the player hides the badge when the
+ * file gets old. Removed when the setting goes off.
+ *
+ * Log: /tmp/clustermap-speedbadge.log, at most LOG_MAX: settings, sources,
+ * limits, failures; every COMPARE_MS a line with the navigation's and the
+ * car's speeds side by side, until the file reaches DETAIL_MAX.
+ *
+ * Settings: CLUSTERMAP_SPEED_BADGE=1 in gal_dualscreen.conf (off without it),
+ * CLUSTERMAP_SPEED_BADGE_SOURCE=shown (default), real or nav; checked every
+ * 10 s.
+ */
+public final class SpeedBadge implements Runnable,
+        org.dsi.ifc.trafficregulation.DSITrafficRegulationListener {
+    private static final String CONF = System.getProperty("clustermap.speedbadge.conf",
+            "/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf");
+    private static final String STATE = System.getProperty("clustermap.speedbadge.state",
+            "/tmp/clustermap-speed.state");
+    private static final String LOG = System.getProperty("clustermap.speedbadge.log",
+            "/tmp/clustermap-speedbadge.log");
+    private static final long LOG_MAX = 131072L, DETAIL_MAX = 114688L;
+    private static final long POLL_MS = 250L, CONF_MS = 10000L, SUBSCRIBE_MS = 30000L, RETRY_MS = 5000L,
+            HEARTBEAT_MS = 2000L, FRESH_MS = 30000L, CAR_FRESH_MS = 3000L, COMPARE_MS = 5000L,
+            RATE_MS = 60000L;
+    private static final int SIGN_ATTR = 3;        // DSITrafficRegulation ATTR_CURRENTTRAFFICSIGN
+    private static final int UNIT_KMH = 1, UNIT_MPH = 2;
+    private static final int SOURCE_SHOWN = 0, SOURCE_REAL = 1, SOURCE_NAV = 2;
+    private static final Object LOCK = new Object(), FILE = new Object();
+    private static Thread worker;
+    private static long t0;
+
+    /* Reflection, found once. */
+    private Method instance, position;
+    private Field speed;
+
+    private final CarSpeed car = new CarSpeed();
+    private int source = SOURCE_SHOWN;
+    private String using = "";          // the source in use, as logged
+
+    /* The navigation's last update. */
+    private Object last;
+    private int lastNav = Integer.MIN_VALUE;
+    private long navAt;
+
+    private int unit = UNIT_KMH;
+    private boolean firstLogged, renameFailed;
+    private long subscribedAt, valueAt, writtenAt, comparedAt, rateAt, rateUpdates;
+    private Object signDsi;
+
+    /* The current sign's limit, as the sign gives it; set from the DSI thread. */
+    private volatile int signLimit, signUnit;
+
+    /* What the state file says now. */
+    private String written;
+
+    private SpeedBadge() {
+    }
+
+    /** From the wheel-zoom timer's constructor; only the first call counts. */
+    public static void start() {
+        try {
+            synchronized (LOCK) {
+                if (worker != null) {
+                    return;
+                }
+                worker = new Thread(new SpeedBadge(), "ClusterMapSpeedBadge");
+                worker.setDaemon(true);
+                worker.setPriority(Thread.MIN_PRIORITY);
+                worker.start();
+            }
+        } catch (Throwable t) {
+            log(cat("start failed: ", t));
+        }
+    }
+
+    /* No pause at the start: services not up yet are asked for again every
+       RETRY_MS until all are found, then every SUBSCRIBE_MS. */
+    public void run() {
+        boolean wasOn = false;
+        while (true) {
+            try {
+                String conf = conf();
+                boolean on = has(conf, "CLUSTERMAP_SPEED_BADGE=1");
+                if (on != wasOn) {
+                    if (on && t0 == 0) {
+                        t0 = System.currentTimeMillis();
+                    }
+                    log(on ? cat("speed badge (mib-cluster-map): on, clock ", new java.util.Date())
+                            : "speed badge (mib-cluster-map): off");
+                    wasOn = on;
+                    if (!on) {
+                        unsubscribe();
+                        car.unsubscribe();
+                        new File(STATE).delete();
+                        written = null;
+                        last = null;
+                        lastNav = Integer.MIN_VALUE;
+                        navAt = 0;
+                        valueAt = 0;
+                        using = "";
+                    }
+                }
+                if (!on) {
+                    Thread.sleep(CONF_MS);
+                    continue;
+                }
+                int s = has(conf, "CLUSTERMAP_SPEED_BADGE_SOURCE=nav") ? SOURCE_NAV
+                        : has(conf, "CLUSTERMAP_SPEED_BADGE_SOURCE=real") ? SOURCE_REAL : SOURCE_SHOWN;
+                if (s != source || !firstLogged) {
+                    source = s;
+                    log(s == SOURCE_NAV ? "source setting: navigation only"
+                            : s == SOURCE_REAL ? "source setting: the car's true speed, else navigation"
+                            : "source setting: the car's shown speed, else navigation");
+                }
+                readUnit();
+                long until = System.currentTimeMillis() + CONF_MS;
+                while (System.currentTimeMillis() < until) {
+                    long now = System.currentTimeMillis();
+                    if (now - subscribedAt >= (signDsi != null && car.found() ? SUBSCRIBE_MS : RETRY_MS)) {
+                        subscribedAt = now;
+                        try {
+                            subscribe();
+                        } catch (Throwable t) {
+                            log(cat("limit: subscribe failed: ", t));
+                        }
+                        car.subscribe();
+                    }
+                    poll(now);
+                    Thread.sleep(POLL_MS);
+                }
+            } catch (Throwable t) {
+                log(cat("round failed: ", t));
+                try {
+                    Thread.sleep(CONF_MS);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private void readUnit() {
+        int u = UNIT_KMH;
+        try {
+            Object v = Class.forName("de.audi.atip.metrics.Speed")
+                    .getMethod("getSystemUnit", new Class[0]).invoke(null, new Object[0]);
+            if (v instanceof Integer && ((Integer) v).intValue() == UNIT_MPH) {
+                u = UNIT_MPH;
+            }
+        } catch (Throwable t) {
+            if (!firstLogged) log(cat("unit not read, km/h: ", t));
+        }
+        if (u != unit || !firstLogged) {
+            unit = u;
+            log(u == UNIT_MPH ? "unit: mph" : "unit: km/h");
+        }
+    }
+
+    private void poll(long now) throws Exception {
+        pollNav(now);
+
+        /* The car's speed, when the setting allows it: its last valid value. The
+           car sends it only when it changes, so a steady speed sends nothing;
+           it counts until the car says it is not valid or we unsubscribe. */
+        float carValue = -1f;
+        if (source != SOURCE_NAV) {
+            boolean real = source == SOURCE_REAL;
+            long at = real ? car.realAt : car.shownAt;
+            if (at != 0) {
+                carValue = inUnit(real ? car.real : car.shown, real ? car.realUnit : car.shownUnit);
+            }
+        }
+        int value;
+        String from;
+        if (car.standstill) {
+            value = 0;
+            from = "standstill";
+            valueAt = now;
+        } else if (carValue >= 0f) {
+            value = Math.min(Math.round(carValue), 999);
+            from = source == SOURCE_REAL ? "car (true speed)" : "car (shown speed)";
+            valueAt = now;
+        } else if (navAt != 0) {
+            value = shown(lastNav);
+            from = "navigation";
+            if (navAt > valueAt) valueAt = navAt;
+        } else {
+            return; // nothing known yet
+        }
+        if (!from.equals(using)) {
+            using = from;
+            log(cat("speed from: ", from));
+        }
+        compare(now);
+        if (now - valueAt >= FRESH_MS) {
+            return; // no speed for a while: the file ages and the player hides the badge
+        }
+        String line = new StringBuffer(24).append(value).append(' ').append(unit).append(' ')
+                .append(limit()).append(' ').append(car.night ? 1 : 0).toString();
+        if (line.equals(written) && now - writtenAt < HEARTBEAT_MS) {
+            return;
+        }
+        writeState(line, now);
+        if (!firstLogged) {
+            firstLogged = true;
+            log(cat("first value: ", line));
+        }
+    }
+
+    private void pollNav(long now) throws Exception {
+        if (instance == null) {
+            Class c = Class.forName("de.audi.tghu.navi.app.command.DSIResponseContainer");
+            instance = c.getMethod("getInstance", new Class[0]);
+            position = c.getMethod("getSoPosPosition", new Class[0]);
+            speed = Class.forName("org.dsi.ifc.navigation.PosPosition").getField("speed");
+        }
+        Object box = instance.invoke(null, new Object[0]);
+        Object pos = box == null ? null : position.invoke(box, new Object[0]);
+        if (pos == null) {
+            return;
+        }
+        int v = speed.getInt(pos);
+        if (pos != last || v != lastNav) {
+            last = pos;
+            lastNav = v;
+            navAt = now;
+        }
+    }
+
+    /* Every COMPARE_MS: both speeds side by side, and once a minute the car's update rate. */
+    private void compare(long now) {
+        if (now - rateAt >= RATE_MS) {
+            long n = car.updates;
+            if (rateAt != 0) {
+                log(new StringBuffer(64).append("car speed: ").append(n - rateUpdates)
+                        .append(" updates in the last minute").toString());
+            }
+            rateAt = now;
+            rateUpdates = n;
+        }
+        if (now - comparedAt < COMPARE_MS) {
+            return;
+        }
+        comparedAt = now;
+        StringBuffer b = new StringBuffer(96).append("cmp nav ");
+        if (navAt == 0) b.append('-');
+        else b.append(shown(lastNav)).append(now - navAt > 5000L ? " (old)" : "");
+        b.append(", car shown ");
+        speedText(b, car.shownAt, car.shown, car.shownUnit, now);
+        b.append(", real ");
+        speedText(b, car.realAt, car.real, car.realUnit, now);
+        b.append(car.standstill ? ", standstill" : "");
+        detail(b.toString());
+    }
+
+    private void speedText(StringBuffer b, long at, float v, int u, long now) {
+        if (at == 0) {
+            b.append('-');
+            return;
+        }
+        float x = inUnit(v, u);
+        int tenths = Math.round(x * 10f);
+        b.append(tenths / 10).append('.').append(Math.abs(tenths % 10));
+        if (now - at >= CAR_FRESH_MS) b.append(" (held)");
+    }
+
+    /* A car speed (unit 0 km/h, 1 mph) in the badge's unit. */
+    private float inUnit(float v, int carUnit) {
+        if (carUnit == 1 && unit == UNIT_KMH) return v * 1.609344f;
+        if (carUnit == 0 && unit == UNIT_MPH) return v / 1.609344f;
+        return v < 0f ? 0f : v;
+    }
+
+    /* cm/s in the badge's unit, rounded: 1 cm/s = 0.036 km/h = 0.0223694 mph. */
+    private int shown(int cms) {
+        if (cms <= 0) {
+            return 0;
+        }
+        long r = unit == UNIT_MPH ? ((long) cms * 223694L + 5000000L) / 10000000L
+                : ((long) cms * 36L + 500L) / 1000L;
+        return (int) Math.min(r, 999L);
+    }
+
+    /* The current limit in the badge's unit, 0 = none. */
+    private int limit() {
+        int l = signLimit, u = signUnit;
+        if (l <= 0) {
+            return 0;
+        }
+        if (u == 1 && unit == UNIT_KMH) {
+            return (int) (((long) l * 1609344L + 500000L) / 1000000L);
+        }
+        if (u == 0 && unit == UNIT_MPH) {
+            return (int) (((long) l * 1000000L + 804672L) / 1609344L);
+        }
+        return l;
+    }
+
+    /* New file, then renamed over the old one, so the player never reads half a line. */
+    private void writeState(String line, long now) {
+        File tmp = new File(cat(STATE, ".new"));
+        FileOutputStream out = null;
+        try {
+            out = new FileOutputStream(tmp);
+            out.write(cat(line, "\n").getBytes());
+            out.close();
+            out = null;
+            if (!tmp.renameTo(new File(STATE))) {
+                /* /tmp is /dev/shmem on the units, which cannot rename: write
+                   the file itself (as VCViewWatcher does); the player shows
+                   "--" if it ever reads it half written. */
+                if (!renameFailed) {
+                    renameFailed = true;
+                    log("state file: rename not possible here, written in place");
+                }
+                out = new FileOutputStream(STATE);
+                out.write(cat(line, "\n").getBytes());
+                out.close();
+                out = null;
+                tmp.delete();
+            }
+            written = line;
+            writtenAt = now;
+        } catch (Throwable t) {
+            log(cat("state file failed: ", t));
+        } finally {
+            try {
+                if (out != null) out.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- limit
+
+    private void subscribe() throws Exception {
+        Object dsi = service("org.dsi.ifc.trafficregulation.DSITrafficRegulation");
+        if (dsi == null) {
+            if (signDsi == null) log("limit: no DSITrafficRegulation service yet");
+            return;
+        }
+        Class base = Class.forName("org.dsi.ifc.base.DSIBase");
+        Class[] sig = new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")};
+        Object[] args = new Object[] {new Integer(SIGN_ATTR), this};
+        if (dsi == signDsi) {
+            base.getMethod("clearNotification", sig).invoke(dsi, args); // no second copy of us
+        }
+        base.getMethod("setNotification", sig).invoke(dsi, args);
+        if (dsi != signDsi) {
+            log(cat("limit: subscribed on ", dsi.getClass().getName()));
+        }
+        signDsi = dsi;
+    }
+
+    private void unsubscribe() {
+        Object dsi = signDsi;
+        signDsi = null;
+        subscribedAt = 0;
+        signLimit = 0;
+        if (dsi == null) {
+            return;
+        }
+        try {
+            Class base = Class.forName("org.dsi.ifc.base.DSIBase");
+            Class[] sig = new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")};
+            base.getMethod("clearNotification", sig).invoke(dsi, new Object[] {new Integer(SIGN_ATTR), this});
+        } catch (Throwable t) {
+            log(cat("limit: unsubscribe failed: ", t));
+        }
+    }
+
+    /* A stock OSGi service by interface name, through the framework's own BundleContext. */
+    static Object service(String name) throws Exception {
+        Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
+                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+        Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
+                .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
+        Class bcc = Class.forName("org.osgi.framework.BundleContext");
+        Object ref = bc == null ? null : bcc.getMethod("getServiceReference",
+                new Class[] {Class.forName("java.lang.String")}).invoke(bc, new Object[] {name});
+        return ref == null ? null : bcc.getMethod("getService",
+                new Class[] {Class.forName("org.osgi.framework.ServiceReference")}).invoke(bc, new Object[] {ref});
+    }
+
+    /* SpeedLimitInfo: speedLimit, speedLimitType (1 a limit, 2 recommended), speedUnit (0 km/h, 1 mph). */
+    public void updateCurrentTrafficSign(TrafficSignInformation sign, int valid) {
+        int l = 0, u = 0;
+        try {
+            if (sign != null && valid == 1) {
+                Object info = sign.getClass().getField("highestPrioritySpeedLimit").get(sign);
+                if (info != null) {
+                    Class c = info.getClass();
+                    if (c.getField("speedLimitType").getInt(info) == 1) {
+                        l = c.getField("speedLimit").getInt(info);
+                        u = c.getField("speedUnit").getInt(info);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            log(cat("limit: sign not read: ", t));
+        }
+        if (l != signLimit || u != signUnit) {
+            signLimit = l;
+            signUnit = u;
+            log(new StringBuffer(48).append("limit: ").append(l).append(u == 1 ? " mph" : " km/h")
+                    .append(l == 0 ? " (none)" : "").toString());
+        }
+    }
+
+    public void updateCountrySpeedInformation(RoadClassSpeedInfo[] info, int valid) {
+    }
+
+    public void updateTrafficSignOnRoute(TrafficSignInformationOnRoute[] signs, int valid) {
+    }
+
+    public void requestRoadClassSpeedInfoForCountryResult(RoadClassSpeedInfo[] info, int valid) {
+    }
+
+    public void updateTrailerStatus(int status, int valid) {
+    }
+
+    public void asyncException(int code, String message, int requestType) {
+        log(new StringBuffer(64).append("limit: DSI exception ").append(code).append(' ').append(message)
+                .append(" request ").append(requestType).toString());
+    }
+
+    // ---------------------------------------------------------------- common
+
+    private static String conf() {
+        File f = new File(CONF);
+        if (!f.exists()) {
+            return "";
+        }
+        FileInputStream in = null;
+        try {
+            in = new FileInputStream(f);
+            byte[] b = new byte[(int) Math.min(f.length(), 262144L)];
+            int n = 0, r;
+            while (n < b.length && (r = in.read(b, n, b.length - n)) > 0) {
+                n += r;
+            }
+            return new String(b, 0, n);
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            try {
+                if (in != null) in.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /* The whole line is in the settings: at the start or after a newline. */
+    private static boolean has(String text, String line) {
+        return text.startsWith(line) || text.indexOf(cat("\n", line)) >= 0;
+    }
+
+    private static String cat(String a, Object b) {
+        return new StringBuffer(a).append(b).toString();
+    }
+
+    /* A "cmp" line: dropped once the file reaches DETAIL_MAX, so the rest still fits. */
+    private static void detail(String what) {
+        write(stamp(what), DETAIL_MAX);
+    }
+
+    /* Any other line, after its time in ms since the badge was switched on. */
+    static void log(String what) {
+        write(stamp(what), LOG_MAX);
+    }
+
+    private static String stamp(String what) {
+        return new StringBuffer(what.length() + 12).append(t0 == 0 ? 0 : System.currentTimeMillis() - t0)
+                .append(' ').append(what).toString();
+    }
+
+    private static void write(String what, long max) {
+        synchronized (FILE) { // the DSI threads log while the worker logs the rest
+            FileOutputStream out = null;
+            try {
+                if (new File(LOG).length() >= max) {
+                    return;
+                }
+                out = new FileOutputStream(LOG, true);
+                out.write(new StringBuffer(what.length() + 2).append(what).append('\n').toString().getBytes());
+            } catch (Throwable ignored) {
+            } finally {
+                try {
+                    if (out != null) out.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+}

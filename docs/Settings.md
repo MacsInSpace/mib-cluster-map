@@ -137,6 +137,67 @@ decoder. `0` turns it off.
 
 </details>
 
+<details>
+<summary><code>CLUSTERMAP_SPEED_BADGE</code>: speed over the map (shipped: off)</summary>
+
+`1` draws the car's speed at the top of the map (centred over the traffic
+sign on the A6/A7 cockpit, top right elsewhere): the number with the unit
+(`km/h` or `mph`, as the MMI is set) small under it, in one of two types
+(`CLUSTERMAP_SPEED_BADGE_STYLE`). More than `CLUSTERMAP_SPEED_BADGE_OVER`
+over the speed limit the navigation knows, the number and unit turn
+`CLUSTERMAP_SPEED_BADGE_OVER_COLOR`.
+
+The speed comes through `ClusterMapWheelZoom.jar` (**AU57x K3663**, other
+trains on request): the car's own speed where the car sends it (the data
+the MMI gives Audi's tablets), else the navigation's (true speed, in 2 km/h
+steps, about once a second, a little under the needle); `0` whenever the car
+stands still. No speed for 30 s and the badge goes. Drawn
+where the player draws with OpenGL, as the splash. With Audi's hardware
+decoder drawing straight to the cockpit it also needs
+`GAL_PLAYER_NVSS_DIRECT=0`, which decodes into memory instead and costs more
+CPU. Green menu: `ClusterMapSpeed`: 1 turns it on as type 1, 2 as
+type 2, both also setting the decoder; 3 turns it off and puts the decoder
+back only if 1 or 2 changed it; 12 shows the setting, the speed now and
+the log's last lines.
+
+- `CLUSTERMAP_SPEED_BADGE_SOURCE`: `shown` (shipped) the car's speed as
+  the cockpit shows it, `real` the car's true speed, `nav` the
+  navigation's only.
+- `CLUSTERMAP_SPEED_BADGE_STYLE`: `1` (shipped) the text alone, no
+  background: white with a soft dark shadow in the car's night design, dark
+  grey with a soft light glow by day; `2` a white circle with the text in
+  black.
+- `CLUSTERMAP_SPEED_BADGE_SIZE`: height in pixels of the map's window,
+  30-120 and at most a third of the window, the width 1.5 times that.
+- `CLUSTERMAP_SPEED_BADGE_LEFT`, `CLUSTERMAP_SPEED_BADGE_RIGHT`,
+  `CLUSTERMAP_SPEED_BADGE_TOP`, `CLUSTERMAP_SPEED_BADGE_BOTTOM`: gaps to
+  the window's left, right, top and bottom edges in pixels; a left gap wins
+  over a right one, a top gap over a bottom one. Green menu:
+  `ClusterMapSpeed` sets them. 4-7 start from a corner (8 px
+  from both edges); 8 and 9 move the badge with the MMI knob, live on the
+  cockpit (2 px a detent, more when turned fast); pressing the knob or BACK
+  saves, and so do 30 s without a turn; 10 changes the size the same way (1 px a
+  detent, within the size limits above, saved as `CLUSTERMAP_SPEED_BADGE_SIZE`); 11 goes back
+  to the built-in place and size.
+  Every save also adds a line to `ClusterMap/run_logs/speed_badge_places.txt`
+  on the card (car, cockpit view, window size, type, gaps), which Save logs
+  copies: send it in, and the place can become the built-in one for that
+  cockpit.
+- These default to the cockpit's own place: the 800x298 Audi MOST cockpit
+  (A6/A7 C7.5) has it top left, centred over the traffic sign between the
+  tab bar and the sign's box, clear of the speedometer (44 high, centre 155
+  from the left, 5 from the top); any other window gets 15% of its height
+  in the top-right corner.
+- `CLUSTERMAP_SPEED_BADGE_OVER`: how far over the limit turns it, in the
+  badge's unit (shipped `10`).
+- `CLUSTERMAP_SPEED_BADGE_OVER_COLOR`: the text's colour over the limit,
+  `RRGGBB` (shipped `CC0000`).
+
+The player log says where it drew it and when it turned (`speed badge:`);
+`/tmp/clustermap-speedbadge.log` has the jar's side (unit, limits).
+
+</details>
+
 ## 2. Android Auto map: size and position
 
 These change **Android Auto only**. CarPlay has its own in section 5.
@@ -684,7 +745,9 @@ interface build they were made for. Reboot after installing.
 A6/A7 C7.5 `K3663` and the Chinese `K1006_2`: the roller zooms the CarPlay
 map on the cockpit, as it zooms the car's own map. `reverse` if it zooms
 the wrong way round, `0` to leave the roller to the car's map. Zooming in
-not working on some cars is being looked at (#171).
+not working on some cars is being looked at (#171). The same jar carries the
+speed badge's speed, so on `K3663` `CLUSTERMAP_SPEED_BADGE=1` installs it
+too, also with `0` here or without the CarPlay map.
 
 **US A6/A7 `K3341` and `P3237`:** checked against those interface builds,
 but not car-tested yet, so it goes on only when you ask: `1` (or `reverse`).
