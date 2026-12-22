@@ -664,5 +664,11 @@ script
     label   "11. Back to the built-in place and size"
 
 script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_red_on.sh"
+    label   "12. Red over the limit + 10: ON"
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_red_off.sh"
+    label   "13. Red over the limit: OFF"
+script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_status.sh"
-    label   "12. Speed: status and last lines"
+    label   "14. Speed: status and last lines"

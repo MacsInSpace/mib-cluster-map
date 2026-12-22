@@ -32,10 +32,15 @@ import org.dsi.ifc.trafficregulation.TrafficSignInformationOnRoute;
  * Unit: de.audi.atip.metrics.Speed.getSystemUnit(), 1 km/h, 2 mph, read
  * again every CONF_MS so a change in the MMI's settings follows.
  *
- * Limit: our own listener on the stock DSITrafficRegulation service, current
- * sign only (attribute 3): the sign's highestPrioritySpeedLimit, when it is
- * a real limit (type 1, not a recommended speed), converted to the badge's
- * unit (the sign's unit: 0 km/h, 1 mph). 0 = no limit known. Subscribed again
+ * Limit, best first, converted to the badge's unit; 0 = no limit known:
+ * 1. The car's traffic sign recognition (CarSign: DSICarDriverAssistance,
+ *    the signs the traffic sign display shows, from the camera, the map or
+ *    both), when one of its signs is a speed limit.
+ * 2. Our own listener on the stock DSITrafficRegulation service, the
+ *    navigation's current sign (attribute 3): the sign's
+ *    highestPrioritySpeedLimit, when it is a real limit (type 1, not a
+ *    recommended speed; the sign's unit: 0 km/h, 1 mph).
+ * Each change of either, and which one is used, is logged. Subscribed again
  * every SUBSCRIBE_MS; every RETRY_MS while this or one of
  * CarSpeed's services is not up yet (the worker starts with the navigation,
  * without waiting).
@@ -81,6 +86,9 @@ public final class SpeedBadge implements Runnable,
     private Field speed;
 
     private final CarSpeed car = new CarSpeed();
+    private final CarSign tsd = new CarSign();
+    private String limitSeen = "";      // the camera limit's source as last logged
+    private int seenCam = -1, seenNav = -1, seenUnit = -1;
     private int source = SOURCE_SHOWN;
     private String using = "";          // the source in use, as logged
 
@@ -138,6 +146,9 @@ public final class SpeedBadge implements Runnable,
                     if (!on) {
                         unsubscribe();
                         car.unsubscribe();
+                        tsd.unsubscribe();
+                        limitSeen = "";
+                        seenCam = -1;
                         new File(STATE).delete();
                         written = null;
                         last = null;
@@ -163,7 +174,7 @@ public final class SpeedBadge implements Runnable,
                 long until = System.currentTimeMillis() + CONF_MS;
                 while (System.currentTimeMillis() < until) {
                     long now = System.currentTimeMillis();
-                    if (now - subscribedAt >= (signDsi != null && car.found() ? SUBSCRIBE_MS : RETRY_MS)) {
+                    if (now - subscribedAt >= (signDsi != null && car.found() && tsd.found() ? SUBSCRIBE_MS : RETRY_MS)) {
                         subscribedAt = now;
                         try {
                             subscribe();
@@ -171,6 +182,7 @@ public final class SpeedBadge implements Runnable,
                             log(cat("limit: subscribe failed: ", t));
                         }
                         car.subscribe();
+                        tsd.subscribe();
                     }
                     poll(now);
                     Thread.sleep(POLL_MS);
@@ -327,9 +339,35 @@ public final class SpeedBadge implements Runnable,
         return (int) Math.min(r, 999L);
     }
 
-    /* The current limit in the badge's unit, 0 = none. */
+    /* The current limit in the badge's unit, 0 = none: the car's traffic sign
+       recognition first, else the navigation's. */
     private int limit() {
-        int l = signLimit, u = signUnit;
+        int nav = inUnit(signLimit, signUnit);
+        int[] c = tsd.limit();
+        int cam = c == null ? 0 : inUnit(c[0], c[1]);
+        int l = cam > 0 ? cam : nav;
+        String from = cam > 0 ? tsd.limitFrom : "";
+        if (cam != seenCam || nav != seenNav || unit != seenUnit || !from.equals(limitSeen)) {
+            seenCam = cam;
+            seenNav = nav;
+            seenUnit = unit;
+            limitSeen = from;
+            String u = unit == UNIT_MPH ? " mph" : " km/h";
+            StringBuffer b = new StringBuffer(80).append("limit: camera ");
+            if (cam > 0) b.append(cam).append(u);
+            else b.append("none");
+            if (from.length() > 0) b.append(" (").append(from).append(')');
+            b.append(", navigation ");
+            if (nav > 0) b.append(nav).append(u);
+            else b.append("none");
+            b.append(" -> ").append(cam > 0 ? "camera" : nav > 0 ? "navigation" : "none");
+            log(b.toString());
+        }
+        return l;
+    }
+
+    /* A limit (unit 0 km/h, 1 mph) in the badge's unit, 0 = none. */
+    private int inUnit(int l, int u) {
         if (l <= 0) {
             return 0;
         }
@@ -448,7 +486,7 @@ public final class SpeedBadge implements Runnable,
         if (l != signLimit || u != signUnit) {
             signLimit = l;
             signUnit = u;
-            log(new StringBuffer(48).append("limit: ").append(l).append(u == 1 ? " mph" : " km/h")
+            log(new StringBuffer(48).append("navigation sign: ").append(l).append(u == 1 ? " mph" : " km/h")
                     .append(l == 0 ? " (none)" : "").toString());
         }
     }
@@ -501,7 +539,7 @@ public final class SpeedBadge implements Runnable,
         return text.startsWith(line) || text.indexOf(cat("\n", line)) >= 0;
     }
 
-    private static String cat(String a, Object b) {
+    static String cat(String a, Object b) {
         return new StringBuffer(a).append(b).toString();
     }
 

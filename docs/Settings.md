@@ -144,8 +144,11 @@ decoder. `0` turns it off.
 sign on the A6/A7 cockpit, top right elsewhere): the number with the unit
 (`km/h` or `mph`, as the MMI is set) small under it, in one of two types
 (`CLUSTERMAP_SPEED_BADGE_STYLE`). More than `CLUSTERMAP_SPEED_BADGE_OVER`
-over the speed limit the navigation knows, the number and unit turn
-`CLUSTERMAP_SPEED_BADGE_OVER_COLOR`.
+over the speed limit, the number and unit turn
+`CLUSTERMAP_SPEED_BADGE_OVER_COLOR` (`CLUSTERMAP_SPEED_BADGE_RED=0`: never).
+The limit is the one the car's traffic sign recognition gives (camera, map
+or both, as the cockpit's sign) where the car sends it to the MMI, else the
+navigation's; the log says which.
 
 The speed comes through `ClusterMapWheelZoom.jar` (**AU57x K3663**, other
 trains on request): the car's own speed where the car sends it (the data
@@ -157,8 +160,9 @@ decoder drawing straight to the cockpit it also needs
 `GAL_PLAYER_NVSS_DIRECT=0`, which decodes into memory instead and costs more
 CPU. Green menu: `ClusterMapSpeed`: 1 turns it on as type 1, 2 as
 type 2, both also setting the decoder; 3 turns it off and puts the decoder
-back only if 1 or 2 changed it; 12 shows the setting, the speed now and
-the log's last lines.
+back only if 1 or 2 changed it; 12 / 13 switch red over the limit on or
+off; 14 shows the settings, the speed now, the last limit line and the
+log's last lines.
 
 - `CLUSTERMAP_SPEED_BADGE_SOURCE`: `shown` (shipped) the car's speed as
   the cockpit shows it, `real` the car's true speed, `nav` the
@@ -188,6 +192,8 @@ the log's last lines.
   tab bar and the sign's box, clear of the speedometer (44 high, centre 155
   from the left, 5 from the top); any other window gets 15% of its height
   in the top-right corner.
+- `CLUSTERMAP_SPEED_BADGE_RED`: `1` (shipped) the text turns red over the
+  limit, `0` never. Green menu `ClusterMapSpeed` 12 / 13.
 - `CLUSTERMAP_SPEED_BADGE_OVER`: how far over the limit turns it, in the
   badge's unit (shipped `10`).
 - `CLUSTERMAP_SPEED_BADGE_OVER_COLOR`: the text's colour over the limit,

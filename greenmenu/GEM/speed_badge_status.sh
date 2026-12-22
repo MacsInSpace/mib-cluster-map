@@ -19,6 +19,15 @@ if [ "`setting CLUSTERMAP_SPEED_BADGE`" = 1 ]; then
     style=`setting CLUSTERMAP_SPEED_BADGE_STYLE`
     [ "$style" = 2 ] && style="2 (white circle)" || style="1 (text)"
     echo "CLUSTERMAP_SPEED_BADGE: ON, type $style (GAL_PLAYER_NVSS_DIRECT=$direct; 1 = no badge with the hardware decoder)"
+    red=`sed -n 's/^CLUSTERMAP_SPEED_BADGE_RED=\([01]\).*/\1/p' "$CONF" 2>/dev/null | sed -n '1p'`
+    over=`sed -n 's/^CLUSTERMAP_SPEED_BADGE_OVER=\([0-9]*\).*/\1/p' "$CONF" 2>/dev/null | sed -n '1p'`
+    if [ "$red" = 0 ]; then
+        echo "Red over the limit: OFF"
+    else
+        echo "Red over the limit: ON, more than ${over:-10} over"
+    fi
+    l=`grep ' limit: ' /tmp/clustermap-speedbadge.log 2>/dev/null | tail -1`
+    if [ -n "$l" ]; then echo "Last limit line: $l"; fi
     if [ -r /tmp/clustermap-speed.state ]; then
         echo "Speed badge now (speed, unit 1 km/h 2 mph, limit, night 1): `cat /tmp/clustermap-speed.state`"
     else

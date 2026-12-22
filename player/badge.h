@@ -8,7 +8,7 @@
  *      shadow, by day dark grey with a soft light glow;
  *   2  a white circle with the text in black, like a traffic sign.
  * Over the speed limit by more than CLUSTERMAP_SPEED_BADGE_OVER the text
- * turns CLUSTERMAP_SPEED_BADGE_OVER_COLOR. The picture is wide enough for
+ * turns CLUSTERMAP_SPEED_BADGE_OVER_COLOR (CLUSTERMAP_SPEED_BADGE_RED=0: never). The picture is wide enough for
  * three digits, so it keeps its place when the speed passes 99.
  *
  * Where the speed comes from: ClusterMapWheelZoom.jar's SpeedBadge (AU57x
@@ -52,6 +52,7 @@
  *   CLUSTERMAP_SPEED_BADGE_RIGHT  gap to the window's right edge, -1 = the place's
  *   CLUSTERMAP_SPEED_BADGE_TOP    gap to the window's top edge, -1 = the place's
  *   CLUSTERMAP_SPEED_BADGE_BOTTOM gap to the window's bottom edge, -1 = the place's
+ *   CLUSTERMAP_SPEED_BADGE_RED    1 (default) red over the limit, 0 never
  *   CLUSTERMAP_SPEED_BADGE_OVER   how far over the limit turns it, default 10
  *   CLUSTERMAP_SPEED_BADGE_OVER_COLOR  the text's colour then, RRGGBB, default CC0000
  */
@@ -64,6 +65,7 @@ static int g_badgeLeft = -1;              /* CLUSTERMAP_SPEED_BADGE_LEFT, -1 = a
 static int g_badgeRight = -1;             /* CLUSTERMAP_SPEED_BADGE_RIGHT, -1 = auto */
 static int g_badgeTop = -1;               /* CLUSTERMAP_SPEED_BADGE_TOP, -1 = auto */
 static int g_badgeBottom = -1;            /* CLUSTERMAP_SPEED_BADGE_BOTTOM, -1 = auto */
+static bool g_badgeRed = true;            /* CLUSTERMAP_SPEED_BADGE_RED */
 static int g_badgeOver = 10;              /* CLUSTERMAP_SPEED_BADGE_OVER */
 static unsigned g_badgeOverColor = 0xCC0000u; /* CLUSTERMAP_SPEED_BADGE_OVER_COLOR */
 static GLuint g_badgeTex = 0;
@@ -438,7 +440,7 @@ static void badge_draw(int winW, int winH, uint64_t nowUs) {
     if (y < 0) y = 0;
     top = y;
 
-    bool over = g_badgeLimit > 0 && g_badgeSpeed > g_badgeLimit + g_badgeOver;
+    bool over = g_badgeRed && g_badgeLimit > 0 && g_badgeSpeed > g_badgeLimit + g_badgeOver;
     if (!g_badgeTex || g_badgeShown.speed != g_badgeSpeed || g_badgeShown.unit != g_badgeUnit ||
         g_badgeShown.size != size || g_badgeShown.over != over || g_badgeShown.style != g_badgeStyle ||
         g_badgeShown.night != g_badgeNight) {

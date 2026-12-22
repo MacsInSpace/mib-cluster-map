@@ -2618,6 +2618,9 @@ static void load_player_config() {
             } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_BOTTOM") == 0) {
                 int v = atoi(val);
                 if (v >= -1 && v <= 1080) g_badgeBottom = v;
+            } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_RED") == 0) {
+                /* 0: the text never turns red over the limit (player/badge.h). */
+                g_badgeRed = atoi(val) != 0;
             } else if (strcmp(key, "CLUSTERMAP_SPEED_BADGE_OVER") == 0) {
                 int v = atoi(val);
                 if (v >= 0 && v <= 100) g_badgeOver = v;
