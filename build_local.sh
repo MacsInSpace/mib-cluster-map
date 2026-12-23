@@ -53,6 +53,13 @@ build_hook() {
     [ -z "$bad" ] || { echo "REJECTED: unexpected exports"; exit 1; }
     n=$($P-nm build/libgal_hook.so | grep -ci emutls || true)
     [ "$n" = "0" ] || { echo "REJECTED: emutls symbols present"; exit 1; }
+    # The hook'"'"'s map of the centre screen (src/screen_luma.c) with stand-ins
+    # for libnvmedia, on the container'"'"'s own compiler: the hook keeps the
+    # picture'"'"'s address in 32 bits as the unit does, and Linux can put the
+    # test'"'"'s picture below 4 GB (this Mac cannot).
+    ( PATH=/usr/bin:/bin; gcc -std=gnu99 -O1 -Wall -Wextra -I./src tests/screen_luma_test.c -o /tmp/screen_luma_test -ldl &&
+      cd /tmp && ./screen_luma_test > /tmp/screen_luma_test.log ) ||
+      { cat /tmp/screen_luma_test.log 2>/dev/null; echo "REJECTED: tests/screen_luma_test.c failed"; exit 1; }
     $P-readelf -d build/libgal_hook.so | grep NEEDED
     # CarPlay: one library for dio_manager'"'"'s single LD_PRELOAD entry --
     # harman-f'"'"'s cluster-stream hook, unmodified and with its own build flags,
@@ -241,6 +248,12 @@ build_java() {
         { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; } ) > "$TL/$t.log" 2>&1 &
     tpid+=($!); tname+=("$t")
   done
+  # The touchpad cursor's input, look and announcement against stand-ins of
+  # the stock classes. It writes the look's files in /tmp, which no other
+  # check uses.
+  ( LC_ALL=C "$ROOT/tests/aatouch_logic_test.sh" "$ROOT/build/ClusterMapAaTouch.jar" ||
+      { echo "REJECTED: tests/aatouch_logic_test.sh failed"; exit 1; } ) > "$TL/aatouch.log" 2>&1 &
+  tpid+=($!); tname+=(aatouch)
   tfail=0
   for i in "${!tpid[@]}"; do
     if ! wait "${tpid[$i]}"; then
@@ -344,6 +357,9 @@ package() {
   cc -O1 -I "$ROOT/src" -DFC_YIELD_TEST "$ROOT/tests/fc_yield_test.c" "$ROOT/src/fc_yield.c" -o "$ROOT/build/fc_yield_test" &&
      "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
   bash "$ROOT/tests/carplay_cover_test.sh" >/dev/null 2>&1 || { echo "REJECTED: tests/carplay_cover_test.sh failed"; exit 1; }
+  # The cockpit picture's brightness for the touchpad cursor (player/picture.h).
+  c++ -std=c++11 -O1 "$ROOT/tests/cursor_picture_test.cc" -o "$ROOT/build/cursor_picture_test" &&
+     "$ROOT/build/cursor_picture_test" >/dev/null || { echo "REJECTED: tests/cursor_picture_test.cc failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
   (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/carplay_cover carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/ClusterMapStart.jar carplay/ClusterMapAaTouch.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
