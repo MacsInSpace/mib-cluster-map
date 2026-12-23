@@ -7,9 +7,6 @@ public class Timer {
     public void start() {
     }
 
-    public void restart() {
-    }
-
     public boolean cancel() {
         return false;
     }

@@ -184,7 +184,7 @@ build_java() {
   # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
   LC_ALL=C "$ROOT/tests/vwwheelzoom_logic_test.sh" "$ROOT/build/ClusterMapVWWheelZoom.jar" >/dev/null 2>&1 ||
     { echo "REJECTED: tests/vwwheelzoom_logic_test.sh failed"; exit 1; }
-  for t in wheelzoom wheelkeys mediatext telkey carkey softkeydpad aatouch; do
+  for t in wheelzoom wheelkeys mediatext telkey carkey softkeydpad; do
     LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" >/dev/null 2>&1 ||
       { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; }
   done

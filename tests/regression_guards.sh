@@ -206,7 +206,6 @@ grep -q -- '-gt 1048576' carplay/carplay_cluster.sh || bad "stream-player-carpla
 [ `grep -rl 'capped.length() > 65536L' java/androidadio/src java/a3bootstrap/src | wc -l` -ge 4 ] || bad "aacoverart.log lost its cap in a writer"
 grep -q 'LOG_MAX = ' java/gfxkeep/src/local/clustermap/GfxKeep.java || bad "clustermap-gfxstate.log lost its cap"
 for J in WheelZoom CarKey TelKey MediaText WheelKeys CallLog HeaterKey; do grep -q "LOG_MAX = " java/wheelzoom/src/local/clustermap/$J.java || bad "$J log lost its cap"; done
-grep -q 'MAX_LOG_SIZE = 65536' java/wheelzoom/src/de/audi/atip/hmi/event/TouchCursor.java || bad "aa_touchcursor.log lost its cap"
 grep -q 'SOFTKEY_LOG_MAX = 16384' java/wheelzoom/src/local/clustermap/SoftkeyDpad.java || bad "clustermap-softkeys.log lost its cap"
 # mib-settings' own logs: capped at 64 KB in its UiLog.java and mset.sh; the setter is checked when a card carries it.
 if [ -d dist/sdcard/ClusterMap/settings ]; then for f in dist/sdcard/ClusterMap/settings/*/mset.sh; do grep -q '^LOG_MAX=65536$' "$f" || bad "$f lost its log cap"; done; fi

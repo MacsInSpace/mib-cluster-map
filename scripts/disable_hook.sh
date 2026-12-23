@@ -336,6 +336,4 @@ if [ -r "$CARD_ROOT/lsd_jar.sh" ]; then
         fi
     fi
 fi
-# The Android Auto touchpad cursor log in persistence (best effort).
-rm -f /mnt/persist/aa_touchcursor.log 2>/dev/null || true
 echo "Reboot the unit to run GAL without the hook."

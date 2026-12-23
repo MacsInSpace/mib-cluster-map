@@ -9,18 +9,14 @@ package local.clustermap;
  * read settings, files and model values, and decide; every change to a stock
  * model, widget, pop-up or key light goes through here (review of #249).
  *
- * Both an HmiJob/int pair (the add-ons in this package) and a plain Runnable
- * (the touch cursor in de.audi.atip.hmi.event) can be posted.
- *
  * If the dispatcher can't be reached (an HMI this was not written for), the
  * job runs on the calling thread, as before this class, and that is logged
  * once by the caller's log. A job that throws is caught here: nothing of
  * ours may stop the HMI's thread.
  */
-public final class Hmi implements Runnable {
+final class Hmi implements Runnable {
     private final HmiJob target;
     private final int job;
-    private final Runnable action;
 
     /* Whether posting failed once (then the job ran in place). */
     static volatile boolean fellBack;
@@ -28,21 +24,10 @@ public final class Hmi implements Runnable {
     private Hmi(HmiJob target, int job) {
         this.target = target;
         this.job = job;
-        this.action = null;
-    }
-
-    private Hmi(Runnable action) {
-        this.target = null;
-        this.job = 0;
-        this.action = action;
     }
 
     public void run() {
         try {
-            if (this.action != null) {
-                this.action.run();
-                return;
-            }
             this.target.hmiRun(this.job);
         } catch (Throwable ignored) {
             // never let ours stop the HMI's thread
@@ -52,19 +37,7 @@ public final class Hmi implements Runnable {
     /** Runs target.hmiRun(job) on the HMI thread. True when it was posted or
      * ran there; false when it ran on the calling thread instead. */
     static boolean post(HmiJob target, int job) {
-        return postInternal(new Hmi(target, job));
-    }
-
-    /** Runs action on the HMI thread. True when it was posted or ran there;
-     * false when it ran on the calling thread instead. */
-    public static boolean post(Runnable action) {
-        if (action == null) {
-            return false;
-        }
-        return postInternal(new Hmi(action));
-    }
-
-    private static boolean postInternal(Hmi h) {
+        Hmi h = new Hmi(target, job);
         try {
             Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
                     .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
