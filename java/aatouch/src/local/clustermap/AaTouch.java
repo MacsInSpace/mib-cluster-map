@@ -92,7 +92,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     /* How long a click waits for a press that would make it a drag. */
     private static final long DRAG_WAIT_MS = 300L;
     /* How long a press in the middle stays still before it grabs (drag mode 1). */
-    private static final long HOLD_MS = 400L;
+    private static final long HOLD_MS = 300L;
     private static final int DRAG_OFF = 0, DRAG_HOLD = 1, DRAG_TAP_TAP = 2;
     /* How long the dot shows a click by growing (AaTouchView.DOT_TAP). */
     private static final long TAP_POP_MS = 200L;
@@ -212,7 +212,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         }
                     }
                     // what is under the cursor, while it shows: about as often as the map is new
-                    if (AaDayNight.lookMode == 0 && lookX >= 0 && cursorShown()
+                    if (AaDayNight.lookMode == 4 && lookX >= 0 && cursorShown()
                             && (now - screenAt >= SCREEN_MS || now < screenAt)) {
                         screenAt = now;
                         if (AaDayNight.readScreen(lookX, lookY)) {
@@ -267,7 +267,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         long left = DRAG_WAIT_MS - (System.currentTimeMillis() - heldAt);
                         WAKE.wait(left < 1L ? 1L : left > DRAG_WAIT_MS ? DRAG_WAIT_MS : left);
                     } else {
-                        WAKE.wait(on && lastUse != 0 && AaDayNight.lookMode == 0 ? SCREEN_MS : on ? 500L : ROUND_MS);
+                        WAKE.wait(on && lastUse != 0 && AaDayNight.lookMode == 4 ? SCREEN_MS : on ? 500L : ROUND_MS);
                     }
                 }
             } catch (Throwable t) {
@@ -298,7 +298,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         int dm = digit(conf, "CLUSTERMAP_AA_TOUCH_DRAG=", DRAG_HOLD);
         dm = dm > 2 ? DRAG_HOLD : dm;
         int lm = digit(conf, "CLUSTERMAP_AA_TOUCH_LOOK=", 0);
-        lm = lm > 3 ? 0 : lm;
+        lm = lm > 4 ? 0 : lm;
         v = v < 40 ? 40 : v > 200 ? 200 : v;
         s = s * v / 100;
         f = f * v / 100;
@@ -319,7 +319,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         boolean otherLook = lm != AaDayNight.lookMode;
         AaDayNight.lookMode = lm;
-        AaDayNight.want(want && lm == 0); // the centre screen's map, only for the automatic look
+        AaDayNight.want(want && lm == 4); // the centre screen's map, only for the look from the screen (opt-in)
         if (otherEdge && want && on) {
             log(cat("edge tap: ", edgeName(em)));
         }

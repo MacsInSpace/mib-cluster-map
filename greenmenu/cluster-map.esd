@@ -677,7 +677,7 @@ script
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_auto.sh"
-    label   "15. Cursor look: automatic (what is under the cursor)"
+    label   "15. Cursor look: automatic (cockpit map, else car)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_car.sh"
@@ -690,3 +690,7 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_dark.sh"
     label   "18. Cursor look: for a dark picture (white dot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_screen.sh"
+    label   "19. Cursor look: what is under it on the screen (test)"

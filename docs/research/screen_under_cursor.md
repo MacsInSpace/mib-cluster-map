@@ -2,9 +2,13 @@
 
 Android Auto's touchpad cursor (ClusterMapAaTouch.jar) is a 9 px dot with a
 soft halo: a dark dot with a light glow for a light background, or a white
-dot with a dark shadow for a dark one. This page says how the automatic look
-(`CLUSTERMAP_AA_TOUCH_LOOK=0`, the default) chooses between them, and why it
-works this way.
+dot with a dark shadow for a dark one. This page says how the look from the
+screen (`CLUSTERMAP_AA_TOUCH_LOOK=4`, green menu ClusterMapTouchpad 19, a test
+you opt in to) chooses between them, and why it works this way. The default
+(`0`) follows the cockpit map's picture, else the car's design.
+
+In the car (A6 C7.5, K3663) the cursor felt sluggish with this look on, and
+not with it off, so it stays opt-in until that is understood.
 
 ## The problem
 
@@ -68,8 +72,7 @@ The cockpit player is started with a clean environment, without the preload
 
 ## How it works
 
-1. **The cursor asks for the map.** While the cursor is on in the automatic
-   look, AaTouch creates `/tmp/clustermap-screen.want`, and removes it
+1. **The cursor asks for the map.** While the cursor is on in this look (4), AaTouch creates `/tmp/clustermap-screen.want`, and removes it
    otherwise. The hook looks for it once a second, and does nothing more
    without it.
 2. **The hook keeps a brightness map** (src/screen_luma.c). When a new picture
@@ -97,14 +100,14 @@ The map always holds the last picture shown. Android Auto sends no new
 pictures over a still screen, but the cursor still finds the right colour as
 it moves there.
 
-### Order of the automatic look
+### Order of the look from the screen (4)
 
 1. The centre screen under the cursor, while the hook's map is there.
 2. The cockpit map's picture, while the player measures it (fresh for 6 s).
 3. The car's day/night design.
 
-Settings 1-3 (the car's design, always light, always dark) are unchanged.
-They also take the want file away, so the hook stops reading.
+The other settings (0 automatic: steps 2 and 3; 1 the car's design; 2 always
+light; 3 always dark) take the want file away, so the hook stops reading.
 
 ## Cost and safety
 
