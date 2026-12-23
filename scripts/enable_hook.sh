@@ -2213,7 +2213,8 @@ for OWN_F in start:ClusterMapStart.jar $OWN_FEATURES; do
     OWN_JAR=${OWN_F#*:}
     OWN_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_${OWN_NAME}_added
     if [ "$OWN_CAN" = 1 ] && [ -r "$CARD_ROOT/carplay/$OWN_JAR" ]; then
-        if sh "$CARD_ROOT/lsd_jar.sh" add $OWN_JAR "$CARD_ROOT/carplay/$OWN_JAR"; then
+        # always: copied at every install, since a new build can keep the size
+        if sh "$CARD_ROOT/lsd_jar.sh" add $OWN_JAR "$CARD_ROOT/carplay/$OWN_JAR" always; then
             if mount -uw /mnt/app 2>/dev/null; then : > "$OWN_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
             OWN_ADDED="${OWN_ADDED:+$OWN_ADDED, }$OWN_JAR"
         else
