@@ -368,6 +368,9 @@ FFmpeg 6.1.5 is downloaded, checked and built on first use.
 
 ## Testing on a car
 
+Reading an owner's `gal_dualscreen.log`: [Logs.md](Logs.md) lists every `event=` line, what it
+means and what to check (generated from `src/` and `docs/log_meanings.tsv`).
+
 Run everything in docs/Testing.md first.
 
 Change one thing per run, and record the firmware, the package build

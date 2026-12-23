@@ -265,6 +265,8 @@ package() {
   # Faults that reached a release once must not come back (docs/Development.md, "Settled parts").
   sh "$ROOT/tests/regression_guards.sh" || { echo "REJECTED: a regression guard failed"; exit 1; }
   sh "$ROOT/tests/profile_check_test.sh" >/dev/null || { echo "REJECTED: tests/profile_check_test.sh failed"; exit 1; }
+  # Every event= log line has a meaning in docs/log_meanings.tsv and docs/Logs.md is current.
+  sh "$ROOT/tests/log_dictionary_test.sh" || { echo "REJECTED: tests/log_dictionary_test.sh failed"; exit 1; }
   sh "$ROOT/tests/cluster_frame_test.sh" >/dev/null || { echo "REJECTED: tests/cluster_frame_test.sh failed"; exit 1; }
   cc -O1 -I "$ROOT/src" "$ROOT/tests/hd_frame_insets_test.c" -o "$ROOT/build/hd_frame_insets_test" &&
      "$ROOT/build/hd_frame_insets_test" >/dev/null || { echo "REJECTED: tests/hd_frame_insets_test.c failed"; exit 1; }

@@ -248,6 +248,13 @@ from testers' logs. Change the two together. The same goes for
 `GAL_PLAYER_NVSS_SPLIT` (`player/nvss_split.h`, `tests/nvss_split_test.c`):
 every piece must fit the decoder's 512,000-byte input buffer.
 
+### 18. Every log event has a meaning (tests/log_dictionary_test.sh)
+
+A new `event=...` line in `src/` needs a row in `docs/log_meanings.tsv`
+(meaning, what to check), and `docs/Logs.md` is regenerated with
+`python3 tools/log_dictionary.py`. The build refuses otherwise. Agents and
+helpers read owners' logs with that page, so keep the check column practical.
+
 ## Port your own car
 
 A port is a set of numbers, a "profile", that tells the hook where things

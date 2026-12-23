@@ -18,4 +18,5 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 - [ ] The jars in `thirdparty/` are untouched, and `.gitignore` doesn't ignore `*.jar` (rule 14)
 - [ ] Nothing every mode needs runs only on the ACK thread; with focus control it isn't started (rule 15)
 - [ ] A refused picture never shows the stock map and then the phone's map again; `tests/nvss_refused_test.c` passes (rule 17)
+- [ ] A new `event=` log line has a row in `docs/log_meanings.tsv` and `docs/Logs.md` is regenerated (rule 18)
 - [ ] `sh tests/regression_guards.sh`, both linters and `./build_local.sh simtest` pass
