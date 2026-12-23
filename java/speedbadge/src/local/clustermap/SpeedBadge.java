@@ -37,7 +37,9 @@ import org.dsi.ifc.trafficregulation.TrafficSignInformationOnRoute;
  *    the signs the traffic sign display shows, from the camera, the map or
  *    both), when one of its signs is a speed limit.
  * 2. Our own listener on the stock DSITrafficRegulation service, the
- *    navigation's current sign (attribute 3): the sign's
+ *    navigation's current sign (attribute 3; subscribed together with 2 and
+ *    4 as the stock navigation does, without which an A6 C7.5 sent no signs
+ *    after the first, empty one): the sign's
  *    highestPrioritySpeedLimit, when it is a real limit (type 1, not a
  *    recommended speed; the sign's unit: 0 km/h, 1 mph). Some units leave
  *    that at -1 and give the limit only as sign types (trafficSignOne to
@@ -502,7 +504,9 @@ public final class SpeedBadge implements Runnable,
         try {
             Class base = Class.forName("org.dsi.ifc.base.DSIBase");
             Class[] sig = new Class[] {Integer.TYPE, Class.forName("org.dsi.ifc.base.DSIListener")};
-            base.getMethod("clearNotification", sig).invoke(dsi, new Object[] {new Integer(SIGN_ATTR), this});
+            for (int i = 0; i < SIGN_ATTRS.length; i++) {
+                base.getMethod("clearNotification", sig).invoke(dsi, new Object[] {new Integer(SIGN_ATTRS[i]), this});
+            }
         } catch (Throwable t) {
             log(cat("limit: unsubscribe failed: ", t));
         }
