@@ -51,6 +51,7 @@ Car support is a separate question: see
 | <a id="settings-page"></a>Change the settings on the car's own screen (test) | VW, Skoda, SEAT, Audi: [the list](SettingsPage.md#which-cars), three car-tested | Off: green menu `ClusterMapSupport` > 7, then reboot. [How](SettingsPage.md) | |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
 | <a id="vc-layouts"></a>Android Auto map on the Audi TT Virtual Cockpit (NAV screen) | Audi TT 8S `P5098`, one car so far | Off: `GAL_VC_LAYOUTS` and [its settings](Settings.md) | #99 |
+| <a id="speed-badge"></a><a id="no-data-bar"></a>The car's speed over the map, red above the speed limit (the camera's sign, else the navigation's) | Android Auto; car-tested on Audi A6/A7 C7.5 `K3663` (the red needs a limit from the traffic sign camera or the MMI navigation) | Off until you switch it on: green menu `ClusterMapSpeed` > 1 / 2, or `CLUSTERMAP_SPEED_BADGE=1`; place, size and red on the same screen ([settings](Settings.md)) | #187 |
 | <a id="yield"></a>Another app can borrow the cockpit map window while Android Auto runs | All with the focus controller | Off unless another app creates `/tmp/clustermap.yield`: [how](Development.md#yield-file) | |
 
 ## On the to-do list
@@ -107,7 +108,6 @@ depend on the phone, the app or the car, not on this project.
 
 | Request | Notes | Issues |
 |---|---|---|
-| <a id="no-data-bar"></a>~~Speed, oil temperature or other car data drawn over the map~~ | | #187 |
 | <a id="no-rear-camera"></a>~~Rear camera or drive modes on the cockpit~~ | The camera is a hardware video layer on the centre screen | #147 |
 | <a id="no-waze-splits"></a>~~Keep left/right at motorway splits on the VW HUD with Waze~~ | Waze can send "straight" with no side at a split; exits already show their side ([why](FAQ.md#waze)) | #216 |
 | <a id="no-car-model"></a>~~3D car model, cockpit colours, other Audi coding~~ | See [Toprr's database](https://github.com/Toprr/audi-a6-a7-c7-mib2-high-diy-info-database-carplay-cockpit-overlay-vehicle-data-3d-car-model-kzb-mods) | #210 |
