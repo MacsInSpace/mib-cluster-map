@@ -45,8 +45,10 @@ build_hook() {
     $P-gcc -O2 -Wall -shared -fPIC dmdt_flush/dmdt_flush.c -Wl,--exclude-libs,ALL -o build/libdmdt_flush.so
     $P-strip --strip-debug build/libgal_hook.so build/libdmdt_flush.so
     echo "--- exported symbols that are not ours (must be empty):"
+    # NvMediaVideoMixerRender: on purpose, src/screen_luma.c reads the centre
+    # screen picture on its way from libnvss_video to the display.
     bad=$($P-nm -D --defined-only build/libgal_hook.so | awk "{print \$3}" | \
-          grep -Ev "^(_ZN|gal_hook_|fc_|vc_|hook_fix_enabled|_init|_fini|__bss|_edata|_end|__end__|_bss_end__|__bss_start__|__bss_end__|__data_start|__exidx_start|__exidx_end|_btext|_stack)" || true)
+          grep -Ev "^(_ZN|gal_hook_|fc_|vc_|hook_fix_enabled|NvMediaVideoMixerRender$|_init|_fini|__bss|_edata|_end|__end__|_bss_end__|__bss_start__|__bss_end__|__data_start|__exidx_start|__exidx_end|_btext|_stack)" || true)
     echo "$bad"
     [ -z "$bad" ] || { echo "REJECTED: unexpected exports"; exit 1; }
     n=$($P-nm build/libgal_hook.so | grep -ci emutls || true)

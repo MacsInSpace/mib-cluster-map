@@ -43,8 +43,11 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
    still for a moment, then move (held without moving it is a long press).
    The dot grows a little for a moment at each click, and stays bigger
    while a drag or long press holds.
-   The green menu has other ways (12 to 14), and the cursor's look (15 to
-   18) for a phone set to a fixed light or dark look.
+   The dot is dark over a light part of the screen and white with a dark
+   shadow over a dark part: it follows what is under it, whatever look the
+   phone uses. Tell us if it picks the wrong one somewhere, or flickers.
+   The green menu has other ways to drag (12 to 14), and fixed looks for
+   the cursor (16 to 18).
 3. Set a speed you like (3) and note it; tell us if it jumps, drags, or
    moves the wrong way.
 4. If nothing moves at all, switch the test log on (6), swipe, tap and circle

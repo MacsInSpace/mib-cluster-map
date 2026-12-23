@@ -677,7 +677,7 @@ script
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_auto.sh"
-    label   "15. Cursor look: automatic (phone's picture, else car)"
+    label   "15. Cursor look: automatic (what is under the cursor)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_car.sh"
