@@ -884,7 +884,8 @@ on one A7.
 <details>
 <summary><code>CLUSTERMAP_SOFTKEY_DPAD</code>: four soft keys around the knob as a D-pad (shipped: off)</summary>
 
-Audi A6/A7 C7.5 (`K3341` tested; in `ClusterMapWheelZoom.jar`). The four
+Audi A6/A7 C7.5 (`K3341` tested; in `ClusterMapSoftkeys.jar`, started by
+`ClusterMapStart.jar` like the touchpad cursor). The four
 soft keys around the rotary knob (HMI key codes 9, 10, 11, 12) move focus in
 Android Auto and CarPlay like a D-pad. Each corner sends both of its
 directions as two short presses, so one press changes zones: top-left =

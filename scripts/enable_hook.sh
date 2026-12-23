@@ -2080,16 +2080,6 @@ case "$WZ" in
     *) echo "CarPlay map: CLUSTERMAP_CARPLAY_WHEEL_ZOOM=$WZ not understood (auto, 1, reverse or 0); using auto"
        WZ=auto ;;
 esac
-# The same jar carries the soft keys as a D-pad; asking for it also installs
-# it on a try-size build.
-WZ_FEATURE=0
-for _wzk in CLUSTERMAP_SOFTKEY_DPAD; do
-    _wzv=`sed -n "s/^${_wzk}=\([a-z0-9]*\)[ 	]*$/\1/p" \
-        "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
-    case "$_wzv" in
-        1|on) WZ_FEATURE=1 ;;
-    esac
-done
 WZ_ID=`sed -n 's/^CLUSTERMAP_CARPLAY_WHEEL_ZOOM_ID=\([0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 WZ_LSD=`file_size /ifs/lsd.jxe`
@@ -2107,7 +2097,7 @@ elif train_has "$PROFILES" "$TRAIN" vwwheelzoom; then
 else
     for WZ_TRY in $WHEELZOOM_TRY_SIZES; do
         if [ "$WZ_LSD" = "$WZ_TRY" ]; then
-            if [ "$WZ_ASKED" = 1 ] || [ "$WZ_FEATURE" = 1 ]; then
+            if [ "$WZ_ASKED" = 1 ]; then
                 WZ_NAME=wheelzoom WHEELZOOM_JAR=ClusterMapWheelZoom.jar WHEELZOOM_LSD_SIZE=$WZ_TRY
                 WZ_ID=
             else
@@ -2203,6 +2193,9 @@ fi
 #                          the start jar then hands Android Auto the
 #                          cursor's touchscreen), the test log
 #                          CLUSTERMAP_AA_INPUT_LOG=1
+#   ClusterMapSoftkeys.jar the four soft keys around the knob as a D-pad,
+#                          in Android Auto and CarPlay;
+#                          CLUSTERMAP_SOFTKEY_DPAD=1
 # All are added at every install, so a feature switched on in the green menu
 # needs no install; each does nothing while its own setting is off.
 # Builds of lsd.jxe they were checked against (OWN_JAVA_LSD_SIZES): A6/A7
@@ -2212,7 +2205,7 @@ fi
 # other unit the stock class may differ, which at worst stops Android Auto;
 # the install says so, and uninstalling takes them out again.
 OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771 43229093 58125000"
-OWN_FEATURES="touch:ClusterMapAaTouch.jar"
+OWN_FEATURES="touch:ClusterMapAaTouch.jar softkeys:ClusterMapSoftkeys.jar"
 OWN_LSD=`file_size /ifs/lsd.jxe`
 OWN_FITS=0
 for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
@@ -2244,7 +2237,7 @@ for OWN_F in start:ClusterMapStart.jar $OWN_FEATURES; do
 done
 if [ -n "$OWN_ADDED" ]; then
     if [ "$OWN_FITS" = 1 ]; then
-        echo "Own features: $OWN_ADDED added (checked against this unit's interface); each works once switched on in the green menu (ClusterMap > ClusterMapTouchpad)."
+        echo "Own features: $OWN_ADDED added (checked against this unit's interface); each works once its setting is on (the cursor: green menu ClusterMap > ClusterMapTouchpad)."
     else
         echo "Own features: $OWN_ADDED added to TRY, this unit's interface is not checked yet ($TRAIN, lsd.jxe ${OWN_LSD:-unreadable} bytes). If Android Auto stops working, uninstall (ClusterMap > 4) and tell us. Please send the logs (green menu > Save logs)."
     fi

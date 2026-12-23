@@ -29,7 +29,7 @@ import de.audi.atip.hmi.model.VirtualButtonListener;
  *
  * The stock listener is installed later by the terminal mode service and can
  * be set again, so a daemon thread checks models 240022 and 240001 every 2 s
- * and wraps a new listener on the HMI thread (Hmi.post). While the stock
+ * and wraps a new listener on the HMI thread (SoftkeyHmi.post). While the stock
  * configuration has two virtual button models, events on 240022 are ignored
  * as stock ignores them.
  *
@@ -38,7 +38,7 @@ import de.audi.atip.hmi.model.VirtualButtonListener;
  * the wrapper has to implement (VirtualButtonListener, compile-only stub).
  * Java 1.2 class library and language only.
  */
-public final class SoftkeyDpad implements Runnable, HmiJob {
+public final class SoftkeyDpad implements Runnable, SoftkeyHmiJob {
     private static final int MODEL_MAIN = 240022;
     private static final int MODEL_SECOND = 240001;
     private static final int[] MODELS = {MODEL_MAIN, MODEL_SECOND};
@@ -63,7 +63,7 @@ public final class SoftkeyDpad implements Runnable, HmiJob {
     private SoftkeyDpad() {
     }
 
-    /** From the wheel-zoom timer's constructor; only the first call counts. */
+    /** From ClusterMapStart.jar, when the HMI starts; only the first call counts. */
     public static void start() {
         try {
             synchronized (LOCK) {
@@ -88,7 +88,7 @@ public final class SoftkeyDpad implements Runnable, HmiJob {
         while (true) {
             try {
                 // Wrapping touches the stock button models: on the HMI thread.
-                if (!Hmi.post(new SoftkeyDpad(), JOB_WRAP) && !fallbackNoted) {
+                if (!SoftkeyHmi.post(new SoftkeyDpad(), JOB_WRAP) && !fallbackNoted) {
                     fallbackNoted = true;
                 }
                 Thread.sleep(2000L);
@@ -102,7 +102,7 @@ public final class SoftkeyDpad implements Runnable, HmiJob {
         }
     }
 
-    /** On the HMI thread (Hmi): put our wrapper in front of each model's listener. */
+    /** On the HMI thread (SoftkeyHmi): put our wrapper in front of each model's listener. */
     public void hmiRun(int job) {
         try {
             for (int i = 0; i < MODELS.length; i++) {

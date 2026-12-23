@@ -12,7 +12,9 @@ import org.dsi.ifc.androidauto2.ServiceConfiguration;
  * Its constructor starts each feature in FEATURES whose jar the installer
  * added, by name (a class with a static start()), so a missing one is
  * skipped: local.clustermap.AaInputLog, AaTouch and AaTouchKnob
- * (ClusterMapAaTouch.jar, the Android Auto touchpad cursor). Each does
+ * (ClusterMapAaTouch.jar, the Android Auto touchpad cursor) and
+ * local.clustermap.SoftkeyDpad (ClusterMapSoftkeys.jar, the soft keys
+ * around the knob as a D-pad, for CarPlay too). Each does
  * nothing until its own setting is on.
  *
  * createServiceConfiguration is as stock, except that with the touchpad
@@ -24,6 +26,7 @@ import org.dsi.ifc.androidauto2.ServiceConfiguration;
 public class DSIAndroidAuto2TransferObjectFactory implements IDSIAndroidAuto2TransferObjectFactory {
     private static final String[] FEATURES = {
         "local.clustermap.AaInputLog", "local.clustermap.AaTouch", "local.clustermap.AaTouchKnob",
+        "local.clustermap.SoftkeyDpad",
     };
     private static boolean started;
 

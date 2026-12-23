@@ -7,10 +7,10 @@
 # the other keys stock; a new stock listener is wrapped again and model
 # 240022 is ignored when the configuration has two virtual button models.
 #
-#   tests/softkeydpad_logic_test.sh [ClusterMapWheelZoom.jar]
+#   tests/softkeydpad_logic_test.sh [ClusterMapSoftkeys.jar]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-JAR=${1:-"$ROOT/build/ClusterMapWheelZoom.jar"}
+JAR=${1:-"$ROOT/build/ClusterMapSoftkeys.jar"}
 T=$(mktemp -d)
 trap 'rm -rf "$T"; rm -f /tmp/clustermap-softkeys.log' EXIT
 mkdir -p "$T/fakes"
