@@ -239,6 +239,11 @@ build_java() {
         { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; } ) > "$TL/$t.log" 2>&1 &
     tpid+=($!); tname+=("$t")
   done
+  # The speed badge's limit (sign types, the current sign, units, camera
+  # first, all subscriptions let go) against stand-ins of the DSI classes.
+  ( LC_ALL=C "$ROOT/tests/speedbadge_logic_test.sh" "$ROOT/build/ClusterMapSpeed.jar" ||
+      { echo "REJECTED: tests/speedbadge_logic_test.sh failed"; exit 1; } ) > "$TL/speedbadge.log" 2>&1 &
+  tpid+=($!); tname+=(speedbadge)
   tfail=0
   for i in "${!tpid[@]}"; do
     if ! wait "${tpid[$i]}"; then
@@ -342,6 +347,12 @@ package() {
   cc -O1 -I "$ROOT/src" -DFC_YIELD_TEST "$ROOT/tests/fc_yield_test.c" "$ROOT/src/fc_yield.c" -o "$ROOT/build/fc_yield_test" &&
      "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
   bash "$ROOT/tests/carplay_cover_test.sh" >/dev/null 2>&1 || { echo "REJECTED: tests/carplay_cover_test.sh failed"; exit 1; }
+  # The speed badge's player side (player/badge.h): the state line, red over
+  # the limit, the settings and the place. It writes ./gal_dualscreen.conf,
+  # so it runs in a folder of its own.
+  c++ -std=c++11 -O1 "$ROOT/tests/speed_badge_test.cc" -o "$ROOT/build/speed_badge_test" &&
+     ( T=$(mktemp -d) && cd "$T" && "$ROOT/build/speed_badge_test" >/dev/null; r=$?; rm -rf "$T"; exit $r ) ||
+     { echo "REJECTED: tests/speed_badge_test.cc failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
   (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/carplay_cover carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/ClusterMapStart.jar carplay/ClusterMapSpeed.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
