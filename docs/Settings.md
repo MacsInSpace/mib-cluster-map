@@ -545,6 +545,60 @@ one module with the other.
 
 </details>
 
+<details>
+<summary><a id="touchpad-cursor-settings"></a><code>CLUSTERMAP_AA_TOUCH_CURSOR</code>: the MMI touchpad as a cursor in Android Auto (shipped: off)</summary>
+
+Cars with an MMI touchpad. Car-tested on an A6/A7 C7.5 `K3663`; the newer
+Audi interface (A4/A5/Q5/Q7, A3, Q2) is built from its firmware and not
+tried in a car yet. A knob-only control panel, and VW, SEAT and Skoda units,
+keep everything stock; CarPlay is not affected. After upstream PR #334.
+
+`1`: on the Android Auto screen the touchpad moves a round cursor over the
+picture, and a tap sends a touch to the phone at the cursor. The knob, BACK
+and the soft keys work as before, and using the knob hides the cursor. The
+phone has to be told the car has a touchscreen, or it ignores the taps. That
+happens only when the unit starts, so **reboot after switching it on or
+off**. Its jar, `ClusterMapAaTouch.jar`, is started by `ClusterMapStart.jar`.
+Every install adds both, and they do nothing while this is off. On a unit not
+checked yet the install says it is a try. Log:
+`/tmp/clustermap-aatouch.log`, copied by Save logs.
+
+Green menu: `ClusterMapTouchpad`. The other settings count within 2 s:
+
+- `CLUSTERMAP_AA_TOUCH_SPEED`: the cursor's speed in percent, 40-200
+  (shipped: `120`; entry 3 sets it with the knob, 4 puts it back).
+  `CLUSTERMAP_AA_TOUCH_SLOW` and `_FAST` (150 and 350) say what 100 means
+  for slow and fast finger moves.
+- `CLUSTERMAP_AA_TOUCH_EDGE`: a tap at the pad's edge (up, down, left,
+  right, as stock has it). `2` (shipped) is always a focus arrow and hides
+  the cursor. `1` is an arrow only while no cursor shows, else a click. `0`
+  clicks like the middle. Entries 9 to 11.
+- `CLUSTERMAP_AA_TOUCH_DRAG`: `1` (shipped) means a press in the middle held
+  still for 0.3 s puts a finger down on the phone at the cursor; moving
+  moves it, letting go lifts it, and held still it is a long press. Clicks
+  go at once. `2` is a tap, then at once a press that moves, as on a laptop;
+  clicks wait 0.3 s for it. `0` is no drag. Entries 12 to 14.
+- `CLUSTERMAP_AA_TOUCH_LOOK`: the dot is dark with a light glow over a light
+  picture, and white with a dark shadow over a dark one.
+  - `0` (shipped) follows the cockpit map's picture while it runs, which
+    follows the phone's own look; otherwise it follows the car's day or
+    night design.
+  - `1` always follows the car's design.
+  - `2` is always the dark dot, `3` always the white one.
+  - `4` is a test: what is under the cursor on the centre screen, read by
+    the hook ten times a second while the cursor shows
+    ([how](research/screen_under_cursor.md)). The cursor felt slower with it
+    in the car, so it is off unless chosen.
+
+  Entries 15 to 19.
+- `CLUSTERMAP_AA_INPUT_LOG`: a log-only test of the keys and touchpad
+  events (`/tmp/clustermap-aainput.log`), for units whose pad reports
+  differently. Entries 6 to 8.
+
+Testing on another car: [Testers.md](Testers.md).
+
+</details>
+
 ## 5. CarPlay map
 
 CarPlay ignores the Android Auto DPI. **Install again, then plug the iPhone

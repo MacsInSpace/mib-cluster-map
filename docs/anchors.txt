@@ -94,6 +94,7 @@ todo-k3342-carplay-track
 todo-k3342-music
 todo-map-switch
 todo-vw-wheel-zoom
+touchpad-cursor
 turn-arrows
 turn-info
 uninstall
