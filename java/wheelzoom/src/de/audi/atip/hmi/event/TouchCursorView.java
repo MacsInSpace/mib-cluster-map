@@ -24,12 +24,14 @@ import fi.hybrid.hwg.Composite;
  * The colour follows the car's day/night mode: a white circle with a dark rim
  * at night, a dark circle with a light rim in the day. The texture is redrawn
  * only when the mode changes.
- * Only called on the HMI thread, from event dispatch, which is also the
- * thread that paints.
+ * Only called on the HMI thread, from the touch cursor's HMI jobs (queued
+ * through Hmi.post) and its hide timer, which is also the thread that paints.
  *
  * The cursor hides itself after HIDE_AFTER_MS without touchpad use. The hide
  * timer goes through TimerSyncer, which posts the timeout as an event, so it
  * also runs on the HMI thread (as for the radio preset popup's hide timer).
+ * The touch cursor's event filter only queues the show/hide jobs on that
+ * same thread.
  */
 final class TouchCursorView {
 
@@ -90,6 +92,7 @@ final class TouchCursorView {
     }
 
     static void hide(ATIPEventListener receiver) {
+        TouchCursor.noteHidden();
         if (!attached || failed) {
             return;
         }

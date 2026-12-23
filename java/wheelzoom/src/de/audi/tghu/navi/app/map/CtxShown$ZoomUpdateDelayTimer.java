@@ -4,10 +4,12 @@ import java.lang.reflect.Method;
 
 import de.audi.atip.timer.Timer;
 import de.audi.atip.timer.TimerListener;
+import de.audi.atip.hmi.event.TouchCursor;
 import local.clustermap.MediaText;
 import local.clustermap.CallLog;
 import local.clustermap.CarKey;
 import local.clustermap.HeaterKey;
+import local.clustermap.SoftkeyDpad;
 import local.clustermap.TelKey;
 import local.clustermap.WheelKeys;
 import local.clustermap.WheelZoom;
@@ -132,6 +134,20 @@ public final class CtxShown$ZoomUpdateDelayTimer implements TimerListener {
         // does nothing unless CLUSTERMAP_HEATER_KEY is set in the settings file.
         try {
             HeaterKey.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The four soft keys around the knob as a D-pad (SoftkeyDpad):
+        // passes everything to the stock listener unless CLUSTERMAP_SOFTKEY_DPAD=1.
+        try {
+            SoftkeyDpad.start();
+        } catch (Throwable t) {
+            // never stop the navigation loading
+        }
+        // The Android Auto touchpad cursor (TouchCursor): installs its event
+        // filter once CLUSTERMAP_AA_TOUCH_CURSOR=1.
+        try {
+            TouchCursor.start();
         } catch (Throwable t) {
             // never stop the navigation loading
         }

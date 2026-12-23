@@ -1,8 +1,11 @@
 #!/bin/bash
-# Four soft keys around the rotary knob as a D-pad (TMVirtualButtonListener),
-# against stand-ins for the terminal mode classes: stock mapping when the
-# setting is off (default) and two directional presses per corner when
-# CLUSTERMAP_SOFTKEY_DPAD=1.
+# Four soft keys around the rotary knob as a D-pad (SoftkeyDpad), against
+# stand-ins for the stock models and terminal mode listeners
+# (tests/softkeydpad_fakes): the listener stays stock and is wrapped, off
+# (default) passes every key through unchanged, CLUSTERMAP_SOFTKEY_DPAD=1
+# sends both directions per corner through the stock controller and leaves
+# the other keys stock; a new stock listener is wrapped again and model
+# 240022 is ignored when the configuration has two virtual button models.
 #
 #   tests/softkeydpad_logic_test.sh [ClusterMapWheelZoom.jar]
 set -euo pipefail
@@ -12,7 +15,6 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"; rm -f /tmp/clustermap-softkeys.log' EXIT
 mkdir -p "$T/fakes"
 SRCS=()
-while IFS= read -r f; do SRCS+=("$f"); done < <(find "$ROOT/java/wheelzoom/stubs" -name '*.java' | sort)
+while IFS= read -r -d '' f; do SRCS+=("$f"); done < <(find "$ROOT/tests/softkeydpad_fakes" -name '*.java' -print0)
 javac --release 8 -nowarn -cp "$JAR" -d "$T/fakes" "${SRCS[@]}"
-javac --release 8 -nowarn -cp "$T/fakes:$JAR" -d "$T/fakes" "$ROOT/tests/softkeydpad_fakes/softkeytest/Driver.java"
 java -cp "$T/fakes:$JAR" -Dclustermap.softkeydpad.conf="$T/conf" softkeytest.Driver

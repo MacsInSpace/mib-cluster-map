@@ -419,8 +419,8 @@ public class Run {
         System.setProperty("clustermap.mediatext.off", off);
         System.setProperty("clustermap.mediatext.log", a[2] + "/mediatext.log");
         System.setProperty("clustermap.mediatext.delay", "100");
-        // The stand-ins first: the jar now carries the ATIPEvent replacement
-        // for the touchpad cursor, and the stock stand-in must win here.
+        // The stand-ins first: the stock classes must win over anything the
+        // jar carries in the same packages.
         l = new URLClassLoader(new URL[] {
             new File(a[1]).toURI().toURL(), new File(a[0]).toURI().toURL()},
             ClassLoader.getPlatformClassLoader());

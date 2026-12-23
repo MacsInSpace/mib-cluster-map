@@ -3,8 +3,11 @@ package de.audi.atip.hmi.event;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Method;
 
 import local.clustermap.AaTouch;
+import local.clustermap.Hmi;
+import local.clustermap.TouchCursorFilter;
 import de.audi.atip.hmi.IHMIServiceApp;
 import de.audi.atip.hmi.IRootWindow;
 import de.audi.atip.hmi.KbdService;
@@ -17,9 +20,15 @@ import de.audi.tghu.fwhmi.AbstractWindow;
  * tap touches the phone's screen where the cursor is, like MIB2-Patcher's
  * TOUCHCURSOR does for CarPlay. New class, not part of lsd.jxe.
  *
- * Every touchpad event (TouchEvent) and key event goes through
- * ATIPEvent.dispatch(), which calls intercept(). While Android Auto is on the
- * centre screen (screen 240000, model 1122 not CarPlay):
+ * How: TouchCursorFilter is put at the head of the HMI event queue's filter
+ * chain (since reworked against the maintainer's rule 9 review: no stock
+ * class is replaced). The filter asks intercept() about every event while
+ * the event is being queued, so intercept() only decides and queues the
+ * work; every change to the keypanel, the cursor or the phone touch runs on
+ * the HMI thread through Hmi.post.
+ *
+ * While Android Auto is on the centre screen (screen 240000, model 1122 not
+ * CarPlay):
  * - As soon as the AA screen is up the keypanel is switched to map panning
  *   (6), which sends TOUCH_PAD_MOVED_REL finger moves instead of encoder/zone
  *   keys, so the first swipe moves the cursor.
@@ -36,7 +45,7 @@ import de.audi.tghu.fwhmi.AbstractWindow;
  * /tmp/clustermap-aa-touch-off also turns it off.
  * Log: /mnt/persist/aa_touchcursor.log, at most 64 KiB.
  */
-public final class TouchCursor {
+public final class TouchCursor implements Runnable {
 
     private static final String LOG_FILE = "/mnt/persist/aa_touchcursor.log";
     private static final long MAX_LOG_SIZE = 65536;
@@ -72,26 +81,46 @@ public final class TouchCursor {
     // de.audi.atip.hmi.model 1122: 0 none, 1 CarPlay, 2 Android Auto
     private static final int ACTIVE_SMARTPHONE = 1122;
 
+    // HMI-thread work queued by the filter (the filter runs on the posting
+    // thread, with the event queue's monitor held).
+    private static final int TASK_PRESS = 1;
+    private static final int TASK_MOVE = 2;
+    private static final int TASK_RELEASE = 3;
+    private static final int TASK_TAPPED = 4;
+    private static final int TASK_MODE = 5;
+    private static final int TASK_HIDE = 6;
+
+    private static final Object MODE_LOCK = new Object();
+    private static final Object START_LOCK = new Object();
+    private static Thread worker;
+    private static boolean filterInstalled = false;
+    private static boolean installFailedLogged = false;
+
     private static volatile int windowX = 0;
     private static volatile int windowY = 0;
     private static volatile int windowWidth = 800;
     private static volatile int windowHeight = 480;
-    private static volatile boolean modeSet = false;
+    private static volatile boolean shown = false;
+    private static volatile boolean hidePending = false;
+    private static volatile long lastPress = 0;
 
-    // Only used on the HMI thread
+    // Guarded by MODE_LOCK (written by the filter thread and HMI thread).
+    private static boolean modeSet = false;
     private static boolean modeLost = false;
+    private static boolean modePending = false;
     private static boolean lastOnAA = false;
+
+    // Only used on the HMI thread (or the filter thread for the once flags).
+    private static volatile boolean offLogged = false;
+    private static volatile boolean failureLogged = false;
     private static int cursorX = 400;
     private static int cursorY = 240;
-    private static long lastPress = 0;
     private static int pressMovePx = 0;
     private static boolean pressActive = false;
     private static boolean tapSentForPress = false;
-    private static boolean failureLogged = false;
     private static boolean tapLogged = false;
     private static boolean releaseTapLogged = false;
     private static boolean modeLogged = false;
-    private static boolean offLogged = false;
     private static boolean pressedLogged = false;
     private static boolean movedLogged = false;
     private static boolean themeLogged = false;
@@ -99,8 +128,91 @@ public final class TouchCursor {
     private TouchCursor() {
     }
 
-    /** Handles the event; true means it must not be dispatched. Never throws. */
-    static boolean intercept(ATIPEvent event) {
+    /** From the wheel-zoom timer's constructor; starts the filter thread. */
+    public static void start() {
+        try {
+            synchronized (START_LOCK) {
+                if (worker != null) {
+                    return;
+                }
+                worker = new Thread(new TouchCursor(), "ClusterMapTouchCursor");
+                worker.setDaemon(true);
+                worker.setPriority(Thread.MIN_PRIORITY);
+                worker.start();
+            }
+        } catch (Throwable t) {
+            noteFailure(t);
+        }
+    }
+
+    /** Waits until the cursor is switched on, then installs the event filter. */
+    public void run() {
+        try {
+            Thread.sleep(Long.parseLong(System.getProperty("clustermap.aatouch.delay", "1000")));
+        } catch (Throwable ignored) {
+        }
+        while (true) {
+            try {
+                if (filterInstalled) {
+                    return;
+                }
+                if (AaTouch.touchCursorEnabled() && install()) {
+                    return;
+                }
+                Thread.sleep(2000L);
+            } catch (Throwable t) {
+                noteFailure(t);
+                try {
+                    Thread.sleep(10000L);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static boolean install() {
+        try {
+            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
+                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            if (fw == null) {
+                return false;
+            }
+            Object service = Class.forName("de.audi.atip.base.IFrameworkAccess")
+                    .getMethod("getHMIService", new Class[0]).invoke(fw, new Object[0]);
+            if (service == null) {
+                return false;
+            }
+            Object admin = Class.forName("de.audi.atip.hmi.HMIService")
+                    .getMethod("getEventDispatcherAdmin", new Class[0]).invoke(service, new Object[0]);
+            if (admin == null) {
+                return false;
+            }
+            TouchCursorFilter f = new TouchCursorFilter();
+            Method add = Class.forName("de.audi.atip.hmi.event.EventDispatcherAdmin")
+                    .getMethod("addEventFilter",
+                            new Class[] {Class.forName("de.esolutions.fw.util.commons.job.IJobFilter")});
+            add.invoke(admin, new Object[] {f});
+            filterInstalled = true;
+            log(new StringBuffer(96).append("filter installed in ")
+                    .append(admin.getClass().getName()).toString());
+            return true;
+        } catch (Throwable t) {
+            if (!installFailedLogged) {
+                installFailedLogged = true;
+                log("filter not installed", t);
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Handles the event while it is being queued; true means it must not be
+     * dispatched. Runs on the posting thread and never throws.
+     */
+    public static boolean intercept(ATIPEvent event) {
+        if (event == null) {
+            return false;
+        }
         try {
             if (event instanceof TouchEvent) {
                 return onTouch((TouchEvent) event);
@@ -111,88 +223,51 @@ public final class TouchCursor {
             warmUp(event);
         } catch (Throwable t) {
             // Never break event dispatch
-            if (!failureLogged) {
-                failureLogged = true;
-                log("event handling failed", t);
-            }
+            noteFailure(t);
         }
         return false;
     }
 
     private static boolean onTouch(TouchEvent event) {
         ATIPEventListener receiver = event.getReceiver();
-        if (!isCursorScreen(event)) {
-            TouchCursorView.hide(receiver);
+        if (!isCursorScreen(receiver)) {
+            hideIfShown(receiver);
             return false;
         }
         int id = event.getID();
         if (id == TOUCH_PAD_CHARS_RECOGNIZED || id == TOUCH_PAD_APPROACHED || id == TOUCH_PAD_ABANDONED) {
-            if (!modeSet) {
-                applyMode(event);
-            }
+            scheduleModeIfUnset(receiver);
             return false;
         }
         if (id == TOUCH_PAD_PRESSED) {
-            if (!pressedLogged) {
-                pressedLogged = true;
-                log(new StringBuffer("first touchpad press on AA screen, night=")
-                        .append(AaTouch.nightState()).toString());
-            }
             lastPress = System.currentTimeMillis();
-            pressMovePx = 0;
-            pressActive = true;
-            tapSentForPress = false;
-            applyMode(event);
-            showCursor(receiver);
+            postTask(TASK_PRESS, receiver, 0, 0);
         } else if (id == TOUCH_PAD_MOVED_REL) {
-            if (!movedLogged) {
-                movedLogged = true;
-                log(new StringBuffer("first touchpad move x=").append(event.getX())
-                        .append(" y=").append(event.getY()).toString());
-            }
-            int dx = step(event.getX());
-            int dy = step(event.getY());
-            if (pressActive) {
-                pressMovePx += abs(dx) + abs(dy);
-            }
-            cursorX = clamp(cursorX + dx, windowWidth);
-            cursorY = clamp(cursorY + dy, windowHeight);
-            showCursor(receiver);
+            postTask(TASK_MOVE, receiver, event.getX(), event.getY());
         } else if (id == TOUCH_PAD_RELEASED) {
-            boolean click = pressActive && !tapSentForPress && isTapMove(pressMovePx);
-            pressActive = false;
-            tapSentForPress = true;
-            if (click) {
-                showCursor(receiver);
-                if (!releaseTapLogged) {
-                    releaseTapLogged = true;
-                    log("tap on touchpad release");
-                }
-                tap();
-            }
+            postTask(TASK_RELEASE, receiver, 0, 0);
         } else if (id == TOUCH_PAD_TAPPED) {
-            if (!tapSentForPress) {
-                tapSentForPress = true;
-                showCursor(receiver);
-                tap();
-            }
+            postTask(TASK_TAPPED, receiver, 0, 0);
         }
         return true;
     }
 
     private static boolean onKey(KeyEvent event) {
-        if (!isCursorScreen(event)) {
-            TouchCursorView.hide(event.getReceiver());
+        ATIPEventListener receiver = event.getReceiver();
+        if (!isCursorScreen(receiver)) {
+            hideIfShown(receiver);
             return false;
         }
-        if (!modeSet) {
-            applyMode(event);
+        if (!modeIsSet()) {
+            scheduleModeIfUnset(receiver);
         }
         int code = event.getKeyCode();
         boolean encoder = code == KEY_TP_ENCODER_X || code == KEY_TP_ENCODER_Y;
         if (encoder) {
             // Only the terminal mode app's modes send these: switch again on the next press
-            modeLost = true;
+            synchronized (MODE_LOCK) {
+                modeLost = true;
+            }
         }
         long sincePress = System.currentTimeMillis() - lastPress;
         boolean pressJoystick = event instanceof JoystickEvent && sincePress >= 0
@@ -201,9 +276,21 @@ public final class TouchCursor {
     }
 
     /** True while the cursor is on and the Android Auto screen (not CarPlay) is showing. */
-    private static boolean isCursorScreen(ATIPEvent event) {
-        int screen = screenOf(event);
-        boolean on = screen == AA_SCREEN && activePhone(event) != 1;
+    private static boolean isCursorScreen(ATIPEventListener receiver) {
+        boolean on = cursorScreenNow(receiver);
+        synchronized (MODE_LOCK) {
+            if (on && !lastOnAA) {
+                // Other screens set their own keypanel modes
+                modeSet = false;
+            }
+            lastOnAA = on;
+        }
+        return on;
+    }
+
+    private static boolean cursorScreenNow(ATIPEventListener receiver) {
+        int screen = screenOf(receiver);
+        boolean on = screen == AA_SCREEN && activePhone(receiver) != 1;
         if (on && !AaTouch.touchCursorEnabled()) {
             if (!offLogged) {
                 offLogged = true;
@@ -211,18 +298,12 @@ public final class TouchCursor {
             }
             on = false;
         }
-        if (on && !lastOnAA) {
-            // Other screens set their own keypanel modes
-            modeSet = false;
-        }
-        lastOnAA = on;
         return on;
     }
 
     /** The active smartphone model: 0 none, 1 CarPlay, 2 Android Auto, -1 unknown. */
-    private static int activePhone(ATIPEvent event) {
+    private static int activePhone(ATIPEventListener receiver) {
         try {
-            ATIPEventListener receiver = event.getReceiver();
             if (!(receiver instanceof AbstractWindow)) {
                 return -1;
             }
@@ -238,22 +319,52 @@ public final class TouchCursor {
     /** Sets map panning as soon as the AA screen is up, before the first touch: the keypanel
      *  only reports finger moves in that mode from the next gesture after the switch. */
     private static void warmUp(ATIPEvent event) {
-        if (isCursorScreen(event) && !modeSet) {
-            applyMode(event);
+        ATIPEventListener receiver = event.getReceiver();
+        if (!(receiver instanceof IRootWindow)) {
+            // Our own posted RunnableEvent (and non-window events) are not a screen change.
+            return;
+        }
+        if (isCursorScreen(receiver)) {
+            scheduleModeIfUnset(receiver);
         }
     }
 
-    /** Switches the keypanel to map panning, once per visit or after the terminal mode app reset it. */
-    private static void applyMode(ATIPEvent event) {
-        if (modeSet && !modeLost) {
-            return;
+    private static boolean modeIsSet() {
+        synchronized (MODE_LOCK) {
+            return modeSet;
         }
-        ATIPEventListener receiver = event.getReceiver();
+    }
+
+    private static void scheduleModeIfUnset(ATIPEventListener receiver) {
+        synchronized (MODE_LOCK) {
+            if (modeSet || modePending) {
+                return;
+            }
+            modePending = true;
+        }
+        postTask(TASK_MODE, receiver, 0, 0);
+    }
+
+    /** Switches the keypanel to map panning, once per visit or after the terminal mode app reset it. */
+    private static void applyMode(ATIPEventListener receiver) {
+        synchronized (MODE_LOCK) {
+            if (modeSet && !modeLost) {
+                return;
+            }
+        }
         if (!(receiver instanceof AbstractWindow)) {
             return;
         }
-        modeSet = true;
-        modeLost = false;
+        if (!cursorScreenNow(receiver)) {
+            return;
+        }
+        synchronized (MODE_LOCK) {
+            if (modeSet && !modeLost) {
+                return;
+            }
+            modeSet = true;
+            modeLost = false;
+        }
         try {
             AbstractWindow window = (AbstractWindow) receiver;
             KbdService kbd = window.getFramework().getHMIService()
@@ -282,6 +393,19 @@ public final class TouchCursor {
             log(new StringBuffer("cursor theme night=").append(AaTouch.nightState()).toString());
         }
         TouchCursorView.show(receiver, windowX + cursorX, windowY + cursorY, AaTouch.isNight());
+        shown = true;
+    }
+
+    static void noteHidden() {
+        shown = false;
+    }
+
+    private static void hideIfShown(ATIPEventListener receiver) {
+        if (!shown || hidePending) {
+            return;
+        }
+        hidePending = true;
+        postTask(TASK_HIDE, receiver, 0, 0);
     }
 
     private static void tap() {
@@ -292,10 +416,85 @@ public final class TouchCursor {
                 log(new StringBuffer("first tap sent at ").append(cursorX).append(',').append(cursorY).toString());
             }
         } catch (Throwable t) {
-            if (!failureLogged) {
-                failureLogged = true;
-                log("touch send failed", t);
+            noteFailure(t);
+        }
+    }
+
+    private static void postTask(int kind, ATIPEventListener receiver, int a, int b) {
+        try {
+            Hmi.post(new Task(kind, receiver, a, b));
+        } catch (Throwable t) {
+            noteFailure(t);
+        }
+    }
+
+    private static void runTask(int kind, ATIPEventListener receiver, int a, int b) {
+        switch (kind) {
+            case TASK_PRESS: {
+                if (!pressedLogged) {
+                    pressedLogged = true;
+                    log(new StringBuffer("first touchpad press on AA screen, night=")
+                            .append(AaTouch.nightState()).toString());
+                }
+                pressMovePx = 0;
+                pressActive = true;
+                tapSentForPress = false;
+                applyMode(receiver);
+                showCursor(receiver);
+                break;
             }
+            case TASK_MOVE: {
+                if (!movedLogged) {
+                    movedLogged = true;
+                    log(new StringBuffer("first touchpad move x=").append(a)
+                            .append(" y=").append(b).toString());
+                }
+                int dx = step(a);
+                int dy = step(b);
+                if (pressActive) {
+                    pressMovePx += abs(dx) + abs(dy);
+                }
+                cursorX = clamp(cursorX + dx, windowWidth);
+                cursorY = clamp(cursorY + dy, windowHeight);
+                showCursor(receiver);
+                break;
+            }
+            case TASK_RELEASE: {
+                boolean click = pressActive && !tapSentForPress && isTapMove(pressMovePx);
+                pressActive = false;
+                tapSentForPress = true;
+                if (click) {
+                    showCursor(receiver);
+                    if (!releaseTapLogged) {
+                        releaseTapLogged = true;
+                        log("tap on touchpad release");
+                    }
+                    tap();
+                }
+                break;
+            }
+            case TASK_TAPPED: {
+                if (!tapSentForPress) {
+                    tapSentForPress = true;
+                    showCursor(receiver);
+                    tap();
+                }
+                break;
+            }
+            case TASK_MODE: {
+                synchronized (MODE_LOCK) {
+                    modePending = false;
+                }
+                applyMode(receiver);
+                break;
+            }
+            case TASK_HIDE: {
+                hidePending = false;
+                TouchCursorView.hide(receiver);
+                break;
+            }
+            default:
+                break;
         }
     }
 
@@ -322,8 +521,7 @@ public final class TouchCursor {
         return value >= size ? size - 1 : value;
     }
 
-    private static int screenOf(ATIPEvent event) {
-        ATIPEventListener receiver = event.getReceiver();
+    private static int screenOf(ATIPEventListener receiver) {
         if (receiver instanceof IRootWindow) {
             Screen screen = ((IRootWindow) receiver).getCurrentScreen();
             if (screen != null) {
@@ -331,6 +529,13 @@ public final class TouchCursor {
             }
         }
         return -1;
+    }
+
+    private static void noteFailure(Throwable t) {
+        if (!failureLogged) {
+            failureLogged = true;
+            log("event handling failed", t);
+        }
     }
 
     /** Appends a message and the stack trace to the log. Never throws. */
@@ -362,6 +567,28 @@ public final class TouchCursor {
             }
         } catch (Throwable t) {
             // Logging is best effort
+        }
+    }
+
+    private static final class Task implements Runnable {
+        private final int kind;
+        private final ATIPEventListener receiver;
+        private final int a;
+        private final int b;
+
+        Task(int kind, ATIPEventListener receiver, int a, int b) {
+            this.kind = kind;
+            this.receiver = receiver;
+            this.a = a;
+            this.b = b;
+        }
+
+        public void run() {
+            try {
+                runTask(this.kind, this.receiver, this.a, this.b);
+            } catch (Throwable t) {
+                noteFailure(t);
+            }
         }
     }
 }

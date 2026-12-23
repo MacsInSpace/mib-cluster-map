@@ -9,7 +9,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 
 /**
- * State shared by the AATOUCH classes (touchpad cursor for Android Auto):
+ * State shared by the touch cursor classes (touchpad cursor for Android Auto):
  * - the DSIAndroidAuto2Proxy handle, so taps go to the phone as touchscreen
  *   press/release events (source 1, actions 0/1);
  * - whether the cursor is switched on (CLUSTERMAP_AA_TOUCH_CURSOR=1 in
@@ -48,7 +48,7 @@ public final class AaTouch {
     private AaTouch() {
     }
 
-    /** Called by the DSIAndroidAuto2Proxy replacement. */
+    /** Called by our DSIAndroidAuto2Proxy (written from scratch) when it is made. */
     public static void attach(Object dsiProxy) {
         proxy = dsiProxy;
     }
