@@ -18,17 +18,17 @@ import org.dsi.ifc.global.CarViewOption;
  * CarSpeed. Log: AaTouch's ("cursor: day design" / "cursor: night design").
  *
  * The look the cursor is drawn in, nightLook(), by CLUSTERMAP_AA_TOUCH_LOOK:
- * 0 (default) automatic: the cockpit's map while the player measures it
- * (PICTURE, "<1 light, 0 dark> <mean>", fresh for PICTURE_FRESH_MS), else
- * the car's design.
- * 4 (opt-in) the screen under the cursor, best first:
+ * 0 (default) automatic, best first:
  *   1. the centre screen right under the cursor: the hook keeps a small
  *      brightness map of the centre screen's picture (SCREEN, from
  *      src/screen_luma.c, while WANT asks for it) and readScreen() averages
  *      the SQUARE px around the cursor, so a dark dot sits on a light list and
  *      a white one on a dark map or Spotify, whatever look the phone uses;
- *   2. the cockpit's map, as in 0;
+ *   2. the cockpit's map while the player measures it (PICTURE,
+ *      "<1 light, 0 dark> <mean>", fresh for PICTURE_FRESH_MS);
  *   3. the car's design.
+ * 4 the cockpit's map, else the car's design (2. and 3. above, with no read
+ *   of the centre screen: lighter for gal).
  * 1 the car's design; 2 always for a light picture (the dark dot); 3 always
  * for a dark picture (the white dot). The phone never tells the car its look,
  * so only the pictures can say it.
@@ -71,7 +71,7 @@ final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVeh
             return true;
         }
         int sc = screen;
-        if (m == 4 && sc >= 0) {
+        if (m == 0 && sc >= 0) {
             return sc == 0;
         }
         int p = picture;
@@ -113,19 +113,19 @@ final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVeh
     private static void say() {
         int m = lookMode, p = picture, sc = screen;
         String said = m == 2 ? "always for a light picture" : m == 3 ? "always for a dark picture"
-                : m == 4 && sc >= 0 ? (sc == 1 ? "the screen under the cursor: light" : "the screen under the cursor: dark")
+                : m == 0 && sc >= 0 ? (sc == 1 ? "the screen under the cursor: light" : "the screen under the cursor: dark")
                 : (m == 0 || m == 4) && p >= 0 ? (p == 1 ? "the phone's picture: light" : "the phone's picture: dark")
                 : night < 0 ? "the car's design (not known yet)" : night == 1 ? "the car's design: night" : "the car's design: day";
         if (!said.equals(lookSaid)) {
             lookSaid = said;
-            AaTouch.log(m == 4 && sc >= 0 ? new StringBuffer(80).append("cursor look: ").append(said)
+            AaTouch.log(m == 0 && sc >= 0 ? new StringBuffer(80).append("cursor look: ").append(said)
                     .append(" (mean ").append(screenMean).append(')').toString() : cat("cursor look: ", said));
         }
     }
 
     /**
      * Whether the hook keeps the centre screen's map (SCREEN): asked for with
-     * the WANT file while the cursor is on in the look from the screen (4), as the map
+     * the WANT file while the cursor is on in the automatic look (0), as the map
      * costs gal a picture read ten times a second. From AaTouch's settings round.
      */
     static void want(boolean on) {

@@ -580,15 +580,15 @@ Green menu: `ClusterMapTouchpad`. The other settings count within 2 s:
   clicks wait 0.3 s for it. `0` is no drag. Entries 12 to 14.
 - `CLUSTERMAP_AA_TOUCH_LOOK`: the dot is dark with a light glow over a light
   picture, and white with a dark shadow over a dark one.
-  - `0` (shipped) follows the cockpit map's picture while it runs, which
-    follows the phone's own look; otherwise it follows the car's day or
-    night design.
+  - `0` (shipped) follows what is under the cursor on the centre screen,
+    read by the hook ten times a second while the cursor shows
+    ([how](research/screen_under_cursor.md)). Before the first read, it
+    follows the cockpit map's picture while that runs, else the car's day
+    or night design.
   - `1` always follows the car's design.
   - `2` is always the dark dot, `3` always the white one.
-  - `4` is a test: what is under the cursor on the centre screen, read by
-    the hook ten times a second while the cursor shows
-    ([how](research/screen_under_cursor.md)). The cursor felt slower with it
-    in the car, so it is off unless chosen.
+  - `4` follows the cockpit map's picture, else the car's design, with no
+    read of the centre screen: try it if the cursor feels slow to you.
 
   Entries 15 to 19.
 - `CLUSTERMAP_AA_INPUT_LOG`: a log-only test of the keys and touchpad

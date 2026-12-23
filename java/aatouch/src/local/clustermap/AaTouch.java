@@ -212,7 +212,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         }
                     }
                     // what is under the cursor, while it shows: about as often as the map is new
-                    if (AaDayNight.lookMode == 4 && lookX >= 0 && cursorShown()
+                    if (AaDayNight.lookMode == 0 && lookX >= 0 && cursorShown()
                             && (now - screenAt >= SCREEN_MS || now < screenAt)) {
                         screenAt = now;
                         if (AaDayNight.readScreen(lookX, lookY)) {
@@ -267,7 +267,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         long left = DRAG_WAIT_MS - (System.currentTimeMillis() - heldAt);
                         WAKE.wait(left < 1L ? 1L : left > DRAG_WAIT_MS ? DRAG_WAIT_MS : left);
                     } else {
-                        WAKE.wait(on && lastUse != 0 && AaDayNight.lookMode == 4 ? SCREEN_MS : on ? 500L : ROUND_MS);
+                        WAKE.wait(on && lastUse != 0 && AaDayNight.lookMode == 0 ? SCREEN_MS : on ? 500L : ROUND_MS);
                     }
                 }
             } catch (Throwable t) {
@@ -319,7 +319,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         boolean otherLook = lm != AaDayNight.lookMode;
         AaDayNight.lookMode = lm;
-        AaDayNight.want(want && lm == 4); // the centre screen's map, only for the look from the screen (opt-in)
+        AaDayNight.want(want && lm == 0); // the centre screen's map, only for the automatic look
         if (otherEdge && want && on) {
             log(cat("edge tap: ", edgeName(em)));
         }

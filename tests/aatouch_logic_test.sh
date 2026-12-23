@@ -12,7 +12,7 @@
 #  - what the phone is told (a touchscreen, no touchpad) with the cursor on,
 #    stock's answers with it off;
 #  - the cursor's look (CLUSTERMAP_AA_TOUCH_LOOK): the cockpit picture, the
-#    car's design, the fixed looks, the screen under the cursor (opt-in);
+#    car's design, the fixed looks, the screen under the cursor (automatic);
 #  - the settings' parsing and the timings the car tests settled.
 #
 #   tests/aatouch_logic_test.sh [ClusterMapAaTouch.jar]
@@ -361,13 +361,13 @@ public class Run {
         mode.set(null, 3);
         check("always for a dark picture (3): white", white(), true);
 
-        // The screen under the cursor (4, opt-in): only that look asks the hook for its map.
-        mode.set(null, 0);
-        call(dayNight, "want", new Class<?>[] {boolean.class}, false);
-        check("automatic: the hook is not asked", new File("/tmp/clustermap-screen.want").exists(), false);
+        // The screen under the cursor (0, automatic): only that look asks the hook for its map.
         mode.set(null, 4);
+        call(dayNight, "want", new Class<?>[] {boolean.class}, false);
+        check("the cockpit-map look (4): the hook is not asked", new File("/tmp/clustermap-screen.want").exists(), false);
+        mode.set(null, 0);
         call(dayNight, "want", new Class<?>[] {boolean.class}, true);
-        check("the screen look asks the hook for its map", new File("/tmp/clustermap-screen.want").exists(), true);
+        check("automatic asks the hook for its map", new File("/tmp/clustermap-screen.want").exists(), true);
         screen(30);
         readScreen();
         check("over a dark part of the screen: white", white(), true);
@@ -380,8 +380,8 @@ public class Run {
         screen(95);
         readScreen();
         check("dark again from 100: white", white(), true);
-        mode.set(null, 0);
-        check("automatic again: the cockpit picture, not the screen", white(), false);
+        mode.set(null, 4);
+        check("the cockpit-map look (4): the cockpit picture, not the screen", white(), false);
         call(dayNight, "want", new Class<?>[] {boolean.class}, false);
         check("the hook is no longer asked", new File("/tmp/clustermap-screen.want").exists(), false);
     }

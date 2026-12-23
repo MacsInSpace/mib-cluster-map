@@ -28,8 +28,8 @@ case "`setting CLUSTERMAP_AA_TOUCH_LOOK`" in
     1) l="the car's design" ;;
     2) l="for a light picture" ;;
     3) l="for a dark picture" ;;
-    4) l="the screen under the cursor (test)" ;;
-    *) l="automatic" ;;
+    4) l="the cockpit map, else the car" ;;
+    *) l="automatic, the screen under the cursor" ;;
 esac
 if [ "`setting CLUSTERMAP_AA_TOUCH_CURSOR`" = 1 ]; then
     echo "Cursor: ON, speed ${s:-120}%, edge tap: $e"
