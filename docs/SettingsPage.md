@@ -72,8 +72,9 @@ installer kept on the unit: it says "Applying", takes up to a minute, then
 asks for a restart. Leave the car on meanwhile. If it doesn't finish, the old
 settings are put back and the page says so.
 
-**Numbers** (size, distances) offer steps of 5 and 25 either way, so a large
-change takes a few picks. The CarPlay distances are in cockpit pixels.
+**Numbers** (size, distances) go up or down by 1 or by 10 at a time. The
+CarPlay distances are in cockpit pixels. **Back to this car's tested values**,
+the last row of each size group, undoes all of that group's changes at once.
 
 **Buttons** (status, logs, checks) need the card in the unit. The page shows
 the script's last line; the full text is in the green menu.

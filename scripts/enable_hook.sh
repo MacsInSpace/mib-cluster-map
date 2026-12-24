@@ -294,7 +294,9 @@ LD_LIBRARY_PATH="$VALIDATOR_LD_LIBRARY_PATH" "$JSONLINT" --file "$TARGET_CONFIG"
     exit 1
 }
 
-mkdir -p "$BACKUP_DIR" "$LOG_DIR" || {
+# On the unit both are /tmp, a link to shared memory: mkdir -p fails there with
+# "File exists" (car, 2026-12-24), so only a folder that is missing is made.
+{ [ -d "$BACKUP_DIR" ] || mkdir -p "$BACKUP_DIR"; } && { [ -d "$LOG_DIR" ] || mkdir -p "$LOG_DIR"; } || {
     echo "Cannot create $BACKUP_DIR / $LOG_DIR under $CARD_ROOT" >&2
     exit 1
 }

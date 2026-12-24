@@ -185,10 +185,16 @@ AW=/mnt/app/eso/lib/gal_dualscreen/pkg/scripts/apply_setting.sh
 OWN=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.owner.conf
 if [ -f $AW ]; then
     pv() { sed -n "s/^$1=//p" $PC | tail -1; }
-    # aw NAME KEY VALUE [ok|no]: run the writer as mset.sh does
+    # The page's own setter and index, as the page runs them: from its card folder,
+    # outside /mnt/app. A row whose index line forgets the writer fails here.
+    MS=/opt/page; mkdir -p $MS/apps
+    cp $PKG/settings/vw/mset.sh $MS/; cp $PKG/settings/vw/apps/*.idx $MS/apps/
+    # aw NAME KEY VALUE [ok|no]
     aw() {
         AW_OLD=`pv $2`
-        sh $AW $2 $3 > /tmp/gem_apply_$1.out 2>&1; c=$?
+        : > /tmp/clustermap_apply.log
+        sh $MS/mset.sh set mib-cluster-map $2 $3 > /tmp/gem_apply_$1.out 2>&1; c=$?
+        if [ -z "${4:-}" ] && ! grep -q "^W $2 $AW\$" $MS/apps/mib-cluster-map.idx; then res apply.$1.writer FAIL "no W line for $2"; fi
         if N=`shell_noise /tmp/gem_apply_$1.out /tmp/clustermap_apply.log`; then res apply.$1.shell FAIL "`echo "$N" | head -2`"; fi
         if [ "${4:-ok}" = no ]; then
             if [ $c -ne 0 ] && [ "`pv $2`" = "$AW_OLD" ]; then res apply.$1 PASS refused; else res apply.$1 FAIL "rc=$c now=`pv $2`, was $AW_OLD"; fi
@@ -199,10 +205,11 @@ if [ -f $AW ]; then
     snap /tmp/snapw0
     cp $PC /tmp/writer_conf.bak; cp $OWN /tmp/writer_own.bak 2>/dev/null || : > /tmp/writer_own.bak
     AT=`pv CLUSTERMAP_AA_TOP`; AL=`pv CLUSTERMAP_AA_LEFT`
-    aw aa_top CLUSTERMAP_AA_TOP `expr $AT + 5`
+    AN=`expr $AT + 1`
+    aw aa_top CLUSTERMAP_AA_TOP $AN
     aw aa_toobig CLUSTERMAP_AA_TOP 400 no
     aw aa_junk CLUSTERMAP_AA_LEFT 1x no
-    WANT="`expr $AT + 5`,`pv CLUSTERMAP_AA_BOTTOM`,$AL,`pv CLUSTERMAP_AA_RIGHT`"
+    WANT="$AN,`pv CLUSTERMAP_AA_BOTTOM`,$AL,`pv CLUSTERMAP_AA_RIGHT`"
     if [ "`pv GAL_SECONDARY_INSETS`" = "$WANT" ] && grep -q "^GAL_SECONDARY_INSETS=$WANT\$" $OWN; then res apply.aa_insets PASS "$WANT"
     else res apply.aa_insets FAIL "`pv GAL_SECONDARY_INSETS`, want $WANT"; fi
     NV=/mnt/app/root/mibr-carplay111
@@ -244,6 +251,17 @@ if [ -f $AW ]; then
             res apply.arrows_out FAIL "`grep 'aacluster_tbt\|/VCAndroidAuto.jar$' /tmp/snapa | $T/tr '\n' ' '`"
         else res apply.arrows_out PASS -; fi ;;
     esac
+    # the two reset buttons: back to exactly what the install worked out
+    sh $MS/mset.sh set mib-cluster-map GAL_SECONDARY_DPI 201 > /tmp/gem_apply_dpi.out 2>&1
+    sizes() { grep -E '^(GAL_SECONDARY_DPI|GAL_SECONDARY_INSETS|CLUSTERMAP_AA_[A-Z]*|CLUSTERMAP_CARPLAY_(SCALE|FRAME|FRAME_SCALE|INSETS|INSETS_PX|TOP|BOTTOM|LEFT|RIGHT))=' $1 | $T/sort; }
+    if [ "`pv GAL_SECONDARY_DPI`" = 201 ]; then res apply.dpi PASS -; else res apply.dpi FAIL "`tail -1 /tmp/gem_apply_dpi.out`"; fi
+    for r in aareset cpreset; do
+        sh $MS/mset.sh run mib-cluster-map $r > /tmp/gem_apply_$r.out 2>&1; c=$?
+        if [ $c -eq 0 ]; then res apply.$r PASS "`tail -1 /tmp/gem_apply_$r.out`"; else res apply.$r FAIL "rc=$c `tail -1 /tmp/gem_apply_$r.out`"; fi
+    done
+    sizes /tmp/writer_conf.bak > /tmp/sizes0; sizes $PC > /tmp/sizes1
+    if $T/cmp -s /tmp/sizes0 /tmp/sizes1; then res apply.reset PASS -; else res apply.reset FAIL "`$T/diff /tmp/sizes0 /tmp/sizes1 | grep '^[<>]' | $T/tr '\n' ' '`"; fi
+    aw aa_top_again CLUSTERMAP_AA_TOP $AN
     # An installer that stops: the setting and the unit go back.
     mv /bin/cp /bin/cp.sim
     { echo '#!/bin/sh'; echo 'for a; do last=$a; done'

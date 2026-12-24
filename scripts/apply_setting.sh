@@ -42,6 +42,9 @@ case "$KEY=$VAL" in
     CLUSTERMAP_CARPLAY=0|CLUSTERMAP_CARPLAY=1) HOW=install ;;
     CLUSTERMAP_ADD_NAVIGNORE=0|CLUSTERMAP_ADD_NAVIGNORE=1) HOW=install ;;
     CLUSTERMAP_KEEP_ARROWS=0|CLUSTERMAP_KEEP_ARROWS=1) HOW=install ;;
+    # reset_aa_size.sh, reset_carplay_size.sh: the saved sizes and distances go,
+    # and the installer works out this car's again.
+    RESET_AA=1|RESET_CARPLAY=1) HOW=install ;;
 esac
 if [ -z "$HOW" ]; then
     case "$VAL" in ''|*[!0-9]*) refuse "$KEY=$VAL is not a setting this script changes." ;; esac
@@ -176,7 +179,25 @@ if [ "$KEY" = CLUSTERMAP_CARPLAY_SCALE ] && frame && [ "$CP_FRAME" -gt 100 ]; th
     fi
     conf_line "$OWNER" CLUSTERMAP_CARPLAY_FRAME_SCALE 100 || failed "Could not write the settings. Nothing changed."
 fi
-conf_line "$OWNER" "$KEY" "$VAL" || failed "Could not write the settings. Nothing changed."
+drop_lines()   # keys: their lines leave the saved choices
+{
+    [ -f "$OWNER" ] || return 0
+    cp "$OWNER" "$OWNER.new" || return 1
+    for k in "$@"; do
+        sed "/^$k=/d" "$OWNER.new" > "$OWNER.new2" && mv "$OWNER.new2" "$OWNER.new" || return 1
+    done
+    mv "$OWNER.new" "$OWNER"
+}
+case "$KEY" in
+    RESET_AA)
+        drop_lines GAL_SECONDARY_DPI GAL_SECONDARY_INSETS CLUSTERMAP_AA_TOP CLUSTERMAP_AA_BOTTOM \
+            CLUSTERMAP_AA_LEFT CLUSTERMAP_AA_RIGHT ;;
+    RESET_CARPLAY)
+        drop_lines CLUSTERMAP_CARPLAY_SCALE CLUSTERMAP_CARPLAY_FRAME_SCALE CLUSTERMAP_CARPLAY_INSETS \
+            CLUSTERMAP_CARPLAY_INSETS_PX CLUSTERMAP_CARPLAY_TOP CLUSTERMAP_CARPLAY_BOTTOM \
+            CLUSTERMAP_CARPLAY_LEFT CLUSTERMAP_CARPLAY_RIGHT ;;
+    *) conf_line "$OWNER" "$KEY" "$VAL" ;;
+esac || failed "Could not write the settings. Nothing changed."
 sync
 # The installer only ever adds NavActiveIgnore; off takes out the one it added.
 LSD_DIR=/mnt/app/eso/hmi/lsd
@@ -209,7 +230,7 @@ if [ $RC -ne 0 ]; then
 elif [ "$KEY=$VAL" = CLUSTERMAP_CARPLAY=1 ] && ! grep libcarplay_cluster.so "$CONFIG" >/dev/null 2>&1; then
     WHY=`sed -n 's/^CarPlay map: not installed, //p' $OUT | tail -1`
     WHY="The CarPlay map was not installed: $WHY"
-elif [ "`now $KEY`" != "$VAL" ]; then
+elif [ "$KEY" != RESET_AA ] && [ "$KEY" != RESET_CARPLAY ] && [ "`now $KEY`" != "$VAL" ]; then
     WHY="The installer did not keep $KEY=$VAL."
 fi
 if [ -n "$WHY" ]; then
@@ -218,5 +239,9 @@ if [ -n "$WHY" ]; then
         refuse "Not changed, and putting the last settings back failed: install from the card. $WHY"
     refuse "$WHY"
 fi
-echo "Saved. Restart the unit to use it."
+case "$KEY" in
+    RESET_AA) echo "Back to this car's tested values. Reconnect the phone to use them." ;;
+    RESET_CARPLAY) echo "Back to this car's tested values. Restart the unit to use them." ;;
+    *) echo "Saved. Restart the unit to use it." ;;
+esac
 exit 0

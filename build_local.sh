@@ -226,7 +226,8 @@ package() {
      "$ROOT/scripts/lib_unit.sh" "$ROOT/scripts/window_fix.sh" \
      "$ROOT/scripts/lib_cluster_frame.sh" "$ROOT/scripts/full_frame.sh" "$ROOT/scripts/menu_switch.sh" "$ROOT/scripts/soft_restart.sh" \
      "$ROOT/scripts/lib_keep_settings.sh" "$ROOT/scripts/unit_probe.sh" "$ROOT/scripts/lib_settings_app.sh" \
-     "$ROOT/scripts/lib_carplay_view.sh" "$ROOT/scripts/apply_setting.sh" "$D/scripts/"
+     "$ROOT/scripts/lib_carplay_view.sh" "$ROOT/scripts/apply_setting.sh" \
+     "$ROOT/scripts/reset_aa_size.sh" "$ROOT/scripts/reset_carplay_size.sh" "$D/scripts/"
   cp "$ROOT"/greenmenu/GEM/*.sh "$D/GEM/"
   # The settings page (mib-settings), only when its build folder is given: installed by the
   # green menu switch alone, never by the installer.
