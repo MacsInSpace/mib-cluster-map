@@ -31,6 +31,9 @@ case "$KEY=$VAL" in
     GAL_PLAYER_STATS=0|GAL_PLAYER_STATS=1) ;;
     GAL_DUALSCREEN_ENABLE=0|GAL_DUALSCREEN_ENABLE=1) ;;
     CLUSTERMAP_CARPLAY=0|CLUSTERMAP_CARPLAY=1) ;;
+    CLUSTERMAP_CARPLAY_VIEW=full|CLUSTERMAP_CARPLAY_VIEW=map|CLUSTERMAP_CARPLAY_VIEW=card) ;;
+    CLUSTERMAP_CARPLAY_CARD_POSITION=iphone|CLUSTERMAP_CARPLAY_CARD_POSITION=left|CLUSTERMAP_CARPLAY_CARD_POSITION=right|CLUSTERMAP_CARPLAY_CARD_POSITION=top) ;;
+    CLUSTERMAP_CARPLAY_HIDE_NAV=0|CLUSTERMAP_CARPLAY_HIDE_NAV=1) ;;
     GAL_SECONDARY_UI_THEME=0|GAL_SECONDARY_UI_THEME=1|GAL_SECONDARY_UI_THEME=2) ;;
     CLUSTERMAP_WHEEL_KEYS=0|CLUSTERMAP_WHEEL_KEYS=log|CLUSTERMAP_WHEEL_KEYS=remap) ;;
     CLUSTERMAP_WHEEL_KEYS_NEXT=0|CLUSTERMAP_WHEEL_KEYS_NEXT=140001) ;;
@@ -107,6 +110,6 @@ elif [ "$WHEN" = now ]; then
     echo "Counts within a few seconds, no reboot needed."
 else
     echo "Reconnect the phone: unplug it and plug it in again (or the wireless"
-    echo "adapter). Or: ClusterMapOptions > Restart the cluster map now."
+    echo "adapter). Or: ClusterMapAndroidAuto > Restart the Android Auto map now."
 fi
 exit 0

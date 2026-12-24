@@ -79,7 +79,7 @@ fi
 # 1080p in software runs at about 15 pictures a second (Golf, #125).
 if [ "$WANT_1080" = 1 ] && [ "`sed -n 's/^GAL_PLAYER_DECODER=\([a-z]*\)[ 	]*$/\1/p' "$CONF" | tail -1`" != hw ]; then
     echo "The 1080p picture needs the hardware decoder: switch it on first"
-    echo "(ClusterMapOptions > Hardware decoder ON). Nothing changed."
+    echo "(ClusterMapAndroidAuto > Hardware decoder ON). Nothing changed."
     exit 3
 fi
 if [ "$WANT_720" = 1 ] && ! frame_hd_ok "$MAP_W" "$MAP_H" 1280 720; then
@@ -172,5 +172,5 @@ else
     echo "Back to ${MARGIN_W}x${MARGIN_H} margins."
 fi
 echo "Reconnect the phone: unplug it and plug it in again (or the wireless adapter)."
-echo "Or: ClusterMapOptions > Restart the cluster map now."
+echo "Or: ClusterMapAndroidAuto > Restart the Android Auto map now."
 exit 0

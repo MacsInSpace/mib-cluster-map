@@ -18,6 +18,8 @@ E5  echo with a backslash sequence: the unit's echo expands \\n \\t \\c \\\\,
     ksh93's does not.
 E6  ". file || ...": a missing file ends the script anyway.
 E7  mkdir under /tmp: on the unit /tmp is /dev/shmem, files only.
+E8  a function named like one of the unit shell's own aliases (stop, type, r,
+    ...): "stop() {" is a syntax error there, and the whole script fails.
 """
 import pathlib
 import re
@@ -266,6 +268,8 @@ def lint(path):
                          (r"&>", "&> redirect"), (r"\$\(\s*case\b[^()]*\bin\s+[^(\s][^()]*\)", "$(case x in a) ...) needs (a)")):
             if re.search(pat, raw) and not re.search(r"\b(sed|grep|awk|expr)\b.*" + pat, raw):
                 problems.append((n, "E4", "the unit's shell has no %s" % why, raw.strip()))
+        if re.match(r"\s*(?:function\s+)?(autoload|functions|hash|history|integer|local|login|newgrp|nohup|r|stop|suspend|type)\s*\(\s*\)", raw):
+            problems.append((n, "E8", "the unit's shell has an alias of this name: the function is a syntax error there", raw.strip()))
         if re.search(r"\bmkdir\b[^;|&]*(/tmp/|/dev/shmem/)", raw):
             problems.append((n, "E7", "/tmp on the unit is shared memory and holds no folders: mkdir there fails", raw.strip()))
         if re.search(r"(?:^|[;&(]|\bthen\b|\bdo\b|\belse\b)\s*\.\s+\S+[^|]*\|\|", raw):

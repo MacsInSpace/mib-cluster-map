@@ -11,11 +11,17 @@ if [ -f /mnt/app/eso/lib/gal_dualscreen/libgal_hook.so ]; then echo "  library: 
 if [ -f /mnt/app/navigation/stream-player ]; then echo "  player: present"; else echo "  player: missing"; fi
 UC=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 if [ -r "$UC" ]; then
-    echo "Switches (ClusterMapOptions, ClusterMapPicture):"
-    for k in GAL_PLAYER_DECODER GAL_PLAYER_REASSERT GAL_DUALSCREEN_ENABLE GAL_SECONDARY_UI_THEME CLUSTERMAP_FULL_FRAME GAL_PLAYER_STATS; do
-        v=`sed -n "s/^[ 	]*$k[ 	]*=[ 	]*\([^ 	]*\)[ 	]*\$/\1/p" "$UC" | sed -n '1p'`
-        echo "  $k=${v:-(not set)}"
-    done
+    show_keys()
+    {
+        for k in "$@"; do
+            v=`sed -n "s/^[ 	]*$k[ 	]*=[ 	]*\([^ 	]*\)[ 	]*\$/\1/p" "$UC" | sed -n '1p'`
+            echo "  $k=${v:-(not set)}"
+        done
+    }
+    echo "Android Auto (ClusterMapAndroidAuto):"
+    show_keys GAL_DUALSCREEN_ENABLE GAL_SECONDARY_UI_THEME CLUSTERMAP_FULL_FRAME GAL_PLAYER_DECODER GAL_PLAYER_REASSERT GAL_PLAYER_STATS
+    echo "CarPlay (ClusterMapCarPlay):"
+    show_keys CLUSTERMAP_CARPLAY CLUSTERMAP_CARPLAY_VIEW CLUSTERMAP_CARPLAY_CARD_POSITION CLUSTERMAP_CARPLAY_HIDE_NAV
 fi
 echo "Hardware decoder libraries:"
 hw_libs

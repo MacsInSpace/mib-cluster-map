@@ -106,7 +106,7 @@ The unit's shell is **pdksh 5.2.14** and its toolbox is small. Read
 - `grep` takes `\|` as plain text: use `grep -e A -e B`.
 - The installer runs under `set -eu`. Never end a block (if, case arm, loop,
   `{ }`) with `A && B`; no `! cmd` as a statement; `${1+"$@"}` instead of
-  `"$@"`; `echo` expands backslashes (`unit_shell_lint.py` E1-E7).
+  `"$@"`; `echo` expands backslashes (`unit_shell_lint.py` E1-E8; E8: no function named like a shell alias, such as `stop` or `type`).
 - `/tmp` is RAM (`/dev/shmem`): files only, no `mkdir`, no `rename`, in
   scripts and in C alike: write a file in place (guard 21, #169).
 - `df` output differs between units, and a read-only image inside
@@ -280,6 +280,11 @@ with the settings page checks the rest.
   [mib-settings](https://github.com/MacsInSpace/mib-settings)), or in
   `GREEN_ONLY` in the check with the reason. If you don't have that repo, say
   so in the pull request and we add the row.
+- Android Auto and CarPlay are equals, in the menu and on the page: a setting of
+  one goes in its own group, and neither has a place the other lacks.
+- Every row on the page works from the page: no grey rows, no card. If a line in
+  the settings file isn't enough, add the key to `scripts/apply_setting.sh` (the
+  row's `writer`) and to step 4c of `tests/unit_sim/scenarios.sh`.
 - A row that only works on some units says so (`only`, `needs`), and a new
   `needs` word is written by the installer (`CLUSTERMAP_HAS`).
 

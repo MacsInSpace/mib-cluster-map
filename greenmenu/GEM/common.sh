@@ -223,3 +223,17 @@ hw_check()
     esac
     return 1
 }
+
+# A CarPlay switch: carplay_switch KEY VALUE "what it is". The installer sets CarPlay's
+# part up from these lines, so the switch saves the choice and runs the install again.
+carplay_switch()
+{
+    sh "$PKG/scripts/menu_switch.sh" "$1" "$2" reboot "$3"
+    case $? in
+        0) echo "Installing again with the new setting..."
+           sh "$PKG/GEM/install.sh" ;;
+        3) ;;
+        *) echo "Nothing was changed." ;;
+    esac
+    return 0
+}

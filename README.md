@@ -88,9 +88,9 @@ uninstall on the first screen, and three screens under it:
 
 | Screen | What is there |
 |---|---|
-| `ClusterMapPicture` | Sharper map on/off, map always light / always dark / following the headlights (reboot after) |
-| `ClusterMapOptions` | Hardware decoder on/off, keep the phone's map on/off (reconnect the phone), cluster map off/on (reboot after) |
-| `ClusterMapSupport` | Files for porting, the turn-arrows switch, the hardware decoder check, performance figures in the log |
+| `ClusterMapAndroidAuto` | Map off/on, light / dark / following the headlights, picture size, hardware decoder, keep the phone's map (reconnect the phone) |
+| `ClusterMapCarPlay` | Map off/on, what it shows, the turn card's place, keep the map during a route (reboot after) |
+| `ClusterMapSupport` | Files for porting, the turn-arrows switch, the hardware decoder check, performance figures in the log, the settings page on/off |
 
 Anything else is a line in `ClusterMap/gal_dualscreen.conf`: change it, then
 install again. **Why there are settings:** the cockpits differ (800×480 on

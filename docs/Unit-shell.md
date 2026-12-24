@@ -119,6 +119,12 @@ can be written there; `mkdir` fails with "Function not implemented". Use
 probe on an Audi A3, a Skoda and a Golf R. Lint rule E7.) The simulator's
 `/tmp` is a normal folder, so it cannot catch this.
 
+**No function named like a shell alias.** pdksh ships aliases: `autoload`,
+`functions`, `hash`, `history`, `integer`, `local`, `login`, `newgrp`,
+`nohup`, `r`, `stop`, `suspend`, `type`. `stop() { ...; }` is a syntax error
+there and the whole script fails, while bash, dash and `sh -n` on a computer
+accept it. Lint rule E8.
+
 ## Commands
 
 A unit has far fewer programs than a desktop, and trains differ.
