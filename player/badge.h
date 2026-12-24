@@ -8,7 +8,8 @@
  *      shadow, by day dark grey with a soft light glow;
  *   2  a white circle with the text in black, like a traffic sign.
  * Over the speed limit by more than CLUSTERMAP_SPEED_BADGE_OVER the text
- * turns CLUSTERMAP_SPEED_BADGE_OVER_COLOR (CLUSTERMAP_SPEED_BADGE_RED=0: never). The picture is wide enough for
+ * turns CLUSTERMAP_SPEED_BADGE_OVER_COLOR (CLUSTERMAP_SPEED_BADGE_RED=0: never), with a
+ * light glow by night too (type 1). The picture is wide enough for
  * three digits, so it keeps its place when the speed passes 99.
  *
  * Where the speed comes from: ClusterMapSpeed.jar's SpeedBadge (AU57x
@@ -274,7 +275,12 @@ static bool badge_render(int w, int h, int speed, int unit, bool over, int style
         inkR = inkG = inkB = 0x28 / 255.0f;              /* dark grey, light glow */
         glowR = glowG = glowB = 1.0f; glowA = 0.80f;
     }
-    if (over) badge_rgb(g_badgeOverColor, &inkR, &inkG, &inkB);
+    if (over) {
+        badge_rgb(g_badgeOverColor, &inkR, &inkG, &inkB);
+        /* red on a dark shadow looks grim: over the limit, a light glow
+         * by night too */
+        if (!circle) { glowR = glowG = glowB = 1.0f; glowA = 0.80f; }
+    }
     const float rimR = 0x3C / 255.0f;                    /* the circle's thin grey edge */
 
     for (int y = 0; y < h; ++y) {

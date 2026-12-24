@@ -182,7 +182,8 @@ log's last lines.
   navigation's only.
 - `CLUSTERMAP_SPEED_BADGE_STYLE`: `1` (shipped) the text alone, no
   background: white with a soft dark shadow in the car's night design, dark
-  grey with a soft light glow by day; `2` a white circle with the text in
+  grey with a soft light glow by day (red over the limit, with the light
+  glow by night too); `2` a white circle with the text in
   black.
 - `CLUSTERMAP_SPEED_BADGE_SIZE`: height in pixels of the map's window,
   30-120 and at most a third of the window, the width 1.5 times that.
