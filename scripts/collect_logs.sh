@@ -45,6 +45,19 @@ pidin ar 2>&1 | sed -e 's/\(-D[A-Za-z0-9_.]*[Vv][Ii][Nn]=\)[^ ]*/\1REDACTED/g' \
 ls -l /mnt/ota /mnt/ota/* /var/dumps /tmp > $OUT/dumps_listing.txt 2>&1
 # The software update's own records, if the unit keeps any.
 ls -lR /mnt/ota/system/logs /net/rcc/tmp > $OUT/update_logs_listing.txt 2>&1
+# The cockpit's part number, as the software update names it (KI_3G0920791B,
+# the "KI_..." line of the update's device list). Only the KI_ names found in
+# the update's own files are written, with the file they came from, never the
+# files themselves: those can hold the car's VIN. Read only.
+{
+    ls -lR /net/rcc/mnt/efs-persist/SWDL /var/swdl /mnt/persist/var/swdl 2>&1 || :
+    echo "--- KI_ names"
+    for F in `find /net/rcc/mnt/efs-persist/SWDL /var/swdl /mnt/persist/var/swdl /net/rcc/tmp -type f 2>/dev/null` /tmp/version.txt /net/mmx/tmp/version.txt; do
+        if [ -f "$F" ]; then
+            awk -v f="$F" '{ s = $0; while (match(s, /KI_[0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]+/)) { k = substr(s, RSTART, RLENGTH); if (!(k in seen)) { seen[k] = 1; print k " " f }; s = substr(s, RSTART + RLENGTH) } }' "$F" 2>/dev/null || :
+        fi
+    done
+} > $OUT/cluster_part.txt 2>&1
 ls -l /lib/libEGL* /lib/libGLESv2* /usr/lib/libEGL* > $OUT/gl_libs.txt 2>&1
 grep -n "gal" /mnt/system/etc/eso/production/smartphone_integrator.json > $OUT/gal_config_lines.txt 2>&1
 sh $HERE/scripts/hook_status.sh > $OUT/status.txt 2>&1
