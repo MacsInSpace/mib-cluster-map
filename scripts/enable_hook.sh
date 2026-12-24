@@ -2178,6 +2178,13 @@ GK=`sed -n 's/^CLUSTERMAP_CARPLAY_GFX_KEEP=\([a-z0-9]*\)[ 	]*$/\1/p' \
 GK_RGD=`sed -n 's/^GAL_NAV_RGD_STATE=\([a-z0-9]*\)[ 	]*$/\1/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 GK_JAR=ClusterMapGfxKeep.jar
+# lsd.jxe sizes it was checked against: K3663 MU1425 (car-tested) and P3634
+# MU0910 (every replaced class the same code, 2026-12-24; not car-tested).
+gk_size_ok()
+{
+    case "$1" in 44688282|44686159) return 0 ;; esac
+    return 1
+}
 GK_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_gfxkeep_added
 GK_WHY=
 GK_VIEW=0
@@ -2190,8 +2197,8 @@ if [ "$GK_VIEW" -ne 1 ] && [ "$GK_RGD" != 1 ]; then
     fi
 elif ! train_has "$PROFILES" "$TRAIN" gfxkeep; then
     GK_WHY="not made for $TRAIN"
-elif [ "`file_size /ifs/lsd.jxe`" != 44688282 ]; then
-    GK_WHY="this unit's interface (lsd.jxe) is not the 44688282-byte build it was made for"
+elif ! gk_size_ok "`file_size /ifs/lsd.jxe`"; then
+    GK_WHY="this unit's interface (lsd.jxe, `file_size /ifs/lsd.jxe` bytes) is not a build it was checked against"
 elif [ ! -r "$CARD_ROOT/carplay/$GK_JAR" ] || [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then
     GK_WHY="its files are not in this package"
 fi

@@ -16,6 +16,9 @@ unit_gal_check "$PKG"
 { echo "tools missing:$UNIT_MISSING"; echo "tools absent:$UNIT_ABSENT"; echo "$PROBE_OUT"; } >> "$INFO" 2>&1
 
 say() { echo "$1"; echo "$1" >> "$INFO"; }
+# Files that could not be copied (a card too small for lsd.jxe, mecheron):
+# then the end says so instead of claiming a complete collection.
+FAILED_N=0
 take()   # take <source file> : copy one file and record its size
 {
     if [ -r "$1" ]; then
@@ -23,6 +26,7 @@ take()   # take <source file> : copy one file and record its size
             say "copied  `wc -c < "$1" | sed 's/ //g'` bytes  $1"
         else
             say "FAILED  $1"
+            FAILED_N=`expr $FAILED_N + 1`
         fi
     else
         say "missing $1"
@@ -124,7 +128,12 @@ grep -n "bootclasspath/p" /mnt/app/eso/hmi/lsd/lsd.sh >> "$INFO" 2>&1
 sync 2>/dev/null
 
 echo
-echo "CLUSTERMAP_COLLECT_OK"
+if [ "$FAILED_N" -eq 0 ]; then
+    echo "CLUSTERMAP_COLLECT_OK"
+else
+    echo "CLUSTERMAP_COLLECT_INCOMPLETE: $FAILED_N file(s) could not be copied (lines marked FAILED above)."
+    echo "  The card is probably full: use a larger card (the Java image alone is about 45-60 MB) and run it again."
+fi
 echo "Saved to: $OUT"
 echo "These are Volkswagen/Harman firmware files. Do not post them publicly."
 echo "See docs/Install.md, "Getting your unit added", for what to do with them."

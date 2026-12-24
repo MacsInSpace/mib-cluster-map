@@ -782,7 +782,8 @@ distance and road name, on the trains where that jar is known to fit
 head-up display the arrow shows there too (discussion #197). On an Audi
 A6/A7 C7.5 (`K3663`), `GAL_NAV_RGD_STATE=1` puts Android Auto's arrow,
 distance and distance bar on the factory head-up display and cockpit
-(car-tested on one A6, #215). Other Audis have no such jar yet. Showing the arrows and the map together works on SEAT
+(car-tested on one A6, #215), and as a test on A6 C7.5 `P3634` (the same
+code, #351). Other Audis have no such jar yet. Showing the arrows and the map together works on SEAT
 with `CLUSTERMAP_KEEP_ARROWS=1`; on VW leave it at 0, because the map has
 gone blank when a route starts there (#44 is the exception).
 
