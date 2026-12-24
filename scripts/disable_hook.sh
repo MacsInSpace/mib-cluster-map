@@ -257,6 +257,12 @@ trap - 0 1 2 15
 # carry the same classes, and no later uninstall would find them.
 if [ -r "$CARD_ROOT/lsd_jar.sh" ]; then
     echo
+    # The owner's own arrows jar that ours stood in for: back first, so the
+    # restore below loads that one.
+    if [ -f /mnt/app/eso/hmi/lsd/.aacluster_tbt_own.jar ] && [ -f /mnt/app/eso/hmi/lsd/.aacluster_tbt_added ]; then
+        sh "$CARD_ROOT/turn_by_turn.sh" uninstall || \
+            echo "WARNING: could not put your own turn-by-turn jar back." >&2
+    fi
     if [ "${1:-}" != "--keep-jar-removed" ] && [ -f /mnt/app/eso/hmi/lsd/.aacluster_tbt_removed ]; then
         sh "$CARD_ROOT/turn_by_turn.sh" restore || \
             echo "WARNING: could not restore the turn-by-turn jar line; lsd.sh is unchanged." >&2

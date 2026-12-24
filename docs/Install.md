@@ -108,23 +108,28 @@ the card, and the `UNINSTALL` marker on the card removes everything.
 | 2. Install cluster map | The same installer as route 1 |
 | 3. Save logs to SD | For a problem report. Before rebooting: logs are in RAM |
 | 4. Uninstall and restore original state | Full revert |
-| ClusterMapPicture > 1, 2. Sharper map ON / OFF | `CLUSTERMAP_FULL_FRAME` without editing the card. Reboot after |
-| ClusterMapPicture > 3, 4. Sharpest map, 720p / 1080p | `CLUSTERMAP_720P` / `CLUSTERMAP_1080P`: the cockpit window's own pixels 1:1. Only on a window larger than 800×480; 1080p needs the hardware decoder. Sharper map ON or OFF goes back. Reboot after |
-| ClusterMapPicture > 5, 6, 7. Map always light / always dark / follows the headlights | `GAL_SECONDARY_UI_THEME`. Google Maps; Waze stays dark. Reboot after |
-| ClusterMapOptions > 1, 2. Hardware decoder ON / OFF | `GAL_PLAYER_DECODER`. From the next phone connection |
-| ClusterMapOptions > 3, 4. Keep the phone's map ON / OFF | `GAL_PLAYER_REASSERT`, for "phone map for a moment, then the car's map". From the next phone connection |
-| ClusterMapOptions > 5, 6. Cluster map OFF / ON | `GAL_DUALSCREEN_ENABLE`, for a wireless adapter that stops working with the map. Nothing is removed. Reboot after |
+| ClusterMapAndroidAuto > 1, 2. Android Auto map ON / OFF | `GAL_DUALSCREEN_ENABLE`, for a wireless adapter that stops working with the map. Nothing is removed. Reconnect the phone |
+| ClusterMapAndroidAuto > 3, 4, 5. Follows the headlights / always light / always dark | `GAL_SECONDARY_UI_THEME`. Google Maps; older Waze stays dark. Reconnect the phone |
+| ClusterMapAndroidAuto > 6, 7, 8, 9. Picture: standard, sharper, 720p, 1080p | `CLUSTERMAP_FULL_FRAME`, `CLUSTERMAP_720P`, `CLUSTERMAP_1080P`. 720p and 1080p show the cockpit window's own pixels 1:1, only on a window larger than 800×480; 1080p needs the hardware decoder. Reconnect the phone |
+| ClusterMapAndroidAuto > 10, 11. Hardware decoder ON / OFF | `GAL_PLAYER_DECODER`. Reconnect the phone |
+| ClusterMapAndroidAuto > 12, 13. Keep the phone's map ON / OFF | `GAL_PLAYER_REASSERT`, for "phone map for a moment, then the car's map". Reconnect the phone |
+| ClusterMapAndroidAuto > 14. Restart the Android Auto map now | Android Auto drops and comes back in about 10 seconds (test, at most 3 times per boot) |
+| ClusterMapAndroidAuto > 15, 16, 17. Map insets for the Classic / Large / Sport view | Only with [insets per view](Settings.md#2-android-auto-map-size-and-position) set |
+| ClusterMapCarPlay > 1, 2. CarPlay map ON / OFF | `CLUSTERMAP_CARPLAY`. Installs again from the card, then reboot |
+| ClusterMapCarPlay > 3 to 9. What CarPlay shows, and where its turn card goes | `CLUSTERMAP_CARPLAY_VIEW`, `CLUSTERMAP_CARPLAY_CARD_POSITION`. Installs again from the card, then reboot |
+| ClusterMapCarPlay > 10, 11. Keep the map during a route ON / OFF | `CLUSTERMAP_CARPLAY_HIDE_NAV`. Installs again from the card, then reboot |
 | ClusterMapSupport > 1. Collect files for porting (quick) | About 2.5 MB, read only |
 | ClusterMapSupport > 2. Collect for porting, with Java image (55 MB, slow) | Only for a turn-arrows port |
 | ClusterMapSupport > 3. Switch to turn-by-turn arrows instead (no map) | Removes the map, installs the arrows. Install switches back |
 | ClusterMapSupport > 4. Hardware decoder check | Decodes a one-second test clip with the unit's own decoder and compares every picture with the reference. Says `usable` or `not usable`; changes nothing |
 | ClusterMapSupport > 5, 6. Performance figures in the log ON / OFF | `GAL_PLAYER_STATS`, when a report is about speed |
+| ClusterMapSupport > 7, 8. Settings page on the screen ON / OFF | [The settings page](SettingsPage.md) (test). Reboot after |
 
 A switch changes the unit's copy of the settings, and the next install from a
 card keeps the choice unless the card's `gal_dualscreen.conf` sets that line
-itself. Settings that add or remove files on the unit (turn info, music info,
-NavActiveIgnore, the CarPlay map) are not in the menu: change them on the card
-and install.
+itself. Turn info and music info are not in the menu: change them on the card
+and install. The [settings page](SettingsPage.md) has more than this menu:
+map size, insets, CarPlay size and the route map, all without the card.
 
 The status check says `supported: yes (tested firmware)`, `yes (UNTESTED
 firmware ...)` (it may work; please report the result) or `NO` (stop; nothing

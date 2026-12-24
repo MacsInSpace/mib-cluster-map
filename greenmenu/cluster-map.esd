@@ -4,9 +4,11 @@
 # Attached to the top level of the green engineering menu, so it does not
 # depend on any other screen being installed.
 # Main -> ClusterMap, with these screens under it:
-#   ClusterMapPicture    the picture switches
-#   ClusterMapOptions    on/off switches (scripts/menu_switch.sh)
-#   ClusterMapSupport    the rare entries (porting files, turn arrows)
+#   ClusterMapAndroidAuto  the Android Auto map: on/off, day/night, picture, decoder
+#   ClusterMapCarPlay      the CarPlay map: on/off, what it shows, turn card
+#   ClusterMapSupport    the rare entries (porting files, turn arrows, settings page)
+# Android Auto and CarPlay are equals: a setting of one goes on its own screen, and
+# neither gets a screen or a place the other doesn't have (CONTRIBUTING.md rule 20).
 #   ClusterMapWheelKeys  steering-wheel keys as next/previous track (AU57x)
 #   ClusterMapMediaText  the cockpit's media screen: title in the tab and more (AU57x)
 #   ClusterMapTelKey     console TEL key opens CarPlay / Android Auto (AU57x)
@@ -51,82 +53,122 @@ script
     label   "4. Uninstall and restore original state"
 
 ###########################################################################################
-screen ClusterMapPicture ClusterMap
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_on.sh"
-    label   "1. Sharper map ON (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_off.sh"
-    label   "2. Sharper map OFF (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_720p.sh"
-    label   "3. Sharpest map, 720p (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_1080p.sh"
-    label   "4. Sharpest map, 1080p, hardware decoder (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_light.sh"
-    label   "5. Map always light (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_dark.sh"
-    label   "6. Map always dark (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_auto.sh"
-    label   "7. Map follows the headlights (reconnect phone)"
-
-###########################################################################################
-screen ClusterMapOptions ClusterMap
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_hw_on.sh"
-    label   "1. Hardware decoder ON (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_hw_off.sh"
-    label   "2. Hardware decoder OFF (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_keepmap_on.sh"
-    label   "3. Keep the phone's map ON (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_keepmap_off.sh"
-    label   "4. Keep the phone's map OFF (reconnect phone)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_map_off.sh"
-    label   "5. Cluster map OFF, for a wireless adapter (reconnect phone)"
+screen ClusterMapAndroidAuto ClusterMap
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_map_on.sh"
-    label   "6. Cluster map ON (reconnect phone)"
+    label   "1. Android Auto map ON (reconnect phone)"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_carplay_off.sh"
-    label   "7. CarPlay map OFF (installs again, then reboot)"
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_map_off.sh"
+    label   "2. Android Auto map OFF (reconnect phone)"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_carplay_on.sh"
-    label   "8. CarPlay map ON (installs again, then reboot)"
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_auto.sh"
+    label   "3. Day/night: follow the headlights (reconnect phone)"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_settings_on.sh"
-    label   "9. Settings page on the screen ON, test (needs reboot)"
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_light.sh"
+    label   "4. Day/night: always light (reconnect phone)"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_settings_off.sh"
-    label   "10. Settings page on the screen OFF (needs reboot)"
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_dark.sh"
+    label   "5. Day/night: always dark (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_off.sh"
+    label   "6. Picture: standard (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_on.sh"
+    label   "7. Picture: sharper (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_720p.sh"
+    label   "8. Picture: sharpest, 720p (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_1080p.sh"
+    label   "9. Picture: sharpest, 1080p, hardware decoder (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_hw_on.sh"
+    label   "10. Hardware decoder ON (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_hw_off.sh"
+    label   "11. Hardware decoder OFF (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_keepmap_on.sh"
+    label   "12. Keep the phone's map ON (reconnect phone)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_keepmap_off.sh"
+    label   "13. Keep the phone's map OFF (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/restart.sh"
-    label   "11. Restart the cluster map now, no reboot (test)"
+    label   "14. Restart the Android Auto map now, no reboot (test)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_classic.sh"
+    label   "15. Map insets for the Classic view (only with view insets set)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_large.sh"
+    label   "16. Map insets for the Large view (only with view insets set)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_sport.sh"
+    label   "17. Map insets for the Sport view (only with view insets set)"
+
+###########################################################################################
+screen ClusterMapCarPlay ClusterMap
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_carplay_on.sh"
+    label   "1. CarPlay map ON (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_carplay_off.sh"
+    label   "2. CarPlay map OFF (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_view_full.sh"
+    label   "3. Show: map and turn card (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_view_map.sh"
+    label   "4. Show: map only (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_view_card.sh"
+    label   "5. Show: turn card only (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_card_iphone.sh"
+    label   "6. Turn card: the iPhone decides (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_card_left.sh"
+    label   "7. Turn card: left (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_card_right.sh"
+    label   "8. Turn card: right (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_card_top.sh"
+    label   "9. Turn card: top (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_keepmap_on.sh"
+    label   "10. Keep the map during a route ON (installs again, then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carplay_keepmap_off.sh"
+    label   "11. Keep the map during a route OFF (installs again, then reboot)"
 
 ###########################################################################################
 screen ClusterMapSupport ClusterMap
@@ -156,16 +198,12 @@ script
     label   "6. Performance figures in the log OFF (reconnect phone)"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_classic.sh"
-    label   "7. Map insets for the Classic view (only with view insets set)"
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_settings_on.sh"
+    label   "7. Settings page on the screen ON, test (needs reboot)"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_large.sh"
-    label   "8. Map insets for the Large view (only with view insets set)"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_sport.sh"
-    label   "9. Map insets for the Sport view (only with view insets set)"
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_settings_off.sh"
+    label   "8. Settings page on the screen OFF (needs reboot)"
 
 ###########################################################################################
 screen ClusterMapWheelKeys ClusterMap

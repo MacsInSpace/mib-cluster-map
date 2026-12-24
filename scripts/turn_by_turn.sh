@@ -7,6 +7,8 @@
 #   turn_by_turn.sh restore   put it back, only if "remove" took it out
 #   turn_by_turn.sh install   copy the bundled jar if needed and add its line
 #   turn_by_turn.sh uninstall take it out again, only if "install" added it
+#   turn_by_turn.sh keep_own  before ours goes in: copy the owner's own jar,
+#                             which "remove" had parked; "uninstall" puts it back
 #
 # Reboot afterwards.
 PATH=/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/sbin:/mnt/app/armle/usr/bin:/mnt/app/armle/usr/sbin:$PATH
@@ -17,6 +19,10 @@ HERE=`cd "\`dirname "$0"\`" && pwd`
 NAME=VCAndroidAuto.jar
 MARKER=/mnt/app/eso/hmi/lsd/.aacluster_tbt_removed
 ADDED=/mnt/app/eso/hmi/lsd/.aacluster_tbt_added
+OWN=/mnt/app/eso/hmi/lsd/.aacluster_tbt_own.jar
+JARS=/mnt/app/eso/hmi/lsd/jars
+JARS_OFF=/mnt/app/eso/hmi/lsd/jars_off
+size() { wc -c < "$1" 2>/dev/null | sed 's/ //g'; }
 mark() { mount -uw /mnt/app 2>/dev/null || true; if [ "$1" = set ]; then : > "$MARKER"; else rm -f "$MARKER"; fi; mount -ur /mnt/app 2>/dev/null || true; }
 mark_added() { mount -uw /mnt/app 2>/dev/null || true; if [ "$1" = set ]; then : > "$ADDED"; else rm -f "$ADDED"; fi; mount -ur /mnt/app 2>/dev/null || true; }
 
@@ -57,10 +63,43 @@ case "${1:-}" in
     uninstall)
         if [ -f "$ADDED" ]; then
             sh "$HERE/lsd_jar.sh" remove $NAME
+            if [ -f "$OWN" ]; then
+                # On Audi a jar out of use is in jars_off, elsewhere it stays put.
+                TO="$JARS/$NAME"
+                if [ -f "$JARS_OFF/$NAME" ]; then TO="$JARS_OFF/$NAME"; fi
+                mount -uw /mnt/app 2>/dev/null || true
+                if cp -p "$OWN" "$TO.new" && [ "`size "$TO.new"`" = "`size "$OWN"`" ] && mv "$TO.new" "$TO"; then
+                    rm -f "$OWN"
+                    echo "Your own $NAME is back in its place."
+                else
+                    rm -f "$TO.new"
+                    mount -ur /mnt/app 2>/dev/null || true
+                    echo "Could not put your own $NAME back; it is kept as $OWN." >&2
+                    exit 1
+                fi
+                mount -ur /mnt/app 2>/dev/null || true
+            fi
             mark_added clear
         else
             echo "This package did not add the turn-by-turn jar; it was left alone."
         fi ;;
-    *) echo "usage: $0 remove|restore|install|uninstall" >&2; exit 2 ;;
+    keep_own)
+        # Only a jar that "remove" parked is the owner's; ours has the other marker.
+        if [ -f "$MARKER" ] && [ ! -f "$ADDED" ] && [ ! -f "$OWN" ]; then
+            FROM=
+            if [ -f "$JARS/$NAME" ]; then FROM="$JARS/$NAME"; elif [ -f "$JARS_OFF/$NAME" ]; then FROM="$JARS_OFF/$NAME"; fi
+            if [ -n "$FROM" ]; then
+                mount -uw /mnt/app 2>/dev/null || true
+                if cp -p "$FROM" "$OWN" && [ "`size "$FROM"`" = "`size "$OWN"`" ]; then
+                    mount -ur /mnt/app 2>/dev/null || true
+                else
+                    rm -f "$OWN"
+                    mount -ur /mnt/app 2>/dev/null || true
+                    exit 1
+                fi
+            fi
+        fi
+        exit 0 ;;
+    *) echo "usage: $0 remove|restore|install|uninstall|keep_own" >&2; exit 2 ;;
 esac
 echo "Reboot the unit to apply."

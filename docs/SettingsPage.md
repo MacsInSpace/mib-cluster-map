@@ -1,6 +1,6 @@
 # The settings page on the car's screen
 
-Since v1.2.24 the card can add a page to the car's own menu where you change
+Since v1.2.23 the card can add a page to the car's own menu where you change
 the cluster map's settings by touch: no green menu, no editing on a computer.
 It is **off until you switch it on**, and it is still a test: seen working,
 saving included, on a VW Golf (`P4521`) and on an Audi A3 (`P5089`) and A4 B9
@@ -23,7 +23,7 @@ can use too. For what each setting does, see [Settings](Settings.md).
 
 1. Install the cluster map first, and leave the card in the unit.
 2. Green menu (hold MENU > `Testmode` > `Green Developer Menu`) >
-   `ClusterMap` > `ClusterMapOptions` > **9. Settings page on the screen ON**.
+   `ClusterMap` > `ClusterMapSupport` > **7. Settings page on the screen ON**.
 3. Read the last lines. `ON after a reboot` means it is installed. `not made
    for this firmware yet` means your car isn't on the list below, and nothing
    was changed.
@@ -42,9 +42,10 @@ Choose **Cluster map**, a group, then a setting. Picking a value saves it.
 
 | Group | Settings and buttons |
 |---|---|
-| Map | Phone map on the cockpit, day/night, start-up splash, CarPlay map, restart the cluster map now |
-| Picture | Picture size, decoder, hardware decoder check, keep the phone's map, less lag |
-| Android Auto | Keep the map during a route, keep the turn arrows |
+| Android Auto | Map on/off, day/night, start-up splash, restart the map now, picture size, decoder and its check, keep the phone's map, less lag, keep the map during a route, keep the turn arrows |
+| CarPlay | Map on/off, what it shows (map, turn card), where the turn card goes, keep the map during a route, speed limit, compass, arrival time |
+| Android Auto: size and position | Map size (DPI), and moving the car and the cards down, up, right or left |
+| CarPlay: size and position | Map size, and the same four moves |
 | Help | Status check, save logs, collect files for porting, performance figures, settings page off |
 
 Two more groups, **A6/A7 keys** and **A6/A7 media and calls**, are ready for
@@ -61,12 +62,22 @@ have set them, and picture sizes that don't fit the cockpit. After an update
 from a release before v1.2.24, install once for this to take effect.
 
 If the **hardware decoder check** passes on a car whose decoder isn't listed,
-switch the decoder on in the green menu (`ClusterMapOptions` > 1). The row
+switch the decoder on in the green menu (`ClusterMapAndroidAuto` > 10). The row
 appears on the page after the next install.
 
-**Grey rows** can be read but not changed there: they add or remove a file,
-so they need the installer. Change them in `gal_dualscreen.conf` on the card
-and install again.
+**Every row works from the page, without the card.** A few change files on
+the unit (CarPlay map on/off, CarPlay size, keep the map during a route with
+Android Auto, keep the turn arrows). For those the page runs the copy of the
+installer kept on the unit: it says "Applying", takes up to a minute, then
+asks for a restart. Leave the car on meanwhile. If it doesn't finish, the old
+settings are put back and the page says so.
+
+**Numbers** go up or down by 1 or by 10 at a time. The four **Move** rows
+set how much space the phone leaves free on that side: 0 is none, and a
+larger number moves the car, the turn card and the arrival time further away
+from it. The map itself always fills the picture, so on an empty road you may
+see little change. The CarPlay numbers are in cockpit pixels. **Back to this car's tested values**,
+the last row of each size group, undoes all of that group's changes at once.
 
 **Buttons** (status, logs, checks) need the card in the unit. The page shows
 the script's last line; the full text is in the green menu.
@@ -108,7 +119,7 @@ issue how it went, with a photo of the page.
 Any of these, then reboot. The cluster map itself stays.
 
 - On the page: **Help** > **Settings page OFF**
-- Green menu: `ClusterMapOptions` > **10. Settings page on the screen OFF**
+- Green menu: `ClusterMapSupport` > **8. Settings page on the screen OFF**
 
 Each needs the card in the unit. If you installed the page from
 mib-settings' own card, use that card to remove it.

@@ -68,9 +68,9 @@ when it needs more.
 | Screen | What it has |
 |---|---|
 | `ClusterMap` | Status check, install, save logs, uninstall |
-| `ClusterMapPicture` | Sharper map (`CLUSTERMAP_FULL_FRAME`), sharpest 720p / 1080p, light / dark / headlights (`GAL_SECONDARY_UI_THEME`) |
-| `ClusterMapOptions` | Hardware decoder (`GAL_PLAYER_DECODER`), keep the phone's map (`GAL_PLAYER_REASSERT`), cluster map off/on (`GAL_DUALSCREEN_ENABLE`), CarPlay map off/on (`CLUSTERMAP_CARPLAY`), **the [settings page](SettingsPage.md) on/off**, restart the cluster map now |
-| `ClusterMapSupport` | Collect files for porting, switch to turn arrows, hardware decoder check, performance figures in the log, map insets per cockpit view |
+| `ClusterMapAndroidAuto` | Android Auto map off/on (`GAL_DUALSCREEN_ENABLE`), light / dark / headlights (`GAL_SECONDARY_UI_THEME`), picture: standard, sharper (`CLUSTERMAP_FULL_FRAME`), 720p, 1080p, hardware decoder (`GAL_PLAYER_DECODER`), keep the phone's map (`GAL_PLAYER_REASSERT`), restart the map now, map insets per cockpit view |
+| `ClusterMapCarPlay` | CarPlay map off/on (`CLUSTERMAP_CARPLAY`), what it shows (`CLUSTERMAP_CARPLAY_VIEW`), where the turn card goes (`CLUSTERMAP_CARPLAY_CARD_POSITION`), keep the map during a route (`CLUSTERMAP_CARPLAY_HIDE_NAV`). These install again from the card, then reboot; the settings page needs no card |
+| `ClusterMapSupport` | Collect files for porting, switch to turn arrows, hardware decoder check, performance figures in the log, **the [settings page](SettingsPage.md) on/off** |
 | `ClusterMapWheelKeys` | A6/A7: [wheel buttons](#wheel-keys) as next / previous song |
 | `ClusterMapMediaText` | A6/A7: [song and radio text](#media-text) on the cockpit |
 | `ClusterMapTelKey` | A6/A7: [TEL button](#tel-key) opens CarPlay / Android Auto |
@@ -100,8 +100,8 @@ Click a setting below to open it.
 `0` leaves everything installed but switches the cockpit map off: Android
 Auto works as before, with no map in the cockpit. Use it to compare with
 stock without uninstalling, or if a wireless Android Auto adapter stops
-working with the map (#101). Also in the green menu: `ClusterMapOptions` >
-Cluster map OFF / ON (reconnect the phone after).
+working with the map (#101). Also in the green menu: `ClusterMapAndroidAuto` >
+Android Auto map OFF / ON (reconnect the phone after).
 
 </details>
 
@@ -124,7 +124,7 @@ always dark. Google Maps follows it. **Waze before 5.28 draws its cockpit map
 dark**, whatever is set (a Waze bug, reported to Google); Waze 5.28 (beta,
 November 2026) follows the headlights on at least one VW (#239). `1` or `2` uses two
 bytes of the insets message, so fewer insets can go above 127. Also in the
-green menu: `ClusterMapPicture`.
+green menu: `ClusterMapAndroidAuto`.
 
 </details>
 
@@ -174,6 +174,12 @@ comes out as 0 (#96): use a larger value, or `CLUSTERMAP_FULL_FRAME=0`. The
 installer says so when it happens. Without its own CarPlay insets, CarPlay
 uses these too.
 
+On the [settings page](SettingsPage.md) each side has its own row (**Android
+Auto: size and position**). The page writes this line for you. The four rows
+are stored as `CLUSTERMAP_AA_TOP`, `CLUSTERMAP_AA_BOTTOM`,
+`CLUSTERMAP_AA_LEFT` and `CLUSTERMAP_AA_RIGHT`; they only mirror this
+setting, so on the card change `GAL_SECONDARY_INSETS`, not those.
+
 </details>
 
 <details>
@@ -185,7 +191,7 @@ Classic, Large and Sport views, and a SEAT has standard and large dials
 all of them. Set `GAL_SECONDARY_LARGE_INSETS` and/or
 `GAL_SECONDARY_SPORT_INSETS` (four numbers, as `GAL_SECONDARY_INSETS`, which
 becomes the Classic view), and `GAL_SECONDARY_DEFAULT_VIEW` for the view at
-start. Then green menu > `ClusterMapSupport` > **7**, **8** or **9** tells
+start. Then green menu > `ClusterMapAndroidAuto` > **15**, **16** or **17** tells
 the cluster map which view is showing, and the phone redraws with that
 view's insets straight away. By kashavsehra (#183), car-tested on his A3.
 On the A3 8V, `CLUSTERMAP_VC_VIEW_SYNC=1` follows the cockpit's own View
@@ -202,7 +208,7 @@ On a wide window the phone normally leaves margins, and only part of the
 picture carries map. `1` has the phone draw on the whole frame with wide
 pixels instead: more detail, same layout. From AMDFX60's fork, car-tested on
 his Skoda Superb. `auto` is 1 where owners settled on it (VW 1010×376) and 0
-elsewhere. Also in the green menu: `ClusterMapPicture` > Sharper map.
+elsewhere. Also in the green menu: `ClusterMapAndroidAuto` > **7**.
 
 </details>
 
@@ -290,7 +296,7 @@ On any other car, run the green menu's **Hardware decoder check**
 (`ClusterMapSupport`) first: it says `usable` or `not usable` and changes
 nothing. If `hw` won't open, the player uses software; if it fails while
 decoding, it stays off until the next reboot. Also a green menu switch:
-`ClusterMapOptions`. `update_result.txt` says which one it chose.
+`ClusterMapAndroidAuto`. `update_result.txt` says which one it chose.
 
 </details>
 
@@ -598,6 +604,13 @@ pixels of CarPlay's own picture, used as they are, and wins when both are
 set. The install log prints the picture's size ("CarPlay map: installed,
 1440x454").
 
+On the [settings page](SettingsPage.md) each side has its own row (**CarPlay:
+size and position**), in cockpit pixels: the page writes
+`CLUSTERMAP_CARPLAY_INSETS_PX`. The four rows are stored as
+`CLUSTERMAP_CARPLAY_TOP`, `CLUSTERMAP_CARPLAY_BOTTOM`,
+`CLUSTERMAP_CARPLAY_LEFT` and `CLUSTERMAP_CARPLAY_RIGHT`; they only mirror
+it, so on the card change `CLUSTERMAP_CARPLAY_INSETS_PX`.
+
 </details>
 
 <details>
@@ -611,6 +624,9 @@ set. The install log prints the picture's size ("CarPlay map: installed,
 - `SPEEDLIMIT`, `COMPASS`, `ETA`: `yes` or `no`.
 
 Unset, the iPhone decides.
+
+Each of the five also takes `iphone`: the iPhone decides, the same as leaving
+the line out.
 
 </details>
 
