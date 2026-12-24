@@ -189,6 +189,20 @@ for s in status opt_hw_on opt_hw_off opt_keepmap_on opt_keepmap_off opt_map_off 
     if N=`shell_noise /tmp/gem_$s.out`; then res gem.$s.shell FAIL "`echo "$N" | head -2`"; fi
 done
 sh $PKG/GEM/install.sh > /tmp/gem_install.out 2>&1; echo "CODE install $?"
+# 5a. CarPlay's switches: each saves its line and installs again; the last choice holds.
+for s in carplay_view_map carplay_card_top carplay_keepmap_on carplay_view_full carplay_card_iphone carplay_keepmap_off \
+         carplay_view_card carplay_card_left carplay_card_right; do
+    sh $PKG/GEM/$s.sh > /tmp/gem_$s.out 2>&1; echo "CODE $s $?"
+    if N=`shell_noise /tmp/gem_$s.out`; then res gem.$s.shell FAIL "`echo "$N" | head -2`"; fi
+done
+cp_line() {   # $1 key, $2 value: one active line, in the installed file and the saved choices
+    for f in $PC /mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.owner.conf; do
+        n=`grep -c "^CLUSTERMAP_CARPLAY_$1=" $f`
+        if [ "$n" = 1 ] && grep -q "^CLUSTERMAP_CARPLAY_$1=$2\$" $f; then :; else echo "$f: $n lines of $1"; fi
+    done
+}
+N="`cp_line VIEW card; cp_line CARD_POSITION right; cp_line HIDE_NAV 0`"
+if [ -z "$N" ]; then res gem.carplay_choices PASS -; else res gem.carplay_choices FAIL "$N"; fi
 if N=`shell_noise /tmp/gem_install.out`; then res gem.install.shell FAIL "`echo "$N" | head -2`"; fi
 
 # 5b. the settings page: not there after an install, on and off by its own switch, and the
