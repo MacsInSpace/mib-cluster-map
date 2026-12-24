@@ -286,5 +286,33 @@ cp /out/before/smartphone_integrator.json $PKG/backups/smartphone_integrator.jso
 expect badbak CLUSTERMAP_UNINSTALL_OK
 if [ "`$T/md5sum < $CFG`" = "`$T/md5sum < /out/before/smartphone_integrator.json`" ]; then res badbak.restored PASS -
 else res badbak.restored FAIL "config differs from before the install"; fi
+# 12. CarPlay cover art (CLUSTERMAP_CARPLAY_COVER), uninstalled before: only
+#     beside a track-info jar that has the class, gone when switched off, and
+#     gone with an uninstall. The card's jars are stand-ins from here on.
+COVER_BIN=/mnt/app/eso/lib/gal_dualscreen/carplay_cover
+setconf() { sed "s|^#*$1=.*|$1=$2|" $PKG/gal_dualscreen.conf > /tmp/conf.new && cp /tmp/conf.new $PKG/gal_dualscreen.conf; }
+jars() { for j in $PKG/thirdparty/VCAndroidAuto*.jar; do echo "$1" > $j; done; }
+gone() { if [ -f $COVER_BIN ]; then res "$1" FAIL "carplay_cover is there"; else res "$1" PASS -; fi; }
+setconf CLUSTERMAP_MUSIC_INFO 1; setconf CLUSTERMAP_CARPLAY_COVER 1
+jars "a build without it"
+run_update cover_oldjar; expect cover_oldjar CLUSTERMAP_INSTALL_OK
+expect cover_oldjar "CarPlay cover art: not installed"
+gone cover_oldjar.absent
+jars "a build with CarPlayCover.class"
+run_update cover; expect cover CLUSTERMAP_INSTALL_OK
+if [ -n "$CPWH" ] && grep -q CarPlayCover /mnt/app/eso/hmi/lsd/jars/VCAndroidAuto*.jar 2>/dev/null; then
+    expect cover "CarPlay cover art: on"
+    if [ -x $COVER_BIN ] && $T/cmp -s $PKG/carplay/carplay_cover $COVER_BIN; then res cover.installed PASS -
+    else res cover.installed FAIL "carplay_cover missing or not the card's"; fi
+else
+    expect cover "CarPlay cover art: not installed"
+    gone cover.absent
+fi
+setconf CLUSTERMAP_CARPLAY_COVER 0
+run_update cover_off; expect cover_off CLUSTERMAP_INSTALL_OK; gone cover_off.removed
+setconf CLUSTERMAP_CARPLAY_COVER 1
+run_update cover_on; expect cover_on CLUSTERMAP_INSTALL_OK
+: > "$PKG/UNINSTALL.txt"; run_update cover_un; rm -f "$PKG/UNINSTALL.txt"
+expect cover_un CLUSTERMAP_UNINSTALL_OK; gone cover_un.removed
 mkdir -p /out && cp /tmp/*.out /tmp/*.result /tmp/snap* /tmp/stub_calls.txt /out/ 2>/dev/null
 echo "SCENARIOS-DONE"

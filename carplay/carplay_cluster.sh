@@ -23,6 +23,9 @@ PIDFILE=/tmp/carplay_cluster.pid
 PLAYER_LOG=/tmp/stream-player-carplay.log
 PLAYER_PID=
 PLAYER_START=0
+# CarPlay's cover art for the cockpit's media page (carplay/cover); optional.
+COVER=/mnt/app/eso/lib/gal_dualscreen/carplay_cover
+COVER_PID=
 
 log() { echo "carplay_cluster $*"; }
 
@@ -54,6 +57,7 @@ stop_player() {
 }
 
 cleanup() {
+    [ -n "$COVER_PID" ] && kill -TERM "$COVER_PID" 2>/dev/null
     stop_player "supervisor exit"
     [ "`cat $PIDFILE 2>/dev/null`" = $$ ] && rm -f "$PIDFILE"
 }
@@ -61,6 +65,10 @@ trap cleanup 0
 trap 'exit 0' 1 2 15
 
 log "started for dio_manager $OWNER"
+if [ -x "$COVER" ]; then
+    "$COVER" "$OWNER" &
+    COVER_PID=$!
+fi
 FAILS=0
 RETRY_AT=0
 while kill -0 "$OWNER" 2>/dev/null; do

@@ -7,6 +7,7 @@ arrows-only
 black-at-start
 car-key
 carplay-cars
+carplay-cover
 carplay-home
 carplay-map
 carplay-off
@@ -15,6 +16,7 @@ carplay-switch
 carplay-zoom
 change-setting
 cockpit-views
+cover-art
 day-night
 fault-code
 find-train
@@ -80,6 +82,7 @@ state
 supported
 switch-map
 tel-key
+todo-audi-carplay-cover
 todo-audi-music
 todo-carplay-cover
 todo-carplay-hud
