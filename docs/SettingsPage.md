@@ -44,8 +44,8 @@ Choose **Cluster map**, a group, then a setting. Picking a value saves it.
 |---|---|
 | Android Auto | Map on/off, day/night, start-up splash, restart the map now, picture size, decoder and its check, keep the phone's map, less lag, keep the map during a route, keep the turn arrows |
 | CarPlay | Map on/off, what it shows (map, turn card), where the turn card goes, keep the map during a route, speed limit, compass, arrival time |
-| Android Auto: size and position | Map size (DPI), and how far the map's cards stay from the top, bottom, left and right |
-| CarPlay: size and position | Map size, and the same four distances |
+| Android Auto: size and position | Map size (DPI), and moving the car and the cards down, up, right or left |
+| CarPlay: size and position | Map size, and the same four moves |
 | Help | Status check, save logs, collect files for porting, performance figures, settings page off |
 
 Two more groups, **A6/A7 keys** and **A6/A7 media and calls**, are ready for
@@ -72,8 +72,11 @@ installer kept on the unit: it says "Applying", takes up to a minute, then
 asks for a restart. Leave the car on meanwhile. If it doesn't finish, the old
 settings are put back and the page says so.
 
-**Numbers** (size, distances) go up or down by 1 or by 10 at a time. The
-CarPlay distances are in cockpit pixels. **Back to this car's tested values**,
+**Numbers** go up or down by 1 or by 10 at a time. The four **Move** rows
+set how much space the phone leaves free on that side: 0 is none, and a
+larger number moves the car, the turn card and the arrival time further away
+from it. The map itself always fills the picture, so on an empty road you may
+see little change. The CarPlay numbers are in cockpit pixels. **Back to this car's tested values**,
 the last row of each size group, undoes all of that group's changes at once.
 
 **Buttons** (status, logs, checks) need the card in the unit. The page shows
