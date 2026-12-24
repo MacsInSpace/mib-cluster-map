@@ -18,4 +18,10 @@ else
     echo "Leave the hardware decoder off on this unit. Please report this screen"
     echo "(the details are in ClusterMap/logs/hw_check.txt on the card)."
 fi
+# last line: the settings page shows only this one
+case "$HWC_RC" in
+    0) echo "Result: the hardware decoder works on this unit." ;;
+    2) echo "Result: not decided, run the check again." ;;
+    *) echo "Result: leave the hardware decoder off on this unit." ;;
+esac
 exit 0

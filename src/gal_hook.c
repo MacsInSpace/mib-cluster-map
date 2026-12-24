@@ -550,6 +550,55 @@ static int parse_hd_step(const char *value, unsigned *w, unsigned *h,
     return 1;
 }
 
+
+/*
+ * Emergency off, for when no menu can be reached: a file named CLUSTERMAP_OFF
+ * (any content) at the top of a card or USB stick switches the map off for
+ * this gal, so Android Auto runs as stock. Every card and stick mount is
+ * tried; nothing is written. Taken from emotional-lau/Audi-MHI2-Wireless-
+ * CarPlay's start wrapper (GPL-3.0), which falls back to the stock program the
+ * same way.
+ *
+ * The unit's boot mode (/dev/ooc/startup, "normal" on a normal start) is only
+ * logged here. That wrapper also falls back when it is not "normal"; the
+ * check waits until Save logs from several trains show what it reads.
+ */
+static void emergency_off_check(void)
+{
+    static const char *const mounts[] = {
+        "/fs/sda0", "/fs/sda1", "/fs/sdb0", "/fs/sdb1", "/fs/usb0", "/fs/usb1", NULL
+    };
+    char path[64];
+    char mode[24];
+    unsigned i;
+    int fd;
+    ssize_t n;
+
+    for (i = 0u; mounts[i] != NULL; ++i) {
+        snprintf(path, sizeof path, "%s/CLUSTERMAP_OFF", mounts[i]);
+        if (access(path, F_OK) == 0) {
+            if (g_enabled) {
+                gal_hook_logf("event=off_file result=off path=%s", path);
+            }
+            g_enabled = 0;
+            break;
+        }
+    }
+    fd = open("/dev/ooc/startup", O_RDONLY | O_NONBLOCK);
+    if (fd >= 0) {
+        n = read(fd, mode, sizeof mode - 1u);
+        close(fd);
+        if (n < 0) n = 0;
+        mode[n] = '\0';
+        for (i = 0u; mode[i] != '\0'; ++i) {
+            if (mode[i] < '!' || mode[i] > '~') { mode[i] = '\0'; break; }
+        }
+        gal_hook_logf("event=boot_mode value=%s", mode[0] != '\0' ? mode : "empty");
+    } else {
+        gal_hook_logf("event=boot_mode value=unreadable errno=%d", errno);
+    }
+}
+
 static void apply_hd_step(void)
 {
     char buf[16];
@@ -735,6 +784,7 @@ int gal_hook_init(const gal_secondary_config *config)
         (unsigned)strtoul(value, NULL, 10) : 2u;
     if (g_aap_minor > 255u) { g_aap_minor = 2u; g_aap_minor_overridden = 0; }
     g_cluster_input = environment_flag_default_on("GAL_DUALSCREEN_CLUSTER_INPUT");
+    emergency_off_check();
 
     if (!((g_config.width == 800u && g_config.height == 480u) ||
           (g_config.width == 1280u && g_config.height == 720u) ||
@@ -976,6 +1026,15 @@ static int view_send(const unsigned ins[4], const char *what)
     gal_hook_logf("event=views.switch to=%s insets=%u,%u,%u,%u result=%s",
                   what, ins[0], ins[1], ins[2], ins[3], rc == 0 ? "sent" : "not_sent");
     return rc;
+}
+
+/* GAL_PLAYER_NVSS_SURVIVE's "ui" keyframe request: the UiConfig the session
+ * already has, sent again. */
+int gal_hook_resend_ui_config(void)
+{
+    return gal_video_send_ui_config(g_config.insets_top, g_config.insets_bottom,
+                                    g_config.insets_left, g_config.insets_right,
+                                    g_config.ui_theme);
 }
 
 /* One line from /tmp/gal_view: a view's name, or top,bottom,left,right. */

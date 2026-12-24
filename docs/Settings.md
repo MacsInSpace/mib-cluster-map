@@ -49,14 +49,36 @@ what was kept. `CLUSTERMAP_KEEP_SETTINGS=0` installs only what the card says:
 use it once if a setting from an older release keeps coming back. Settings
 from before v1.1.1-beta19 are not carried over. Uninstall forgets them.
 
-**The green menu** (hold MENU > `Testmode` > `Green Developer Menu` >
-`ClusterMap`) has switches for the common ones, with no SD card needed:
+## Three places to change a setting
 
-| Screen | Switches |
+| Where | Good for |
 |---|---|
-| `ClusterMapPicture` | Sharper map (`CLUSTERMAP_FULL_FRAME`), light / dark / headlights (`GAL_SECONDARY_UI_THEME`) |
-| `ClusterMapOptions` | Hardware decoder (`GAL_PLAYER_DECODER`), keep the phone's map, cluster map off/on (`GAL_DUALSCREEN_ENABLE`) |
-| `ClusterMapSupport` | Turn arrows, hardware decoder check, performance figures in the log |
+| [The page on the car's screen](SettingsPage.md) | The common settings, by touch. Off until you switch it on; not on every car |
+| [The green menu](#the-green-menu) | The common settings on every car, and the Audi A6/A7 button and media extras |
+| The file on the card (above) | Everything on this page |
+
+All three change the same settings, and all are kept at the next install.
+
+### The green menu
+
+Hold MENU > `Testmode` > `Green Developer Menu` > `ClusterMap`. No editing
+needed. Most switches count when the phone connects again; the menu line says
+when it needs more.
+
+| Screen | What it has |
+|---|---|
+| `ClusterMap` | Status check, install, save logs, uninstall |
+| `ClusterMapPicture` | Sharper map (`CLUSTERMAP_FULL_FRAME`), sharpest 720p / 1080p, light / dark / headlights (`GAL_SECONDARY_UI_THEME`) |
+| `ClusterMapOptions` | Hardware decoder (`GAL_PLAYER_DECODER`), keep the phone's map (`GAL_PLAYER_REASSERT`), cluster map off/on (`GAL_DUALSCREEN_ENABLE`), CarPlay map off/on (`CLUSTERMAP_CARPLAY`), **the [settings page](SettingsPage.md) on/off**, restart the cluster map now |
+| `ClusterMapSupport` | Collect files for porting, switch to turn arrows, hardware decoder check, performance figures in the log, map insets per cockpit view |
+| `ClusterMapWheelKeys` | A6/A7: [wheel buttons](#wheel-keys) as next / previous song |
+| `ClusterMapMediaText` | A6/A7: [song and radio text](#media-text) on the cockpit |
+| `ClusterMapTelKey` | A6/A7: [TEL button](#tel-key) opens CarPlay / Android Auto |
+| `ClusterMapCalls` | A6/A7: [CarPlay calls](#carplay-calls) |
+| `ClusterMapHeaterKey` | A6/A7: [hold RADIO](#heater-key) for the auxiliary heater |
+| `ClusterMapCarKey` | A6/A7: [hold CAR](#car-key) to raise / lower the car |
+
+## Every setting
 
 Click a setting below to open it.
 
@@ -65,7 +87,7 @@ Click a setting below to open it.
 - [3. Picture and decoder](#3-picture-and-decoder)
 - [4. Android Auto extras: turn info, music, keeping the map during a route](#4-android-auto-extras-turn-info-music-keeping-the-map-during-a-route)
 - [5. CarPlay map](#5-carplay-map)
-- [6. Audi A6/A7 C7.5 CarPlay extras](#6-audi-a6a7-c75-carplay-extras)
+- [6. Audi A6/A7 C7.5 CarPlay extras](#6-audi-a6a7-c75-carplay-extras): wheel zoom, wheel keys, media text, calls, TEL, CAR and RADIO buttons
 - [7. Logs](#7-logs)
 - [8. Porting and developer settings](#8-porting-and-developer-settings)
 - [Values owners have settled on](Install.md#settings-owners-have-settled-on)
@@ -79,7 +101,7 @@ Click a setting below to open it.
 Auto works as before, with no map in the cockpit. Use it to compare with
 stock without uninstalling, or if a wireless Android Auto adapter stops
 working with the map (#101). Also in the green menu: `ClusterMapOptions` >
-Cluster map OFF / ON (reboot after).
+Cluster map OFF / ON (reconnect the phone after).
 
 </details>
 
@@ -143,9 +165,9 @@ raise the first number or lower the second, in steps of 10 (#96). Raising
 the second number moves it up.
 
 `auto` is SEAT `105,127,127,127`, Skoda `40,127,127,127`, VW `52,82,127,127`,
-and `40,40,127,127` otherwise. On 800×480 at most three of the four can be
-above 127 (only one with `GAL_SECONDARY_UI_THEME` 1 or 2); larger ones are cut
-to 127.
+`K3341` `110,127,127,127`, and `40,40,127,127` otherwise. On 800×480 at most
+three of the four can be above 127 (only one with `GAL_SECONDARY_UI_THEME`
+1 or 2); larger ones are cut to 127.
 
 With **Sharper map** on a 1440×455 Audi, a top or bottom inset of 114 or less
 comes out as 0 (#96): use a larger value, or `CLUSTERMAP_FULL_FRAME=0`. The
@@ -205,11 +227,12 @@ and it costs processor time. Use one or the other; both take precedence over
 <summary><code>CLUSTERMAP_HD_RECOVERY</code>: when 720p/1080p decoding fails (shipped: <code>nextboot</code>)</summary>
 
 Every mode first retries once. On a second failure: `stock` goes back to the
-car's own map until the next reboot; `nextboot` does that and starts the
-next boot one size smaller (1080p > 720p > 800×480); `restart` restarts
-Android Auto straight away one size smaller (the centre screen is without it
-for about 15 s). The smaller size is kept until the next install. Not
-car-tested yet.
+car's own map until the next reboot; `nextboot` does that, and the phone's
+next connection (plugging it in again, or the next boot) runs one size
+smaller (1080p > 720p > 800×480), once; after that the chosen size is tried
+again. `restart` restarts Android Auto straight away one size smaller (the
+centre screen is without it for about 15 s). With `GAL_PLAYER_NVSS_SPLIT=1`
+the usual cause, a picture too big for the decoder, no longer fails.
 
 </details>
 
@@ -234,6 +257,11 @@ some VW cockpits are 1010×376 (#52). The Q7 4M `K0730` lists 1440×455; the
 installer uses 1440×454 there by itself from v1.2.21 (1440×542 from v1.2.19,
 #290).
 Example: `GAL_PLAYER_WINDOW=1010x376`.
+
+A size set here (or the K0730's own) is kept. Up to v1.2.22 the player
+changed it to the window it found at its first start, so on the K0730 the
+next drive was 1440×542 again (#290). The player now logs
+`keeping ... chosen on purpose (window_keep)` instead.
 
 </details>
 
@@ -308,6 +336,65 @@ With `GAL_PLAYER_DECODER=hw` the player can draw straight to the cockpit.
 On an Audi TT 8S (#99) that held the decoder Android Auto's own screen
 needs, and that screen closed after a few seconds. `0` decodes into memory
 instead (about 25 fps there, with `GAL_PLAYER_HW_HD=1` for 1080p).
+
+</details>
+
+<details id="gal_player_nvss_split">
+<summary><code>GAL_PLAYER_NVSS_SPLIT</code>: the car's map comes back mid-drive at 1080p, "Buffer is too large" in the log (shipped: on)</summary>
+
+The unit's decoder holds each incoming picture in a buffer of exactly
+512,000 bytes. The size is fixed inside the unit's own library, and nothing
+the player passes to it changes it. Now and then, at 1080p on a busy map,
+the phone sends a bigger keyframe (#169: 565,144 and 683,771 bytes), the
+decoder refuses it, and the car's map comes back for the rest of the drive.
+
+A picture over 500,000 bytes goes to the decoder in as many pieces as it
+needs, each cut just before the next part of the picture where it can be,
+and the decoder puts them back together. On wiskiw's A4 B9 (#169) the
+pieces were taken every time, with no smeared picture and no change in frame
+rate, so it is on by default from v1.2.23; `0` turns it off. The beta tested
+three ways round the limit, one drive each:
+
+| Test | Lines | What it does |
+|---|---|---|
+| A | `GAL_PLAYER_NVSS_SPLIT=1` | big pictures in pieces |
+| B | `GAL_PLAYER_NVSS_DIRECT=0` and `GAL_PLAYER_HW_HD=1` | decodes into memory, which has no 512,000-byte limit, but is slower (about 25 fps on the TT) |
+| C | `GAL_PLAYER_NVSS_SURVIVE=1` | keeps the last picture and asks the phone for a new one (below) |
+
+What to send back for A: Save logs. `stream-player.log` has `giving it N
+pieces` and `all N pieces taken`, or which piece failed. Also tell us
+whether the map ever showed a smeared or blocky picture for a moment.
+
+</details>
+
+<details id="gal_player_nvss_survive">
+<summary><code>GAL_PLAYER_NVSS_SURVIVE</code>: the car's map comes back mid-drive and stays, "Buffer is too large" in the log (shipped: off, test build)</summary>
+
+The unit's decoder takes pictures up to about 512 KiB. Now and then a phone
+sends a bigger one, most often a keyframe on a busy map (wiskiw's A4, #169:
+565 and 684 KB refused, 482 KB the largest taken). Until now the player then
+stopped, the car's map came back for the rest of the drive, and the next
+start used a smaller picture.
+
+With `1` the player keeps the last picture on the cockpit, skips the
+pictures that need the refused one, and carries on from the next keyframe.
+It never switches to the car's map and back. It asks the phone for that
+keyframe (`GAL_PLAYER_NVSS_ASK_IDR`):
+
+- `focus` (default): grants the video focus again. Phones answer the
+  grant with a keyframe when a session starts.
+- `ui`: sends the safe area again.
+- `off`: waits for the phone's own keyframe. Most phones send one every
+  60 s, the TT's 80-120 s (#99), and one phone in #232 none in two minutes,
+  so `off` needs a long `GAL_PLAYER_NVSS_HOLD_S` and a long frozen picture.
+
+If no keyframe comes in `GAL_PLAYER_NVSS_HOLD_S` seconds (1-120, default 3),
+or the decoder refuses three pictures in a row, it gives up as before.
+
+What to send back: Save logs after a drive. `stream-player.log` has
+`refused ... picture skipped`, `asked the phone for a keyframe` and
+`decoding again; the last picture was held N ms`, and `gal_dualscreen.log`
+has `event=idr.request` and the `event=stream.idr` that answered it.
 
 </details>
 
@@ -405,6 +492,16 @@ was added.
 </details>
 
 <details>
+<summary><code>CLUSTERMAP_CARPLAY_COVER</code>: album cover with CarPlay (shipped: off)</summary>
+
+`1` adds the album cover when the music comes from CarPlay, a few seconds after
+the title. Needs the CarPlay map and `CLUSTERMAP_MUSIC_INFO=1` (or
+`CLUSTERMAP_TURN_INFO=1`). Tested on one SEAT `P4709`. `update_result.txt` says
+whether it was added. How it works: [CarPlay map](CarPlay.md#cover-art).
+
+</details>
+
+<details>
 <summary><code>CLUSTERMAP_KEEP_ARROWS</code>: the full turn-arrows jar (shipped: <code>0</code>)</summary>
 
 `1` keeps the original turn-arrows jar with the map (map, arrows and music
@@ -428,8 +525,11 @@ soon as it is available, and later artwork updates are still accepted.
 <details>
 <summary><code>CLUSTERMAP_VC_VIEW_SYNC</code>: follow the Virtual Cockpit View button (shipped: off)</summary>
 
-Audi A3 8V `P5089` only: `1` enables the optional Java detector for Classic,
-Large and Sport view changes. It writes the active view to `/tmp/gal_view`,
+Audi A3 8V `P5089`, and as a test the Audi TT 8S `P5098` (#99: every class
+and method the detector uses is the same code there; not car-tested on a TT
+yet): `1` enables the optional Java detector for Classic, Large and Sport view
+changes. It adds one option to `lsd.sh`'s Java line (a copy of the file is
+kept), the same edit as on the A3; uninstall takes it out. It writes the active view to `/tmp/gal_view`,
 which the hook uses to select per-view insets. It can be enabled without
 `CLUSTERMAP_AU37X_COVER`, or alongside it; install again after changing.
 Requires per-view insets to be configured for different inset values to take
@@ -450,29 +550,53 @@ in again** after changing any of these.
 The iPhone sizes its text and icons from the screen's size in millimetres;
 this declares it larger. Above 100: smaller text and icons, more map. Below
 100: larger. 70 to 200; try 130, then 160. The picture stays the window's
-own size, so it costs nothing. **This is the one to use first.**
+own size, so it costs nothing. Try it first, but it may do nothing: on a
+SEAT `P4709` with Google Maps, declaring 300 mm (what 150 does) left the card
+and the text exactly the same size. Then use
+`CLUSTERMAP_CARPLAY_FRAME_SCALE`.
 
 </details>
 
 <details>
-<summary><code>CLUSTERMAP_CARPLAY_FRAME_SCALE</code>: the older way to fit more (shipped: off)</summary>
+<summary><code>CLUSTERMAP_CARPLAY_FRAME_SCALE</code>: the older way to fit more (shipped: off; SEAT P4709: 130)</summary>
 
 The iPhone draws a larger picture and the player shrinks it into the window,
 100 to 200. Replaces `CLUSTERMAP_CARPLAY_SCALE` when set. **It costs
 decoding time**: on a SEAT 1010×376 window, 160 made the iPhone send 1616×600,
 the player fell behind, and the map jumped every few seconds (Discussion
-#193). Prefer `CLUSTERMAP_CARPLAY_SCALE`, and keep this one low if you use it.
+#193). Keep it low: 130 (1312×488) on a SEAT `P4709` made everything about a
+quarter smaller at the same 18 to 19 pictures a second, parked; once the
+player fell up to a second behind, twice in two minutes, and caught up.
+
+On a SEAT `P4709` with the 1010×376 window the installer uses 130 and the
+insets below by itself, as long as `CLUSTERMAP_CARPLAY_SCALE`, `_FRAME_SCALE`
+and `_INSETS` are all unset. `CLUSTERMAP_CARPLAY_FRAME_SCALE=100` turns that
+off.
 
 </details>
 
 <details>
-<summary><code>CLUSTERMAP_CARPLAY_INSETS</code>: keeping CarPlay's card and arrival line clear (shipped: off)</summary>
+<summary><code>CLUSTERMAP_CARPLAY_INSETS</code>: keeping CarPlay's card and arrival line clear (shipped: off; SEAT P4709: 123,161,290,291)</summary>
 
 Top, bottom, left, right, like `GAL_SECONDARY_INSETS`, but for CarPlay only,
 and each may go above 127. Unset, CarPlay uses `GAL_SECONDARY_INSETS`. If the
 arrival time is cut off at the bottom, raise the second number in small
 steps. Too large and the iPhone drops the arrival line altogether. Example
 from an A6: `40,80,140,127` (#200).
+
+On a SEAT `P4709`, a safe area of 360×322 at 476,52 in the 1312×488 picture of
+`CLUSTERMAP_CARPLAY_FRAME_SCALE=130` keeps Google Maps' card and arrival line
+clear in all three cockpit views. `123,161,290,291` gives that area (within a
+pixel). It was set by hand there, not through these two settings. 314 high
+instead of 322, the arrival line was gone.
+
+These numbers count in Android Auto's 800×480 picture, margins included,
+and are then scaled to CarPlay's. On a wide, short cockpit the margins take
+a big bite: on a Q7 K0730 (1440×454) a top inset under 114 comes out as 0
+(#290). `CLUSTERMAP_CARPLAY_INSETS_PX` takes the same four numbers in
+pixels of CarPlay's own picture, used as they are, and wins when both are
+set. The install log prints the picture's size ("CarPlay map: installed,
+1440x454").
 
 </details>
 
@@ -573,6 +697,120 @@ coffee-coco (#170), car-tested on one RS7.
 
 </details>
 
+<details>
+<summary><code>GAL_NAV_RGD_STATE</code>, <code>CLUSTERMAP_RGD_PATH</code>, <code>CLUSTERMAP_RGD_SIDESTREETS</code>: Android Auto turn arrows on the HUD (shipped: off)</summary>
+
+`GAL_NAV_RGD_STATE=1` shows the phone's next turn on the factory HUD and in
+the cockpit, with the distance and the bar counting down (#215). Install
+again and reboot. The other two are for testing when asked: `_PATH=direct`
+writes to the HUD directly, `_SIDESTREETS=0` leaves out the side streets.
+
+</details>
+
+The settings below come with the wheel zoom above, for `K3663`. Each has its
+own green menu screen that switches it without a reboot; a change in the file
+needs an install.
+
+<a id="wheel-keys"></a>
+<details>
+<summary><code>CLUSTERMAP_WHEEL_KEYS</code>, <code>_NEXT</code>, <code>_PREV</code>, <code>_DOUBLE_NEXT</code>, <code>_DOUBLE_PREV</code>: wheel buttons as next / previous song (shipped: <code>auto</code>)</summary>
+
+`remap`: the voice button is next song (hold: fast forward), the nav-info
+button is previous (hold: rewind). `log` leaves the buttons as stock and
+writes their numbers to a log. `0` is stock. `auto` is `remap` on `K3663`.
+
+- `_NEXT` (140001) and `_PREV` (40961): which buttons, by number; `0` leaves
+  that one stock.
+- `_DOUBLE_NEXT` and `_DOUBLE_PREV` (both `1`): a double tap does the
+  button's own job (Siri; repeat the last announcement).
+
+Confirmed with CarPlay on three cars (#171, #254, #258). Android Auto is
+untested.
+
+</details>
+
+<a id="media-text"></a>
+<details>
+<summary><code>CLUSTERMAP_MEDIA_TEXT_TAB</code>, <code>_ROWS</code>, <code>_HEADER</code>: song title on the cockpit's media screen (shipped: <code>auto</code>)</summary>
+
+While CarPlay or Android Auto plays: `_TAB` puts the title in the orange
+Media tab, `_ROWS` drops "Track:", "Artist:" and "Album:", `_HEADER` hides
+the "Apple CarPlay" line. `auto` is on for `K3663`; `0` is stock.
+
+</details>
+
+<details>
+<summary><code>CLUSTERMAP_MEDIA_TEXT_FORMAT</code>, <code>_RADIO</code>, <code>_SCROLL</code>, <code>_STEP</code>, <code>_WIDTH</code>, <code>_ICON</code>, <code>_CASE</code>: how the tab's text looks</summary>
+
+| Setting | Values | Default |
+|---|---|---|
+| `_FORMAT` | `title`, or `artist_title` for "Artist - Title" | `title` |
+| `_RADIO` | `1`: the radio tab shows "Station: Artist - Title" when the station sends it | `0` |
+| `_SCROLL` | `0` never, `once` per new text, `loop` | `0` |
+| `_STEP` | scroll by `char` or `word` | `char` |
+| `_WIDTH` | characters the tab holds, 8 to 80; says when scrolling stops | `24` |
+| `_ICON` | `118` media, `91` player, `106` music file, `0` none | `118` |
+| `_CASE` | `1`: names sent all in capitals show in title case | `1` |
+
+The last five apply to `artist_title` and the radio tab, except `_ICON`,
+which is for `artist_title` only.
+
+</details>
+
+<a id="carplay-calls"></a>
+<details>
+<summary><code>CLUSTERMAP_CALL_LOG</code>, <code>CLUSTERMAP_MEDIA_TEXT_CALL</code>, <code>CLUSTERMAP_AUDIO_FIX</code>: CarPlay calls (shipped: off)</summary>
+
+`CLUSTERMAP_CALL_LOG=1` follows CarPlay's call state. With the wheel keys on,
+the voice button then answers and hangs up, and the nav-info button refuses
+or hangs up. The other two need it on:
+
+- `CLUSTERMAP_MEDIA_TEXT_CALL=1`: caller, number and call time on the cockpit.
+- `CLUSTERMAP_AUDIO_FIX=1`: puts CarPlay's music back on the speakers when a
+  call leaves it silent.
+
+Switching it off counts after a reboot. The log keeps only the last three
+digits of a number, and no names.
+
+</details>
+
+<a id="tel-key"></a>
+<details>
+<summary><code>CLUSTERMAP_TEL_KEY</code>, <code>_LED</code>, <code>_PLAY</code>: the TEL button opens CarPlay / Android Auto (shipped: <code>auto</code>)</summary>
+
+`smartphone`: TEL opens the phone's screen instead of the "phone is in
+CarPlay mode" note. `log` only records button presses, `0` is stock. `auto`
+is `smartphone` on `K3663`.
+
+- `_LED`: `any` (default) lights TEL whenever the phone's screen is up, `1`
+  only when TEL opened it, `0` leaves the lights as stock.
+- `_PLAY=1`: TEL also starts CarPlay's music. Needs `CLUSTERMAP_CALL_LOG=1`.
+
+</details>
+
+<a id="car-key"></a>
+<details>
+<summary><code>CLUSTERMAP_CAR_KEY</code>, <code>_HOLD_MS</code>, <code>_POPUP</code>, <code>_FLASH</code>: hold CAR to raise / lower the car (shipped: off)</summary>
+
+For air suspension. `lift`: holding CAR presses the Car menu's raise / lower
+button, only while the car offers it; the suspension keeps its own limits. A
+short press is stock. `log` only records. `_HOLD_MS` is how long to hold (1500), `_POPUP`
+the banner and `_FLASH` the flashing CAR light (both on with `lift`). Tested
+on one A7.
+
+</details>
+
+<a id="heater-key"></a>
+<details>
+<summary><code>CLUSTERMAP_HEATER_KEY</code>, <code>_HOLD_MS</code>, <code>_POPUP</code>: hold RADIO for the auxiliary heater (shipped: off)</summary>
+
+`toggle`: holding RADIO switches the heater on or off, as the joker button
+would; its run time is the one set in the Car menu. A short press is stock.
+`log` only records. `_HOLD_MS` is how long to hold (1500), `_POPUP` the banner (on). Tested
+on one A7.
+
+</details>
+
 ## 7. Logs
 
 <details>
@@ -628,6 +866,10 @@ stays).
 
 <details>
 <summary>Section 9 of the file: leave as shipped</summary>
+
+`CLUSTERMAP_PICTURE`, `CLUSTERMAP_PICTURE_FITS` and `CLUSTERMAP_HAS` are only
+in the file on the unit: the installer writes them for the
+[settings page](SettingsPage.md) at each install.
 
 The last section of `gal_dualscreen.conf` wires the hook and player
 together: display ids and contexts, the stream size the installer writes

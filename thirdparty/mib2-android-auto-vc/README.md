@@ -1,13 +1,13 @@
 # VCAndroidAuto.jar
 
-Release binary v0.1.5-beta7 of
+Release binary v0.1.5-beta8 of
 [MacsInSpace/mib2-android-auto-vc](https://github.com/MacsInSpace/mib2-android-auto-vc),
 the maintained fork of
 [adi961/mib2-android-auto-vc](https://github.com/adi961/mib2-android-auto-vc),
 MIT licensed (see `LICENSE` beside this file).
 
-Built from fork commit `dfd7054`, sha256
-`9c06377565a7de94ab3a6a040e4d3080f68e104f4ccfbbeb5e2e1929cd9fcf68`
+Built from fork commit `588798e`, sha256
+`2082ce864eab63a17e0a983649e699364603b53d10cea97d5d92340008121e1e`
 
 It shows Android Auto turn arrows, distance and track information on the
 cluster. It cannot be active together with the cluster map, so the package
@@ -20,10 +20,14 @@ SD" collects, and it tells the cluster when the turn pictogram changes, which
 0.1.4 did not. For a fuller log, put a file named `MIBLogger` containing
 `DEBUG` in the top folder of the SD card.
 
+Since beta8 all five jars can show CarPlay album covers (class `CarPlayCover`,
+by Julian0021). They do so only while `carplay_cover` runs, which the installer
+adds with `CLUSTERMAP_CARPLAY_COVER=1`.
+
 ## VCAndroidAutoMusic.jar
 
-The music-only build of the same fork (commit `cfa9389`, `make music`),
-sha256 `28d304ec024b9ab8f758a2db65c98d59271c378a0761f81a98ecb5f8a88e5427`. It shows the
+The music-only build of the same fork (commit `588798e`, `make music`),
+sha256 `f5404d3ff5c5bf33b2a456bfb1c5b694106d670fb490faa3420ffde176dbd393`. It shows the
 track playing (title, artist, cover) on the cockpit's media screen and
 nothing else. With CarPlay it shows title, artist and album: the stock
 CarPlay code never asks for them, so the jar subscribes to the iPhone's
@@ -37,8 +41,8 @@ not yet car-tested.
 ## VCAndroidAutoMusic_K3342.jar
 
 The music-only build for K3342 (`MHI2_ER_VWG11_K3342`), from the fork's
-commit `cfa9389` (`make music-k3342`), sha256
-`9e85f6f8246d1e4afeb4b6e6f2c6434c43f3b483ce36b49a48a2d86f77b4c053`.
+commit `588798e` (`make music-k3342`), sha256
+`0053b00050ff0a7c4a96a218cf78751513f9e60fca837c9d01b7da2f7b54d810`.
 K3342's stock Java is older than the Golf's: no ExBox guidance, no Baidu
 CarLife, two station-info fields renamed, and a different smartphone
 property id. `variants/k3342.sh` adapts the music sources and the jar is
@@ -49,8 +53,8 @@ Not yet car-tested.
 
 ## VCAndroidAutoTurns_K3342.jar
 
-The turn-info build for K3342 (fork commit `cfa9389`, `make turns-k3342`),
-sha256 `508b9aa7144e50f9a88b12a60d155b6da0d66bb59e62763c76ba64b4859d6f3f`.
+The turn-info build for K3342 (fork commit `588798e`, `make turns-k3342`),
+sha256 `1c6480e504a662342667a98a4ae10f3ccc02c6cea9974d6181ccfad3fa89e954`.
 The music sources get the same K3342 changes as above; of the six cockpit
 classes, four are the same on K3342 as on the Golf, and `variants/k3342.sh`
 adapts the other two: K3342's guiding-flag property (1920216832) in RGStatus
@@ -61,8 +65,8 @@ The installer copies it as `VCAndroidAutoTurns.jar` with
 
 ## VCAndroidAutoTurns.jar
 
-The full jar with the cockpit view left alone (commit `cfa9389`,
-`make turns`), sha256 `aca59bf09647fcb593110f79731e1bf95ca384875c76aa9138fe6fb50a6ca796`.
+The full jar with the cockpit view left alone (commit `588798e`,
+`make turns`), sha256 `a24a58a4bc8328bc7add132b381fdd0a07605beb5898e0b2154e68a5f4cfd9f2`.
 It differs from a full build of the same commit in two classes only: Variant
 and ActiveRgType. The full jar answers ActiveRgType with 0, the cockpit's
 arrow view, whenever Android Auto guides, and on VW that view replaces the

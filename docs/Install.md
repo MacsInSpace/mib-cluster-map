@@ -255,7 +255,8 @@ on `auto` follows it without editing anything.
 | SEAT Leon Cupra, large-dials layout (small window between the dials) | 93 | `140,127,250,250` | PerryFabregas, #211 (theme must stay 0; the arrival card no longer fits) |
 | VW 12.3 in Passat B8 (`K4525`) | 145 | `56,73,127,127` | d4nt387, #8 |
 | VW 12.3 in Tiguan (`K4525`) | 145 | `56,120,127,127` | totocastellano-cmd, #27 |
-| VW Tiguan / Tiguan Allspace (`P4521`), 1010×376 cockpit, full frame, *auto* for VW 1010×376 since v1.2.7 | 115 | `102,52,127,127` | brzeskibartosz, #95 (turn card showing; ETA card not yet) |
+| VW Tiguan / Tiguan Allspace (`P4521`), 1010×376 cockpit, full frame, *auto* for VW 1010×376 (these values from v1.2.24) | 95 | `110,128,141,141` | kindjoSB, Justfyn, #331 (turn and ETA cards in Google Maps, Waze and Sygic; first values brzeskibartosz's, #95) |
+| VW Tiguan Allspace (`P4521`), 1010×376, with a gap above the top card | 90 | `120,128,141,141` | svenk87, #331 |
 | Skoda 1010×376 (`P4526`), *auto* | 125 | `40,127,127,127` | raskrivuska, #15 |
 | Skoda Superb 3 (`P4526`), 720p | 120 | `30,40,318,318`; Large view `40,80,40,40` | Spidmax, #224 (big left/right insets put Google's card on top) |
 | Skoda Kodiaq (`P4526`), 720p | auto | `40,40,318,318`; Large `40,50,40,40`; Sport `40,40,245,245` | pepsonEL, #224 |

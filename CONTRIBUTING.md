@@ -107,7 +107,8 @@ The unit's shell is **pdksh 5.2.14** and its toolbox is small. Read
 - The installer runs under `set -eu`. Never end a block (if, case arm, loop,
   `{ }`) with `A && B`; no `! cmd` as a statement; `${1+"$@"}` instead of
   `"$@"`; `echo` expands backslashes (`unit_shell_lint.py` E1-E7).
-- `/tmp` is RAM (`/dev/shmem`): files only, no `mkdir`, no `rename`.
+- `/tmp` is RAM (`/dev/shmem`): files only, no `mkdir`, no `rename`, in
+  scripts and in C alike: write a file in place (guard 21, #169).
 - `df` output differs between units, and a read-only image inside
   `/mnt/app/eso/lib` shows as 100 % full: pick a `df` line by its mount
   point (`free_kb` in `scripts/lib_app_mount.sh`), never by position.
@@ -153,6 +154,10 @@ a default (`hwdecode`, `hd1080`, `aacover`, `makewindow`) are pinned to their
 trains in `tests/regression_guards.sh`: adding a train to one needs that
 train's car test.
 
+The on-screen settings page (mib-settings, its own repository) goes on only from
+its green menu switch, never from an install or update (guard 19). Change it in
+that repository; here only the pinned build moves (`thirdparty/mib-settings/PINS`).
+
 ### 8. Java add-ons
 
 - Built for the unit's JVM (class version 46, frames stripped), through the
@@ -190,6 +195,8 @@ train's car test.
 - A new feature gets a row on [Features](docs/Features.md) with an
   `<a id>` anchor. Don't rename an existing anchor: replies link to them
   (guard 15, `docs/anchors.txt`).
+- A new switch, setting or menu screen is also on [Settings](docs/Settings.md)
+  in the same pull request (rule 20).
 
 ### 11. Stacked pull requests
 
@@ -229,6 +236,60 @@ Anything every setup needs, such as the view poll behind the view button
 and the green menu, must also run where every mode passes: in
 `routeMessage`, rate-limited. v1.2.21 moved the view poll to the ACK thread
 only, and views stopped switching (#253).
+
+### 17. A refused picture never flips the cockpit to the stock map and back (guard 20)
+
+When the unit's decoder refuses a picture (`GAL_PLAYER_NVSS_SURVIVE`,
+#169), the player keeps the last picture and waits for the next keyframe.
+If it gives up, it switches to the stock map once and that map stays: it
+never shows the stock map for a moment and comes back, which would be
+jarring while driving. The setting stays off by default until car logs show
+it working. The decision logic lives in `player/nvss_refused.h`, and
+`tests/nvss_refused_test.c` tests it against the phones' keyframe patterns
+from testers' logs. Change the two together. The same goes for
+`GAL_PLAYER_NVSS_SPLIT` (`player/nvss_split.h`, `tests/nvss_split_test.c`):
+every piece must fit the decoder's 512,000-byte input buffer.
+
+### 18. Every log event has a meaning (tests/log_dictionary_test.sh)
+
+A new `event=...` line in `src/` needs a row in `docs/log_meanings.tsv`
+(meaning, what to check), and `docs/Logs.md` is regenerated with
+`python3 tools/log_dictionary.py`. The build refuses otherwise. Agents and
+helpers read owners' logs with that page, so keep the check column practical.
+
+### 19. Say when a setting counts, as the logs show it
+
+A green-menu switch (`menu_switch.sh` WHEN) or a settings-page row (`apply`)
+names the moment the program that reads it reads it again. The hook and the
+player read `gal_dualscreen.conf` at every phone connection (a new gal per
+connection), so their settings are `phone` / `connect`, not "reboot". Only a
+value read by a program that runs the whole time (CarPlay, the HMI) or by the
+unit's launcher (`smartphone_integrator.json`) needs a reboot. Check it in a
+car log before choosing. FAQ: [no-reboot](docs/FAQ.md#no-reboot).
+
+### 20. The green menu, the settings page and the docs list the same things (guard 22)
+
+What an owner can switch in one place must be findable in the others.
+`python3 -I tools/menu_docs_check.py` checks the first line below; a card build
+with the settings page checks the rest.
+
+- Every green-menu switch and every `ClusterMap...` screen is on
+  [Settings](docs/Settings.md).
+- Every switch and button is also on the [settings page](docs/SettingsPage.md)
+  (`apps/mib-cluster-map.msd` in
+  [mib-settings](https://github.com/MacsInSpace/mib-settings)), or in
+  `GREEN_ONLY` in the check with the reason. If you don't have that repo, say
+  so in the pull request and we add the row.
+- A row that only works on some units says so (`only`, `needs`), and a new
+  `needs` word is written by the installer (`CLUSTERMAP_HAS`).
+
+### 21. Say what differed between firmwares
+
+If a class, id, file, command or screen turned out to be different (or the
+same) on another firmware than you expected, write it in the pull request:
+which trains, what differed, how you noticed. We keep these in our firmware
+notes, so the next port starts with the answer. Names and numbers only, no
+firmware files or code from them (rule 9).
 
 ## Port your own car
 

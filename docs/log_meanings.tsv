@@ -1,0 +1,129 @@
+event	meaning	what to check
+init	The hook loaded inside gal and read its settings: build, sizes, DPI, insets, displayable and context.	build= must be this release. width/height/dpi/insets are what the phone is asked for; compare with update_result.txt. result=skipped reason=helper_process is normal (a helper gal process).
+fix.config	Which fixes are switched on in this session (focus control, ack only when rendered, no IDR replay, output mode).	output= should be withhold (shipped). Anything else means a test setting in gal_dualscreen.conf.
+config.file	gal_dualscreen.conf was read.	rejected_non_gal>0: lines that are not GAL_ settings were ignored. overlong_lines>0: a line was too long and ignored.
+config.crop	The top/bottom crop setting.	invalid: the GAL_ crop values are not numbers. ignored: crop is off for 720p/1080p frames.
+config.full_frame	Full-frame mode scaled DPI and insets to fill the window.	Compare dpi and insets before -> after with the make line for this car.
+config.hd_frame	720p/1080p (Sharper map): the big frame is mapped onto the cockpit window.	visible= should match the cockpit window; wrong crop here shows as a shifted or cut map.
+config.hd_step	The one-boot HD step file (hd_step) was used.	ignored or no_geometry: the step file did not fit this frame; the map falls back to the normal size.
+config.invalid	A setting was out of range and not used.	reason= names it: hd_insets_out_of_range (insets bigger than the frame) or unsupported_fps (only 30 and 60).
+config.margins	Margins were dropped because too little picture would be left.	Lower GAL_ insets or margins.
+config.max_unacked	GAL_ max unacked frames setting was not a number; the default is used.	Fix the value in gal_dualscreen.conf.
+config.output	Unknown GAL_DUALSCREEN_OUTPUT value; withhold is used.	Fix or remove the setting.
+config.resolution	The requested frame size is not one the phone supports; 800x480 is used.	Use 800x480, 1280x720 or 1920x1080.
+config.ui_payload	The UI payload setting is invalid.	Fix or remove the setting.
+firmware.profiles	profiles.conf for gal was loaded (number of profiles).	missing: the hook leaves stock gal alone: reinstall.
+firmware.trial	A profile named in the config was tried on this unit.	rejected fingerprint_mismatch: that profile is not for this gal. selected: an UNTESTED profile is in use.
+firmware.verify	The hook checked this gal against its profiles.	success car_tested=1: known gal. failed no_profile: this gal build is not supported yet: the map can't work; collect files for porting. failed profile_check: gal was changed or is a different build.
+abi.receiver	Which receiver layout was detected in libautoreceiver.	Only matters with abi.resolve/verify failures.
+abi.resolve	Symbols in libautoreceiver could not be found.	Different libautoreceiver build: needs a port.
+abi.verify	The router's vtable is not the expected one.	Different gal/libautoreceiver build: needs a port.
+service.register	A video sink (primary = main screen, secondary = cockpit) registered with Android Auto.	Both roles should appear once per session.
+service.class	The class of a registered service.	Only for porting.
+primary.register	The main-screen sink registered.	result= should be ok.
+primary.check	The hook matched the main-screen controller.	controller=NULL or match=no: the hook could not find stock objects: porting issue.
+primary.dpi	Main-screen DPI override (GAL_PRIMARY_DPI).	ignored: value outside 60..400.
+secondary.build	Building the cockpit (second) sink.	skipped no_firmware_profile: gal not supported. skipped disabled/second_sink_disabled: switched off in the config. failed: no free service id or memory.
+secondary.register	The cockpit sink registered: size, fps, DPI, margins.	config= and dpi= are what the phone was offered for the cockpit.
+secondary.impl	The cockpit sink's implementation object has an unexpected vtable.	Porting issue: different gal build.
+secondary.impl_config	A value patched in the cockpit sink's config.	Only for porting.
+secondary.output_patch	The cockpit output was redirected to our displayable.	not_found: this build picks the display at open; the main screen is kept as stock.
+secondary.renderer	Whether main and cockpit share one renderer.	shared=yes: the cockpit can't render on its own: the player route is needed.
+secondary.video_config	The cockpit's video config (resolution, fps).	failed no_matching_resolution_fps: the phone did not offer that size or fps.
+secondary.config_advertised	How many cockpit video configs were advertised to the phone.	Should be count=1.
+secondary.no_frames	The phone started the cockpit stream but sent no video.	Phone side: Android Auto version or phone setting; restart AA; check the phone supports a cluster display.
+discovery.rewrite	The service list sent to the phone was rewritten to add the cockpit display.	success: cluster display advertised. failed: sent unchanged, so the phone never sees a cockpit: porting issue.
+discovery.metadata	Display metadata (id, type) added to a sink.	failed: unknown string layout in this build: porting issue.
+discovery.input_meta	Input metadata for the main display.	skipped disabled is normal.
+discovery.vconf_insets	No video config to put insets on.	Porting issue.
+video.config.add	A video config (resolution, fps, margins, DPI) was added for a sink.	The values the phone gets; compare with the expected window.
+video.insets	The insets (safe area) sent to the phone.	success is normal. clamped: insets were reduced to fit. too_long/failed: payload too big; insets not sent.
+video.viewing_distance	Viewing distance sent to the phone.	Information only.
+aap.version	Android Auto protocol minor version announced.	failed/skipped: the phone gets the stock version; cockpit features may be missing.
+aap.channel.open	A channel opened between phone and unit.	unresolved: channel not matched to a service.
+aap.setup	A video sink was set up by the phone (selected config).	For each role once per session.
+aap.setup.complete	Video setup finished.	result=0 is ok.
+aap.media_config	Media config for a sink.	secondary withheld_shared_renderer: the player route is used instead (normal).
+aap.codec_config	The phone sent codec config (SPS/PPS).	Should appear before the first cockpit frames.
+aap.config_response	Reply to the phone's video config.	result= and max_unacked= show what was agreed. unresolved: porting issue.
+aap.playback	The phone started or stopped a video stream.	secondary start/stop pairs per map session. previous_session_never_stopped: cleaned up a stuck session.
+aap.video_focus	Video focus for a sink (who shows video).	Information; follow with focus.* lines.
+aap.video_focus_request	The phone asked for video focus on the cockpit.	local_ack: answered by the hook without disturbing the main screen (normal).
+aap.frame	A video frame arrived.	measured_input_fps= is the phone's frame rate; forward_to_gal skipped is normal for the player route.
+aap.frame.framing	The frame's byte format (Annex B or not).	Only for decoding problems.
+aap.inbound.first	First message on a channel.	Information.
+aap.inbound.count	Messages on a channel so far.	Information.
+aap.inbound.secondary	A message on the cockpit channel.	Information.
+aap.msg	A protocol message (class, id).	Information; for debugging.
+aap.nav_msg	A navigation message from the phone.	Turn-by-turn data; used by the arrows and nav translation.
+aap.nav_status	The phone's navigation status message was hidden (hidenav).	Hidden on purpose so the car does not show its own route state.
+aap.unexpected	Unexpected messages on a channel were suppressed.	Many: phone and unit disagree on a channel; note the class.
+ack.open	The ack socket (player -> hook) was opened.	failed: the player can't tell the hook it rendered; frames stall.
+ack.client	The player connected to (or left) the ack socket.	connected once per player start.
+ack.thread	The ack reader thread started or stopped.	Information.
+ack.latency	Time from frame to the player's ack.	avg_ms over ~100 or unacked near window: the player is slow (decoder or CPU).
+ack.discard	Acks dropped because they no longer belong to a frame.	A few at session changes are normal.
+ack.presumed_dropped	Frames presumed lost, credits returned.	Many: the player is losing frames.
+ack.leak_released	Leaked credits released.	Many: the player stalled.
+ack.credit_returned	Credits returned to the phone without a render.	Normal around focus changes.
+ack.ring_full	The ack ring was full; acks dropped.	The player acks faster than the hook reads: rare.
+ack.fallback	No ack arrived in time; the hook acked by itself.	Player hung or not running: check stream-player.log.
+own.ack	Acks in own-decode mode.	Test mode only.
+own.ack.guard	Guard on the own-decode ack path.	Test mode only.
+own.decode	Own-decode had no payload.	Test mode only.
+stream.mode	Whether frames are streamed to the player.	enabled=1 in the shipped mode.
+stream.open	The stream socket for the player was opened.	failed socket_in_use: an old hook/player still runs: reboot. Other failures: errno.
+stream.client	The player connected to the stream.	connected per player start. withhold_cached_keyframe / await_phone_config: waiting for a fresh keyframe (normal).
+stream.bootstrap	A new playback session reset the stream state.	Normal at each map session.
+stream.codec_config	Codec config cached or extracted.	Should appear before frames.
+stream.idr	A keyframe (IDR) passed to the player.	since_last_ms large and a frozen map: the phone sends few keyframes.
+stream.keyframe	A keyframe was too big and dropped.	1080p on busy maps can hit this; use a smaller frame.
+stream.queue	The queue to the player overflowed; frames dropped until the next keyframe.	The player is too slow or stalled.
+stream.write	Writing to the player failed or no player was connected.	no_client: player not running (see player.*). timeout: player stopped reading.
+stream.sockbuf	Socket buffer sizes.	Information.
+stream.close	The stream closed.	Information.
+stream.timing	Every few seconds: input fps, ack fps, send times, unacked.	input_fps ~30 and ack_fps close to it = healthy. ack_fps much lower: player slow. eagain high: player not reading.
+idr.request	The hook asked the phone for a keyframe.	skipped too_soon or no_focus are normal.
+focus.controller	The focus controller started or stopped.	Information.
+focus.start	Focus control started (or fell back to legacy).	failed fallback=legacy: older behaviour is used.
+focus.setup	Focus control settings at start.	wait_kombi=1: the player starts only when the cockpit shows its map.
+focus.state	Focus state change (from -> to, reason).	The story of a session; read in order.
+focus.write	Focus mode written to the phone.	Information.
+focus.grant	Focus given to the cockpit stream.	Should follow kombi.ready.
+focus.hold_wait	Waiting before giving focus.	reason=kombi_not_ready: the cockpit has not shown its map view: switch the cockpit to the car's navigation map. no_video_listener: player not connected. player_given_up: too many failures this session. phone_requested_native: phone wants the main screen.
+focus.healthy	The stream ran fine for a while; failure count reset.	Information.
+focus.loss	The cockpit lost focus (player kept or stopped).	reason= tells why; failures= counts toward giving up.
+focus.player_given_up	Too many player failures; no more tries until the next session.	Check stream-player.log for the crash or decoder error.
+focus.playback_start	Playback start seen by focus control.	Information.
+focus.playback_stop	Playback stop seen by focus control.	Information.
+focus.session_end	The phone closed the channel.	Normal when the phone disconnects.
+focus.teardown	Focus control torn down.	Information.
+focus.yield	The yield file asked the hook to step back (another app on the cockpit).	result=return: back to normal after the file was removed or expired.
+focus.yield_cleared	A stale yield file was cleared at start.	Information.
+kombi.ready	The cockpit showed its map view; the player may start.	Missing with focus.hold_wait kombi_not_ready: the cockpit never showed the map.
+kombi.marker	Writing the cockpit-ready marker failed.	errno=; /tmp full?
+kombi.slog	Watching the system log for the cockpit map.	unavailable/read_failed: slog not readable; falls back.
+kombi.dmdt	The display manager was asked whether the cockpit map is up.	result= and detail= show what dmdt reported.
+kombi.wait	No way to see the cockpit state; the native map is kept.	no_source/no_thread: the cockpit-ready check can't run on this unit.
+player.spawn	The stream player was started.	failed binary_not_found / errno: the player binary is missing: reinstall.
+player.stop	The player was stopped (SIGTERM, then SIGKILL).	unreaped: zombie player; reboot.
+player.exit	The player exited (exit code, signal).	signal=11 or exit_code!=0: crash; read stream-player.log.
+player.supervisor	A hung player was killed (no acks for a long time).	Read stream-player.log for the last lines before the hang.
+player.orphan_check	Old players from an earlier hook were killed.	Information.
+player.display_restore	The cockpit display was restored after a player left it.	skipped causes are normal.
+views	Cockpit view insets (classic, large, sport) loaded.	The values per view; compare with the car.
+views.switch	The cockpit view changed; insets switched.	not_configured: no insets for that view: set GAL_SECONDARY_<VIEW>_INSETS.
+views.command	An unknown view command was received.	Check the green-menu or script that sent it.
+views.invalid	View insets out of range; not used.	Fix the GAL_ value.
+views.send	Sending new insets to the phone failed.	no_session: no phone connected.
+cluster.input	Cockpit input (keys) advertised to the phone.	failed or rejected: wheel keys won't reach the phone's cockpit map.
+cluster.input.binding	The phone asked to bind cockpit keys.	Information.
+cluster.input.msg	A cockpit input message.	Information.
+main.input.binding	The phone asked to bind main-screen keys.	Information.
+input.inject	A key injected from the input file.	failed: bad line in the input file.
+nav.rgd	Route guidance data written for the cockpit arrows.	enabled=0: off. write failed: /tmp problem.
+nav.step	A navigation step from the phone.	Information.
+nav.translate	Phone navigation translated for the car's cluster.	dropped nothing_usable: the phone sent no turn data.
+fix.hide_nav_status	Whether the phone's nav status is hidden.	Information.
+off_file	A CLUSTERMAP_OFF file on a card or USB stick switched the map off for this connection: Android Auto runs as stock.	Remove the file (path= says where) to have the map back.
+boot_mode	The unit's boot mode from /dev/ooc/startup, logged at each gal start ("normal" on a normal start). Information only for now.	Anything other than normal: say which train and when.

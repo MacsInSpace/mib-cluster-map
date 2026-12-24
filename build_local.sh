@@ -55,6 +55,9 @@ build_hook() {
         $A/src/alt111_video.c $A/src/alt111_resync.c carplay/carplay_launcher.c \
         -Wl,-soname,libcarplay_cluster.so -lsocket -o build/libcarplay_cluster.so
     $P-strip --strip-debug build/libcarplay_cluster.so
+    # CarPlay cover art (CLUSTERMAP_CARPLAY_COVER): a program of its own.
+    sh carplay/cover/build.sh $P-gcc build/carplay_cover
+    $P-strip -s build/carplay_cover
     $P-gcc -O2 -Wall -Wextra -I./src tools/profile_check.c src/profile_table.c -o build/profile_check
     $P-strip -s build/profile_check
     # The hardware decoder check (green menu, ClusterMapSupport).
@@ -152,6 +155,9 @@ build_java() {
   trap 'rm -f "$ROOT/tools/StripFrames.class" "$ROOT/tools/StripFrames\$1.class"' EXIT
   "$ROOT/java/wheelzoom/build.sh" "$ROOT/build"
   "$ROOT/java/navasiazoom/build.sh" "$ROOT/build"
+  # The same for the VW navigation's cockpit map (Skoda P4526):
+  # tests/vwwheelzoom_check.sh checks it against that train's lsd.jar.
+  "$ROOT/java/vwwheelzoom/build.sh" "$ROOT/build"
   # The AU57x cockpit map view for the CarPlay map and the HUD turn arrows
   # (java/gfxkeep): tests/gfxkeep_logic_test.sh and tests/rgd_bridge_test.sh
   # run it against stand-ins of the stock classes.
@@ -176,6 +182,8 @@ build_java() {
     { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
   # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
   # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
+  LC_ALL=C "$ROOT/tests/vwwheelzoom_logic_test.sh" "$ROOT/build/ClusterMapVWWheelZoom.jar" >/dev/null 2>&1 ||
+    { echo "REJECTED: tests/vwwheelzoom_logic_test.sh failed"; exit 1; }
   for t in wheelzoom wheelkeys mediatext telkey carkey; do
     LC_ALL=C "$ROOT/tests/${t}_logic_test.sh" "$ROOT/build/ClusterMapWheelZoom.jar" >/dev/null 2>&1 ||
       { echo "REJECTED: tests/${t}_logic_test.sh failed"; exit 1; }
@@ -198,8 +206,8 @@ package() {
   # from a decoder that fails (#94: 44 of 62656 bytes reached the decoder).
   wc -c < "$ROOT/tools/nvprobe/clip_800x480.h264" | tr -d ' ' > "$D/hwcheck/clip_800x480.size"
   mkdir -p "$D/carplay"
-  cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
-  cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
+  cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/build/carplay_cover" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
+  cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapVWWheelZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
   cp "$ROOT/thirdparty/mhi2_altscreen_carplay/LICENSE" "$D/carplay/mhi2_altscreen_carplay.LICENSE"
   # The install scripts treat their own folder as the package root.
   cp "$ROOT"/scripts/enable_hook.sh "$ROOT"/scripts/disable_hook.sh "$ROOT"/scripts/collect_logs.sh \
@@ -216,9 +224,14 @@ package() {
   done
   cp "$ROOT/scripts/lib_app_mount.sh" "$ROOT/scripts/hook_status.sh" "$ROOT/scripts/lib_resolve_hook_log.sh" \
      "$ROOT/scripts/lib_unit.sh" "$ROOT/scripts/window_fix.sh" \
-     "$ROOT/scripts/lib_cluster_frame.sh" "$ROOT/scripts/full_frame.sh" "$ROOT/scripts/menu_switch.sh" \
-     "$ROOT/scripts/lib_keep_settings.sh" "$ROOT/scripts/unit_probe.sh" "$D/scripts/"
+     "$ROOT/scripts/lib_cluster_frame.sh" "$ROOT/scripts/full_frame.sh" "$ROOT/scripts/menu_switch.sh" "$ROOT/scripts/soft_restart.sh" \
+     "$ROOT/scripts/lib_keep_settings.sh" "$ROOT/scripts/unit_probe.sh" "$ROOT/scripts/lib_settings_app.sh" "$D/scripts/"
   cp "$ROOT"/greenmenu/GEM/*.sh "$D/GEM/"
+  # The settings page (mib-settings), only when its build folder is given: installed by the
+  # green menu switch alone, never by the installer.
+  if [ -n "${MIBSETTINGS_BUILD:-}" ]; then
+    sh "$ROOT/tools/add_settings_app.sh" "$D" "$MIBSETTINGS_BUILD" || exit 1
+  fi
   cp "$ROOT/greenmenu/cluster-map.esd" "$S/Custom/GreenMenu/"
   # Software-update route: the same screen, copied to the unit by the update
   # itself, plus the final script that runs the installer.
@@ -255,6 +268,8 @@ package() {
   # Faults that reached a release once must not come back (docs/Development.md, "Settled parts").
   sh "$ROOT/tests/regression_guards.sh" || { echo "REJECTED: a regression guard failed"; exit 1; }
   sh "$ROOT/tests/profile_check_test.sh" >/dev/null || { echo "REJECTED: tests/profile_check_test.sh failed"; exit 1; }
+  # Every event= log line has a meaning in docs/log_meanings.tsv and docs/Logs.md is current.
+  sh "$ROOT/tests/log_dictionary_test.sh" || { echo "REJECTED: tests/log_dictionary_test.sh failed"; exit 1; }
   sh "$ROOT/tests/cluster_frame_test.sh" >/dev/null || { echo "REJECTED: tests/cluster_frame_test.sh failed"; exit 1; }
   cc -O1 -I "$ROOT/src" "$ROOT/tests/hd_frame_insets_test.c" -o "$ROOT/build/hd_frame_insets_test" &&
      "$ROOT/build/hd_frame_insets_test" >/dev/null || { echo "REJECTED: tests/hd_frame_insets_test.c failed"; exit 1; }
@@ -262,9 +277,10 @@ package() {
      "$ROOT/build/nav_rgd_test" >/dev/null || { echo "REJECTED: tests/nav_rgd_test.c failed"; exit 1; }
   cc -O1 -I "$ROOT/src" -DFC_YIELD_TEST "$ROOT/tests/fc_yield_test.c" "$ROOT/src/fc_yield.c" -o "$ROOT/build/fc_yield_test" &&
      "$ROOT/build/fc_yield_test" >/dev/null || { echo "REJECTED: tests/fc_yield_test.c failed"; exit 1; }
+  bash "$ROOT/tests/carplay_cover_test.sh" >/dev/null 2>&1 || { echo "REJECTED: tests/carplay_cover_test.sh failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
-  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
+  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/carplay_cover carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
   # The zip goes beside sdcard/, not into it: sdcard/ is what owners copy.

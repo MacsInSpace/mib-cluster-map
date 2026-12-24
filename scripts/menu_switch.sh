@@ -5,8 +5,12 @@
 # the next install from a card keeps it unless the card's file says otherwise.
 #
 #   menu_switch.sh KEY VALUE WHEN "what it is, as a sentence"
-# WHEN: phone  = read by the player, counts from the next phone connection
-#       reboot = read by gal at its start, counts after a reboot
+# WHEN: phone  = read by gal (the hook) or the player when the phone connects:
+#                gal ends when the phone (or wireless adapter) goes and starts
+#                again with the next one, reading the settings again (seen on
+#                every car's log: a new gal pid per connection, #312's frame
+#                size changed in the same boot). No reboot needed.
+#       reboot = read by a process that runs the whole time (CarPlay, the HMI)
 #       now    = read again by the HMI as soon as it changes (wheel keys,
 #                media text)
 # Exit 0: switched. 3: nothing to change. Anything else: failed.
@@ -102,6 +106,7 @@ if [ "$WHEN" = reboot ]; then
 elif [ "$WHEN" = now ]; then
     echo "Counts within a few seconds, no reboot needed."
 else
-    echo "Reconnect the phone: unplug it and plug it in again."
+    echo "Reconnect the phone: unplug it and plug it in again (or the wireless"
+    echo "adapter). Or: ClusterMapOptions > Restart the cluster map now."
 fi
 exit 0
