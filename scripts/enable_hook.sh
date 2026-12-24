@@ -834,9 +834,27 @@ if frame_hd_ok "$MAP_W" "$MAP_H" 1280 720; then PIC_FITS="$PIC_FITS 720p"; fi
 PIC_DEC=`sed -n 's/^GAL_PLAYER_DECODER=\([a-z]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
 if [ "$PIC_DEC" = auto ] && train_has "$PROFILES" "$TRAIN" hwdecode; then PIC_DEC=hw; fi
 if [ "$PIC_DEC" = hw ] && frame_hd_ok "$MAP_W" "$MAP_H" 1920 1080; then PIC_FITS="$PIC_FITS 1080p"; fi
+# What this unit has, for the settings page: it hides the rows that can't work
+# here (CLUSTERMAP_HAS, "needs" in mib-settings' mib-cluster-map.msd).
+#   hwdecode  the unit's decoder is known to work on this train, or is set
+#   arrows    the turn-arrows jar works on this train
+#   carplay   this unit's CarPlay library is one the map knows (also when the
+#             owner switched the CarPlay map off: the row must stay)
+#   insets    insets per cockpit view are set
+HAS=
+if [ "$PIC_DEC" = hw ] || train_has "$PROFILES" "$TRAIN" hwdecode; then HAS="$HAS hwdecode"; fi
+if train_has "$PROFILES" "$TRAIN" arrows; then HAS="$HAS arrows"; fi
+if [ "$AIRPLAY_ALLOWED" -eq 1 ]; then HAS="$HAS carplay"; fi
+if grep '^GAL_SECONDARY_LARGE_INSETS=[0-9]' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" >/dev/null 2>&1 ||
+   grep '^GAL_SECONDARY_SPORT_INSETS=[0-9]' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" >/dev/null 2>&1; then
+    HAS="$HAS insets"
+fi
+HAS=${HAS# }
 if sed -e '/^[ 	]*CLUSTERMAP_PICTURE[ 	]*=/d' -e '/^[ 	]*CLUSTERMAP_PICTURE_FITS[ 	]*=/d' \
+        -e '/^[ 	]*CLUSTERMAP_HAS[ 	]*=/d' \
         "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" 2>/dev/null &&
-   { echo "CLUSTERMAP_PICTURE=$PIC"; echo "CLUSTERMAP_PICTURE_FITS=$PIC_FITS"; } >> "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+   { echo "CLUSTERMAP_PICTURE=$PIC"; echo "CLUSTERMAP_PICTURE_FITS=$PIC_FITS"
+     echo "CLUSTERMAP_HAS=$HAS"; } >> "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
    mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
     echo "Picture sizes this car can use (settings page): $PIC_FITS; now $PIC."
 else

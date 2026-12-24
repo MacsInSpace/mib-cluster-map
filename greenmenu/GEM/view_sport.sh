@@ -11,5 +11,6 @@ if grep -q '^GAL_SECONDARY_LARGE_INSETS=[0-9]' "$CONF" 2>/dev/null ||
 else
     echo "Map insets per view are off: set GAL_SECONDARY_LARGE_INSETS or"
     echo "GAL_SECONDARY_SPORT_INSETS in gal_dualscreen.conf and install again."
+    echo "Nothing was changed: no insets per view are set."
 fi
 exit 0

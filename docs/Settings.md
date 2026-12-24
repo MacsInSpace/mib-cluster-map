@@ -49,14 +49,36 @@ what was kept. `CLUSTERMAP_KEEP_SETTINGS=0` installs only what the card says:
 use it once if a setting from an older release keeps coming back. Settings
 from before v1.1.1-beta19 are not carried over. Uninstall forgets them.
 
-**The green menu** (hold MENU > `Testmode` > `Green Developer Menu` >
-`ClusterMap`) has switches for the common ones, with no SD card needed:
+## Three places to change a setting
 
-| Screen | Switches |
+| Where | Good for |
 |---|---|
-| `ClusterMapPicture` | Sharper map (`CLUSTERMAP_FULL_FRAME`), light / dark / headlights (`GAL_SECONDARY_UI_THEME`) |
-| `ClusterMapOptions` | Hardware decoder (`GAL_PLAYER_DECODER`), keep the phone's map, cluster map off/on (`GAL_DUALSCREEN_ENABLE`) |
-| `ClusterMapSupport` | Turn arrows, hardware decoder check, performance figures in the log |
+| [The page on the car's screen](SettingsPage.md) | The common settings, by touch. Off until you switch it on; not on every car |
+| [The green menu](#the-green-menu) | The common settings on every car, and the Audi A6/A7 button and media extras |
+| The file on the card (above) | Everything on this page |
+
+All three change the same settings, and all are kept at the next install.
+
+### The green menu
+
+Hold MENU > `Testmode` > `Green Developer Menu` > `ClusterMap`. No editing
+needed. Most switches count when the phone connects again; the menu line says
+when it needs more.
+
+| Screen | What it has |
+|---|---|
+| `ClusterMap` | Status check, install, save logs, uninstall |
+| `ClusterMapPicture` | Sharper map (`CLUSTERMAP_FULL_FRAME`), sharpest 720p / 1080p, light / dark / headlights (`GAL_SECONDARY_UI_THEME`) |
+| `ClusterMapOptions` | Hardware decoder (`GAL_PLAYER_DECODER`), keep the phone's map (`GAL_PLAYER_REASSERT`), cluster map off/on (`GAL_DUALSCREEN_ENABLE`), CarPlay map off/on (`CLUSTERMAP_CARPLAY`), **the [settings page](SettingsPage.md) on/off**, restart the cluster map now |
+| `ClusterMapSupport` | Collect files for porting, switch to turn arrows, hardware decoder check, performance figures in the log, map insets per cockpit view |
+| `ClusterMapWheelKeys` | A6/A7: [wheel buttons](#wheel-keys) as next / previous song |
+| `ClusterMapMediaText` | A6/A7: [song and radio text](#media-text) on the cockpit |
+| `ClusterMapTelKey` | A6/A7: [TEL button](#tel-key) opens CarPlay / Android Auto |
+| `ClusterMapCalls` | A6/A7: [CarPlay calls](#carplay-calls) |
+| `ClusterMapHeaterKey` | A6/A7: [hold RADIO](#heater-key) for the auxiliary heater |
+| `ClusterMapCarKey` | A6/A7: [hold CAR](#car-key) to raise / lower the car |
+
+## Every setting
 
 Click a setting below to open it.
 
@@ -65,7 +87,7 @@ Click a setting below to open it.
 - [3. Picture and decoder](#3-picture-and-decoder)
 - [4. Android Auto extras: turn info, music, keeping the map during a route](#4-android-auto-extras-turn-info-music-keeping-the-map-during-a-route)
 - [5. CarPlay map](#5-carplay-map)
-- [6. Audi A6/A7 C7.5 CarPlay extras](#6-audi-a6a7-c75-carplay-extras)
+- [6. Audi A6/A7 C7.5 CarPlay extras](#6-audi-a6a7-c75-carplay-extras): wheel zoom, wheel keys, media text, calls, TEL, CAR and RADIO buttons
 - [7. Logs](#7-logs)
 - [8. Porting and developer settings](#8-porting-and-developer-settings)
 - [Values owners have settled on](Install.md#settings-owners-have-settled-on)
@@ -79,7 +101,7 @@ Click a setting below to open it.
 Auto works as before, with no map in the cockpit. Use it to compare with
 stock without uninstalling, or if a wireless Android Auto adapter stops
 working with the map (#101). Also in the green menu: `ClusterMapOptions` >
-Cluster map OFF / ON (reboot after).
+Cluster map OFF / ON (reconnect the phone after).
 
 </details>
 
@@ -665,6 +687,120 @@ coffee-coco (#170), car-tested on one RS7.
 
 </details>
 
+<details>
+<summary><code>GAL_NAV_RGD_STATE</code>, <code>CLUSTERMAP_RGD_PATH</code>, <code>CLUSTERMAP_RGD_SIDESTREETS</code>: Android Auto turn arrows on the HUD (shipped: off)</summary>
+
+`GAL_NAV_RGD_STATE=1` shows the phone's next turn on the factory HUD and in
+the cockpit, with the distance and the bar counting down (#215). Install
+again and reboot. The other two are for testing when asked: `_PATH=direct`
+writes to the HUD directly, `_SIDESTREETS=0` leaves out the side streets.
+
+</details>
+
+The settings below come with the wheel zoom above, for `K3663`. Each has its
+own green menu screen that switches it without a reboot; a change in the file
+needs an install.
+
+<a id="wheel-keys"></a>
+<details>
+<summary><code>CLUSTERMAP_WHEEL_KEYS</code>, <code>_NEXT</code>, <code>_PREV</code>, <code>_DOUBLE_NEXT</code>, <code>_DOUBLE_PREV</code>: wheel buttons as next / previous song (shipped: <code>auto</code>)</summary>
+
+`remap`: the voice button is next song (hold: fast forward), the nav-info
+button is previous (hold: rewind). `log` leaves the buttons as stock and
+writes their numbers to a log. `0` is stock. `auto` is `remap` on `K3663`.
+
+- `_NEXT` (140001) and `_PREV` (40961): which buttons, by number; `0` leaves
+  that one stock.
+- `_DOUBLE_NEXT` and `_DOUBLE_PREV` (both `1`): a double tap does the
+  button's own job (Siri; repeat the last announcement).
+
+Confirmed with CarPlay on three cars (#171, #254, #258). Android Auto is
+untested.
+
+</details>
+
+<a id="media-text"></a>
+<details>
+<summary><code>CLUSTERMAP_MEDIA_TEXT_TAB</code>, <code>_ROWS</code>, <code>_HEADER</code>: song title on the cockpit's media screen (shipped: <code>auto</code>)</summary>
+
+While CarPlay or Android Auto plays: `_TAB` puts the title in the orange
+Media tab, `_ROWS` drops "Track:", "Artist:" and "Album:", `_HEADER` hides
+the "Apple CarPlay" line. `auto` is on for `K3663`; `0` is stock.
+
+</details>
+
+<details>
+<summary><code>CLUSTERMAP_MEDIA_TEXT_FORMAT</code>, <code>_RADIO</code>, <code>_SCROLL</code>, <code>_STEP</code>, <code>_WIDTH</code>, <code>_ICON</code>, <code>_CASE</code>: how the tab's text looks</summary>
+
+| Setting | Values | Default |
+|---|---|---|
+| `_FORMAT` | `title`, or `artist_title` for "Artist - Title" | `title` |
+| `_RADIO` | `1`: the radio tab shows "Station: Artist - Title" when the station sends it | `0` |
+| `_SCROLL` | `0` never, `once` per new text, `loop` | `0` |
+| `_STEP` | scroll by `char` or `word` | `char` |
+| `_WIDTH` | characters the tab holds, 8 to 80; says when scrolling stops | `24` |
+| `_ICON` | `118` media, `91` player, `106` music file, `0` none | `118` |
+| `_CASE` | `1`: names sent all in capitals show in title case | `1` |
+
+The last five apply to `artist_title` and the radio tab, except `_ICON`,
+which is for `artist_title` only.
+
+</details>
+
+<a id="carplay-calls"></a>
+<details>
+<summary><code>CLUSTERMAP_CALL_LOG</code>, <code>CLUSTERMAP_MEDIA_TEXT_CALL</code>, <code>CLUSTERMAP_AUDIO_FIX</code>: CarPlay calls (shipped: off)</summary>
+
+`CLUSTERMAP_CALL_LOG=1` follows CarPlay's call state. With the wheel keys on,
+the voice button then answers and hangs up, and the nav-info button refuses
+or hangs up. The other two need it on:
+
+- `CLUSTERMAP_MEDIA_TEXT_CALL=1`: caller, number and call time on the cockpit.
+- `CLUSTERMAP_AUDIO_FIX=1`: puts CarPlay's music back on the speakers when a
+  call leaves it silent.
+
+Switching it off counts after a reboot. The log keeps only the last three
+digits of a number, and no names.
+
+</details>
+
+<a id="tel-key"></a>
+<details>
+<summary><code>CLUSTERMAP_TEL_KEY</code>, <code>_LED</code>, <code>_PLAY</code>: the TEL button opens CarPlay / Android Auto (shipped: <code>auto</code>)</summary>
+
+`smartphone`: TEL opens the phone's screen instead of the "phone is in
+CarPlay mode" note. `log` only records button presses, `0` is stock. `auto`
+is `smartphone` on `K3663`.
+
+- `_LED`: `any` (default) lights TEL whenever the phone's screen is up, `1`
+  only when TEL opened it, `0` leaves the lights as stock.
+- `_PLAY=1`: TEL also starts CarPlay's music. Needs `CLUSTERMAP_CALL_LOG=1`.
+
+</details>
+
+<a id="car-key"></a>
+<details>
+<summary><code>CLUSTERMAP_CAR_KEY</code>, <code>_HOLD_MS</code>, <code>_POPUP</code>, <code>_FLASH</code>: hold CAR to raise / lower the car (shipped: off)</summary>
+
+For air suspension. `lift`: holding CAR presses the Car menu's raise / lower
+button, only while the car offers it; the suspension keeps its own limits. A
+short press is stock. `log` only records. `_HOLD_MS` is how long to hold (1500), `_POPUP`
+the banner and `_FLASH` the flashing CAR light (both on with `lift`). Tested
+on one A7.
+
+</details>
+
+<a id="heater-key"></a>
+<details>
+<summary><code>CLUSTERMAP_HEATER_KEY</code>, <code>_HOLD_MS</code>, <code>_POPUP</code>: hold RADIO for the auxiliary heater (shipped: off)</summary>
+
+`toggle`: holding RADIO switches the heater on or off, as the joker button
+would; its run time is the one set in the Car menu. A short press is stock.
+`log` only records. `_HOLD_MS` is how long to hold (1500), `_POPUP` the banner (on). Tested
+on one A7.
+
+</details>
+
 ## 7. Logs
 
 <details>
@@ -720,6 +856,10 @@ stays).
 
 <details>
 <summary>Section 9 of the file: leave as shipped</summary>
+
+`CLUSTERMAP_PICTURE`, `CLUSTERMAP_PICTURE_FITS` and `CLUSTERMAP_HAS` are only
+in the file on the unit: the installer writes them for the
+[settings page](SettingsPage.md) at each install.
 
 The last section of `gal_dualscreen.conf` wires the hook and player
 together: display ids and contexts, the stream size the installer writes

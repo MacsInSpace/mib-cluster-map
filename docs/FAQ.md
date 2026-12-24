@@ -448,7 +448,7 @@ adapter) and plug it in again.
   map, turn arrows, full trace).
 
 **Restart the cluster map now** (test, green menu `ClusterMapOptions`, and
-the settings page) does the reconnect for you when unplugging isn't handy:
+the [settings page](SettingsPage.md)) does the reconnect for you when unplugging isn't handy:
 Android Auto drops and comes back in about 10 seconds. The unit allows only
 a few in a row, so it works at most 3 times per boot.
 

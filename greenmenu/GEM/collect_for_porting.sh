@@ -137,4 +137,10 @@ fi
 echo "Saved to: $OUT"
 echo "These are Volkswagen/Harman firmware files. Do not post them publicly."
 echo "See docs/Install.md, "Getting your unit added", for what to do with them."
+# last line: the settings page shows only this one
+if [ "$FAILED_N" -eq 0 ]; then
+    echo "Files for porting: saved on the card."
+else
+    echo "Files for porting: INCOMPLETE, $FAILED_N not copied (is the card full?)."
+fi
 exit 0

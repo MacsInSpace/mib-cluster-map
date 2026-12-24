@@ -148,6 +148,15 @@ LEFT=`grep -v -x -F -f /tmp/files0 /tmp/files4 | $T/tr '\n' ' '`
 echo "LEFT ${LEFT:-nothing}"
 # and an install after an uninstall
 run_update back; expect back CLUSTERMAP_INSTALL_OK
+# 4a. what the settings page hides its rows by: one CLUSTERMAP_HAS line, known words only
+HC=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
+if [ -f $HC ]; then
+    HN=`grep '^CLUSTERMAP_HAS=' $HC | wc -l | sed 's/ //g'`
+    HV=`sed -n 's/^CLUSTERMAP_HAS=//p' $HC`
+    HB=
+    for w in $HV; do case $w in hwdecode|arrows|carplay|insets) ;; *) HB="$HB $w" ;; esac; done
+    if [ "$HN" = 1 ] && [ -z "$HB" ]; then res facts.line PASS "$HV"; else res facts.line FAIL "lines=$HN unknown=$HB"; fi
+fi
 # 4b. the settings page's picture writer, from the unit's own copy (mib-settings' mset.sh
 # runs it as "writer KEY VALUE"): every size the installer listed as fitting is written
 # and reads back; 1080p may be refused while the decoder is software, and must say so.

@@ -135,7 +135,8 @@ step-by-step for porting your own car.
 | [FAQ](docs/FAQ.md) | Supported cars, updating, common problems, what it can and cannot do |
 | [Features](docs/Features.md) | Every feature asked for: available, on the to-do list, not possible, not planned |
 | [Install guide](docs/Install.md) | Install routes, the menu, settings, logs, safety and recovery, getting your unit added |
-| [Settings](docs/Settings.md) | Every setting, why it exists, and when to change it |
+| [Settings](docs/Settings.md) | Every setting, why it exists, and when to change it; the green menu |
+| [Settings page](docs/SettingsPage.md) | The page on the car's own screen (test): switching it on, which cars |
 | [CarPlay](docs/CarPlay.md) | The CarPlay map: design, status, testing |
 | [Development](docs/Development.md) | How it works, what was learned, adding a firmware, building |
 | [Native wireless](docs/research/wireless.md) | Why the unit itself won't do wireless Android Auto or CarPlay (2.4 GHz only), and the tests |
