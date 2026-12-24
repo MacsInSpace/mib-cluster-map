@@ -444,10 +444,12 @@ adapter) and plug it in again.
   (sharper, 720p, 1080p), decoder, keep the phone's map, start-up splash.
 - **Reboot:** the CarPlay map and CarPlay calls (they live in programs that
   run the whole time), and the settings page itself.
-- **Install again:** anything that adds or removes a file on the unit (route
-  map, turn arrows, full trace).
+- **Install again:** turn info, music info and album covers, which add or
+  remove files on the unit. The [settings page](SettingsPage.md) does this
+  itself for its own rows (CarPlay map, route map, turn arrows): it takes up
+  to a minute, then asks for a reboot.
 
-**Restart the cluster map now** (test, green menu `ClusterMapOptions`, and
+**Restart the cluster map now** (test, green menu `ClusterMapAndroidAuto`, and
 the [settings page](SettingsPage.md)) does the reconnect for you when unplugging isn't handy:
 Android Auto drops and comes back in about 10 seconds. The unit allows only
 a few in a row, so it works at most 3 times per boot.
@@ -499,7 +501,7 @@ By default Android Auto sends 800×480, decoded in software at up to 30
 pictures a second.
 
 - **Hardware decoder** (`GAL_PLAYER_DECODER=hw`, or **Hardware decoder ON**
-  in `ClusterMapOptions`): the same picture at about a third of the
+  in `ClusterMapAndroidAuto`): the same picture at about a third of the
   processor time. On by default on `P4521`, `K4525` and the Audi A3 8V
   `P5089`. Elsewhere, run **Hardware decoder check** in `ClusterMapSupport`
   first and report what it says.
@@ -588,7 +590,7 @@ Android Auto adapters stop working when the car offers a second display: with
 a SmartBox-D824 the centre screen stayed black (#101). What fixed it there:
 in Android Auto's developer settings on the phone, allow only the 800x480
 video resolution. Otherwise use a cable, or switch the cockpit map off (green
-menu, `ClusterMapOptions` > **Cluster map OFF**) to have Android Auto as
+menu, `ClusterMapAndroidAuto` > **Android Auto map OFF**) to have Android Auto as
 before. AAWireless (including TWO) and a Motorola MA1 are reported working.
 
 **A wireless CarPlay adapter that stops working after the install** (#196,
@@ -686,7 +688,7 @@ Track info goes to the cockpit's own media page instead (see
   cockpit whatever the centre screen showed (#129, #40), until Waze 5.28
   (beta, November 2026): on kronk78's e-Golf and Tiguan it now switches
   with the headlights (#239). Older Waze versions stay dark. The green menu can
-  force light or dark (`ClusterMapPicture`).
+  force light or dark (`ClusterMapAndroidAuto`).
 - **The car's own overlays**: lines the cockpit draws over its map, such as
   the street name bar on an Audi A6/A7, stay there (#126). Raise the bottom
   inset so the app keeps that strip clear.
@@ -725,8 +727,8 @@ them on to the iPhone.
 <details>
 <summary><a id="switch-map"></a><b>Can I switch between the phone's map and the car's own map?</b></summary>
 
-- **Now:** green menu > `ClusterMap` > `ClusterMapOptions` > **Cluster map
-  OFF** (and ON), then reconnect the phone ([no reboot needed](#no-reboot)). Uninstalling puts the
+- **Now:** green menu > `ClusterMap` > `ClusterMapAndroidAuto` > **Android
+  Auto map OFF** (and ON), then reconnect the phone ([no reboot needed](#no-reboot)). Uninstalling puts the
   car's map back for good (#153).
 - **On the to-do list:** a switch without the green menu, from the steering
   wheel or the car's menu (#183, #23, discussion #166). The buttons differ
@@ -741,7 +743,7 @@ Android Auto is never told which view the cockpit is showing, so it draws
 the same picture in every view, laid out for one set of insets (#192,
 #198). Since v1.2.13 you can give each view its own insets
 (`GAL_SECONDARY_LARGE_INSETS`, `GAL_SECONDARY_SPORT_INSETS`, opt-in) and
-pick the view from the green menu (`ClusterMapSupport` > 7, 8 or 9): see
+pick the view from the green menu (`ClusterMapAndroidAuto` > 15, 16 or 17): see
 [Settings](Settings.md#2-android-auto-map-size-and-position). On the A3 8V
 `P5089`, `CLUSTERMAP_VC_VIEW_SYNC=1` (v1.2.21, by kashavsehra, opt-in) follows
 the cockpit's own VIEW button by itself (#253); other cars still use the menu.

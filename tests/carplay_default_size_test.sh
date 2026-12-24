@@ -3,7 +3,7 @@
 # cpframe130 default (SEAT P4709, 1010x376) and everything that keeps it off.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; FAILS=0
-{ echo '. "$ROOT/scripts/lib_unit.sh"; PROFILES=$ROOT/config/profiles.conf; CARPLAY_OK=1'
+{ echo '. "$ROOT/scripts/lib_unit.sh"; . "$ROOT/scripts/lib_carplay_view.sh"; PROFILES=$ROOT/config/profiles.conf; CARPLAY_OK=1'
   sed -n '/^CP_DEFAULT=0/,/^# CLUSTERMAP_CARPLAY_RECENTER=1/p' "$ROOT/scripts/enable_hook.sh"; } > "$T/block.sh"
 mkdir -p "$T/app/root"; export ROOT
 # check <train> <window w> <window h> <margin h> <setting or ""> <frame x y w h>
