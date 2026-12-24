@@ -5,19 +5,21 @@ possible. What you send back becomes built-in places for your car, and
 tells us whether your unit's firmware works. It takes one install and a
 short drive.
 
-Every install adds the features' files (`ClusterMapStart.jar`,
-`ClusterMapSpeed.jar`); nothing changes until you switch a feature on in the
-green menu. `update_result.txt` on the card says whether your unit's
-interface was checked against them; if not, it is a try. If Android Auto
-stops working after the install, uninstall (green menu > ClusterMap > 4)
-and tell us your train (first line of `update_result.txt`).
+The install adds the speed badge's files (`ClusterMapStart.jar`,
+`ClusterMapSpeed.jar`) only once the badge is switched on, and only on a
+unit whose interface they were checked against; `update_result.txt` on the
+card says which. If Android Auto stops working after the install, uninstall
+(green menu > ClusterMap > 4) and tell us your train (first line of
+`update_result.txt`).
 
 ## 1. Install
 
-1. Copy the package to the SD card as usual and install it (see
+1. Switch the badge on: green menu > ClusterMap > ClusterMapSpeed > **1**
+   (or set `CLUSTERMAP_SPEED_BADGE=1` in the card's `gal_dualscreen.conf`).
+2. Copy the package to the SD card as usual and install it (see
    [Install.md](Install.md)). Reboot.
-2. Read `update_result.txt` on the card: the `Own features:` line says
-   "added" (checked) or "added to TRY".
+3. Read `update_result.txt` on the card: the `Own features:` line says
+   "added", or why not.
 
 ## 2. Speed badge
 
@@ -35,8 +37,8 @@ Green menu > ClusterMap > **ClusterMapSpeed**:
 | 14 | Status and the log's last lines |
 
 1. Choose **1** or **2** with the phone connected and the map on the
-   cockpit: the badge shows within a few seconds, and the other entries
-   count at once too. No reboot needed. With Audi's hardware decoder, 1 and
+   cockpit: once the install above has added the jars, the badge shows
+   within a few seconds, and the other entries count at once too. With Audi's hardware decoder, 1 and
    2 also switch it to drawing into memory (`GAL_PLAYER_NVSS_DIRECT=0`),
    without which the badge cannot be drawn; only when that changes does
    the badge wait for the next phone connection (unplug, plug in again).

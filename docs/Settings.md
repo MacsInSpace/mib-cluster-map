@@ -152,18 +152,18 @@ navigation's; the log says which.
 
 The speed comes through the package's own `ClusterMapSpeed.jar`, started by
 `ClusterMapStart.jar` (one stock Android Auto class, as stock otherwise).
-Every install adds both, so switching the badge on in the green menu needs
-no install; the jar does nothing while the setting is off. Interfaces
-(`lsd.jxe`) they were checked against: **A6/A7 C7.5 K3663** (car-tested),
+The install adds both only while `CLUSTERMAP_SPEED_BADGE=1`: switch the
+badge on in the green menu (or set the line on the card), then install and
+reboot once; with it off, an install takes them out again. Only on the
+interfaces (`lsd.jxe`) they were checked against, the ones that have the
+stock class: **A6/A7 C7.5 K3663** (car-tested),
 A6 C7.5 P3634, US AU57x K3341, CN AU57x K1006, AUG22 K3346 and P3241
 (A3/Q2), AU62x K3331, AU276
 P5088, AU37x P5089, AU43x P5098; more as owners' firmware is checked. VW,
-Skoda and SEAT units load them but nothing starts yet (their HMI has no
-such Audi class). On
-any other unit (other Audis, VW, Skoda, SEAT) the install says it is a try:
-the stock Android Auto class they start from may differ there, which at
-worst stops Android Auto until the package is uninstalled. Logs from such a
-try (green menu > Save logs) let the firmware be added; what to send is in
+Skoda, SEAT and the older Audi firmwares have no such class, and any other
+build is skipped: `update_result.txt` says why. Sending the unit's
+`lsd.jxe` size and train (green menu > Save logs) lets a build be added;
+what to send is in
 [Testers.md](Testers.md). The speed is the car's own speed where the car sends it (the data
 the MMI gives Audi's tablets), else the navigation's (true speed, in 2 km/h
 steps, about once a second, a little under the needle); `0` whenever the car
