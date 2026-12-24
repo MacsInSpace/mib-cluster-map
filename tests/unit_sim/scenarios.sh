@@ -300,7 +300,16 @@ expect cover_oldjar "CarPlay cover art: not installed"
 gone cover_oldjar.absent
 jars "a build with CarPlayCover.class"
 run_update cover; expect cover CLUSTERMAP_INSTALL_OK
-if [ -n "$CPWH" ] && grep -q CarPlayCover /mnt/app/eso/hmi/lsd/jars/VCAndroidAuto*.jar 2>/dev/null; then
+# Only a jar lsd.sh starts counts: one that is just lying there shows nothing
+# (a unit with its owner's own older jar loaded keeps that one).
+CVJ=/mnt/app/eso/hmi/lsd; CVLOADED=; CVDISK=
+for j in VCAndroidAuto.jar VCAndroidAutoMusic.jar VCAndroidAutoTurns.jar; do
+    grep -q CarPlayCover $CVJ/jars/$j 2>/dev/null || continue
+    CVDISK="$CVDISK $j"
+    if grep -v '^[ 	]*#' $CVJ/lsd.sh | grep -q "lsd/jars/$j"; then CVLOADED="$CVLOADED $j"; fi
+done
+echo "cover: jars with CarPlayCover on the unit:${CVDISK:- none}; loaded:${CVLOADED:- none}"
+if [ -n "$CPWH" ] && [ -n "$CVLOADED" ]; then
     expect cover "CarPlay cover art: on"
     if [ -x $COVER_BIN ] && $T/cmp -s $PKG/carplay/carplay_cover $COVER_BIN; then res cover.installed PASS -
     else res cover.installed FAIL "carplay_cover missing or not the card's"; fi
