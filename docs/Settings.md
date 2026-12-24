@@ -559,8 +559,11 @@ and the soft keys work as before, and using the knob hides the cursor. The
 phone has to be told the car has a touchscreen, or it ignores the taps. That
 happens only when the unit starts, so **reboot after switching it on or
 off**. Its jar, `ClusterMapAaTouch.jar`, is started by `ClusterMapStart.jar`.
-Every install adds both, and they do nothing while this is off. On a unit not
-checked yet the install says it is a try. Log:
+The install adds both only while this (or `CLUSTERMAP_AA_INPUT_LOG`) is
+`1`, so switching it on takes one install and a reboot; with it off, an
+install takes them out again. Only on the interfaces (`lsd.jxe`) they were
+checked against, the ones with the stock class; any other is skipped, and
+`update_result.txt` says why. Log:
 `/tmp/clustermap-aatouch.log`, copied by Save logs.
 
 Green menu: `ClusterMapTouchpad`. The other settings count within 2 s:
