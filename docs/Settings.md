@@ -181,9 +181,10 @@ log's last lines.
   the cockpit shows it, `real` the car's true speed, `nav` the
   navigation's only.
 - `CLUSTERMAP_SPEED_BADGE_STYLE`: `1` (shipped) the text alone, no
-  background: white with a soft dark shadow in the car's night design, dark
-  grey with a soft light glow by day (red over the limit, with the light
-  glow by night too); `2` a white circle with the text in
+  background: on a dark map white with a soft dark shadow, on a light map
+  dark grey with a soft light glow; red over the limit, always with the
+  light glow. The map's own brightness under the badge decides, not the
+  car's day or night design. `2` a white circle with the text in
   black.
 - `CLUSTERMAP_SPEED_BADGE_SIZE`: height in pixels of the map's window,
   30-120 and at most a third of the window, the width 1.5 times that.

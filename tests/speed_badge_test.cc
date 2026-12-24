@@ -38,6 +38,14 @@ static void glDisableVertexAttribArray(GLint) {}
 static void glEnableVertexAttribArray(GLint) {}
 static void glUniform1i(GLint, int) {}
 static void glUseProgram(GLuint) {}
+#define GL_RGBA 0x1908
+#define GL_UNSIGNED_BYTE 0x1401
+/* The map under the badge, as the test sets it: grey of this brightness. */
+static int g_mapLuma = 30;
+static void glReadPixels(int, int, int, int, int, int, void* out) {
+    unsigned char* p = (unsigned char*)out;
+    p[0] = p[1] = p[2] = (unsigned char)g_mapLuma; p[3] = 255;
+}
 
 #define LOG(...) (printf("      log: " __VA_ARGS__), printf("\n"))
 #define LOGE LOG
@@ -109,13 +117,12 @@ int main() {
     check("limit read", g_badgeLimit, 50);
     check("unit read", g_badgeUnit, 1);
     check("drawn", g_badgeShown.speed, 57);
-    check("day design", g_badgeNight, 0);
     state("57 1 50 1\n");
     frame();
-    check("night design", g_badgeNight, 1);
-    state("57 1 50\n");
+    check("a line with night 1 reads the same", g_badgeSpeed, 57);
+    state("58 1 50\n");
     frame();
-    check("an older line without night: day", g_badgeNight, 0);
+    check("an older line without night is read", g_badgeSpeed, 58);
     state("garbage\n");
     frame();
     check("a line not understood shows --", g_badgeSpeed, BADGE_NO_SPEED);
@@ -224,6 +231,24 @@ int main() {
     frame();
     check("a top gap past the window: inside it", g_badgeWhere[3], 298 - 44);
     g_badgeLeft = g_badgeTop = -1;
+
+    /* The look follows the map under the badge, not the car's design. */
+    state("57 1 50 1\n");
+    g_mapLuma = 30;
+    frame(); frame();
+    check("a dark map: white", count_colour(0xFFFFFF) > 0, 1);
+    check("a dark map: no dark grey text", count_colour(0x282828) > 0, 0);
+    g_mapLuma = 200;
+    frame(); frame();
+    check("a light map: dark grey", count_colour(0x282828) > 0, 1);
+    check("a light map, whatever the car says (night 1)", g_badgeLight, 1);
+    g_mapLuma = 130;
+    frame(); frame();
+    check("in between (130): stays light", g_badgeLight, 1);
+    g_mapLuma = 100;
+    frame(); frame();
+    check("dark again below 110: white", count_colour(0xFFFFFF) > 0, 1);
+    g_mapLuma = 30;
 
     unlink(BADGE_STATE);
     unlink(BADGE_WHERE);

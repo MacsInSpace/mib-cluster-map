@@ -30,8 +30,9 @@ import org.dsi.ifc.global.CarViewOption;
  *
  * DSIGeneralVehicleStates attribute 22 says when the car stands still, so
  * the badge shows 0 when the navigation has nothing new (no GPS fix);
- * attribute 16 is the car's day or night design, which picks the badge's
- * colours.
+ * attribute 16 is the car's day or night design, still written to the
+ * state line, though the badge no longer uses it (it follows the map's own
+ * brightness under it).
  *
  * Both listener interfaces are implemented in full (15 and 26 methods, the
  * latter 29 on K1006, P5088, P5089 and P5098), so the providers can call any
