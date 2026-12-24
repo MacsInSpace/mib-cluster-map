@@ -125,3 +125,5 @@ nav.rgd	Route guidance data written for the cockpit arrows.	enabled=0: off. writ
 nav.step	A navigation step from the phone.	Information.
 nav.translate	Phone navigation translated for the car's cluster.	dropped nothing_usable: the phone sent no turn data.
 fix.hide_nav_status	Whether the phone's nav status is hidden.	Information.
+off_file	A CLUSTERMAP_OFF file on a card or USB stick switched the map off for this connection: Android Auto runs as stock.	Remove the file (path= says where) to have the map back.
+boot_mode	The unit's boot mode from /dev/ooc/startup, logged at each gal start ("normal" on a normal start). Information only for now.	Anything other than normal: say which train and when.

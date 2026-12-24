@@ -255,6 +255,16 @@ A new `event=...` line in `src/` needs a row in `docs/log_meanings.tsv`
 `python3 tools/log_dictionary.py`. The build refuses otherwise. Agents and
 helpers read owners' logs with that page, so keep the check column practical.
 
+### 19. Say when a setting counts, as the logs show it
+
+A green-menu switch (`menu_switch.sh` WHEN) or a settings-page row (`apply`)
+names the moment the program that reads it reads it again. The hook and the
+player read `gal_dualscreen.conf` at every phone connection (a new gal per
+connection), so their settings are `phone` / `connect`, not "reboot". Only a
+value read by a program that runs the whole time (CarPlay, the HMI) or by the
+unit's launcher (`smartphone_integrator.json`) needs a reboot. Check it in a
+car log before choosing. FAQ: [no-reboot](docs/FAQ.md#no-reboot).
+
 ## Port your own car
 
 A port is a set of numbers, a "profile", that tells the hook where things

@@ -189,8 +189,10 @@ The update menu needs developer mode on Audi (see the
 - **US A6/A7 C7.5 `AU57x_P3237`**: the CarPlay map works, with the iPhone's
   route hidden from the car as on `P3327` (#176). Android Auto not tried yet.
 - **A6 C7.5 `AU57x_P3634`**: supported since v1.2.13 (the map on the cockpit
-  with the trial line on #158; the same program on #204). Another owner
-  updated the unit to `K3663_1` instead, and everything works there (#142).
+  with the trial line on #158; the same program on #204). Car-tested on an A6
+  Avant with the colour display between analogue dials: 800x298 window,
+  wireless through an MSXTTLY A2A adapter (#204). Another owner updated the
+  unit to `K3663_1` instead, and everything works there (#142).
 
 </details>
 
@@ -429,6 +431,34 @@ what it fixes.
 </details>
 
 <details>
+<summary><a id="no-reboot"></a><b>Does a changed setting need a reboot? Can I turn the cluster map off and on without one?</b></summary>
+
+Mostly no. Android Auto's program on the unit (gal, where the cluster map
+lives) starts again each time a phone or wireless adapter connects, and reads
+the settings again then. So a switch from the green menu or the settings
+page counts at the **next phone connection**: unplug the phone (or the
+adapter) and plug it in again.
+
+- **At once:** the cockpit's media text and the wheel, TEL, CAR and RADIO keys.
+- **Next phone connection:** cluster map ON/OFF, day/night, picture size
+  (sharper, 720p, 1080p), decoder, keep the phone's map, start-up splash.
+- **Reboot:** the CarPlay map and CarPlay calls (they live in programs that
+  run the whole time), and the settings page itself.
+- **Install again:** anything that adds or removes a file on the unit (route
+  map, turn arrows, full trace).
+
+**Restart the cluster map now** (test, green menu `ClusterMapOptions`, and
+the settings page) does the reconnect for you when unplugging isn't handy:
+Android Auto drops and comes back in about 10 seconds. The unit allows only
+a few in a row, so it works at most 3 times per boot.
+
+**If no menu can be reached:** put a file named `CLUSTERMAP_OFF` (empty is
+fine) at the top of any card or USB stick and connect the phone: the map
+stays off while the file is there (test).
+
+</details>
+
+<details>
 <summary><a id="why-settings"></a><b>Why are there so many settings?</b></summary>
 
 Because the cars differ. The cockpit's map window is 800×480 on most VWs,
@@ -571,7 +601,9 @@ CA525-M2, a Junyong M2 and a Fenhang C2C (#228). On A6/A7 C7.5 `K3663` (#258, #2
 Ottocast Mini 3.0 and Ottocast Mini Pico 3 work, on a Passat `K3342` the
 Ottocast Mini Pico and the Qerk Mini Pico (#233), on a US A7 `P3237` the Carlinkit Mini Ultra 3 (#230), and an Ottocast Air2 Pro after
 its firmware update (before it, the centre picture was stretched, as with a
-Monster adapter in #269: update the adapter first). On a Golf `P4521`, the Ottocast Mini Dot Express 2-in-1 works
+Monster adapter in #269: update the adapter first; Monster had no update
+for it, and a Carlinkit 5.0 (2Air) works without distortion on a US S6
+`K3341_1`, #269). On a Golf `P4521`, the Ottocast Mini Dot Express 2-in-1 works
 wirelessly with both CarPlay and Android Auto (reported by email). Reported not working:
 TrolinkTek 4 (#207), a Hycago / smartBox (#266: the iPhone is never asked for
 the cockpit stream, in all three of its start modes), and an unbranded adapter that reaches the iPhone over
@@ -694,7 +726,7 @@ them on to the iPhone.
 <summary><a id="switch-map"></a><b>Can I switch between the phone's map and the car's own map?</b></summary>
 
 - **Now:** green menu > `ClusterMap` > `ClusterMapOptions` > **Cluster map
-  OFF** (and ON), then reboot. Or disconnect the phone. Uninstalling puts the
+  OFF** (and ON), then reconnect the phone ([no reboot needed](#no-reboot)). Uninstalling puts the
   car's map back for good (#153).
 - **On the to-do list:** a switch without the green menu, from the steering
   wheel or the car's menu (#183, #23, discussion #166). The buttons differ

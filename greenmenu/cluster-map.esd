@@ -55,31 +55,31 @@ screen ClusterMapPicture ClusterMap
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_on.sh"
-    label   "1. Sharper map ON (needs reboot)"
+    label   "1. Sharper map ON (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_off.sh"
-    label   "2. Sharper map OFF (needs reboot)"
+    label   "2. Sharper map OFF (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_720p.sh"
-    label   "3. Sharpest map, 720p (needs reboot)"
+    label   "3. Sharpest map, 720p (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/full_frame_1080p.sh"
-    label   "4. Sharpest map, 1080p, hardware decoder (needs reboot)"
+    label   "4. Sharpest map, 1080p, hardware decoder (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_light.sh"
-    label   "5. Map always light (needs reboot)"
+    label   "5. Map always light (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_dark.sh"
-    label   "6. Map always dark (needs reboot)"
+    label   "6. Map always dark (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_theme_auto.sh"
-    label   "7. Map follows the headlights (needs reboot)"
+    label   "7. Map follows the headlights (reconnect phone)"
 
 ###########################################################################################
 screen ClusterMapOptions ClusterMap
@@ -102,11 +102,11 @@ script
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_map_off.sh"
-    label   "5. Cluster map OFF, for a wireless adapter (needs reboot)"
+    label   "5. Cluster map OFF, for a wireless adapter (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_map_on.sh"
-    label   "6. Cluster map ON (needs reboot)"
+    label   "6. Cluster map ON (reconnect phone)"
 
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_carplay_off.sh"
@@ -123,6 +123,10 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_settings_off.sh"
     label   "10. Settings page on the screen OFF (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/restart.sh"
+    label   "11. Restart the cluster map now, no reboot (test)"
 
 ###########################################################################################
 screen ClusterMapSupport ClusterMap

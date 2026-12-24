@@ -49,6 +49,7 @@ no-guidance-extras
 no-other-platforms
 no-overview
 no-rear-camera
+no-reboot
 no-svm
 no-tt
 no-video

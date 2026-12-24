@@ -524,6 +524,12 @@ cp "$CARD_ROOT/scripts/window_fix.sh" "$PRELOAD_WRITE_DIR/window_fix.sh" 2>/dev/
 chmod 755 "$PRELOAD_WRITE_DIR/window_fix.sh" 2>/dev/null || true
 cp "$CARD_ROOT/scripts/lib_cluster_frame.sh" "$PRELOAD_WRITE_DIR/lib_cluster_frame.sh" 2>/dev/null || true
 chmod 644 "$PRELOAD_WRITE_DIR/lib_cluster_frame.sh" 2>/dev/null || true
+# The settings page runs these from the unit, card or not: the picture choice
+# (full_frame.sh as its writer, with the two libraries it sources) and
+# "Restart the cluster map now". The uninstaller removes this whole folder.
+for f in full_frame.sh lib_app_mount.sh soft_restart.sh; do
+    cp "$CARD_ROOT/scripts/$f" "$PRELOAD_WRITE_DIR/$f" 2>/dev/null && chmod 755 "$PRELOAD_WRITE_DIR/$f" 2>/dev/null || true
+done
 
 TRAIN=unknown
 for f in /net/rcc/dev/shmem/version.txt /dev/shmem/version.txt; do
@@ -812,6 +818,29 @@ if ! frame_write_conf "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
     HD720=0
     HD1080=0
     frame_geometry "$MAP_W" "$MAP_H" 0 0 0
+fi
+# The settings page's picture choice: the current one, and the ones this car
+# can use (CLUSTERMAP_PICTURE_FITS; the page offers only those). std always;
+# full when the window is wider than 5:3; 720p/1080p when the window is larger
+# than 800x480 and fits; 1080p only with the hardware decoder (hw set, or auto
+# on a train with hwdecode), as full_frame.sh asks.
+PIC=std
+if [ "$FULL_FRAME" = 1 ]; then PIC=full; fi
+if [ "$HD720" = 1 ]; then PIC=720p; fi
+if [ "$HD1080" = 1 ]; then PIC=1080p; fi
+PIC_FITS=std
+if frame_full_ok "$MAP_W" "$MAP_H"; then PIC_FITS="$PIC_FITS full"; fi
+if frame_hd_ok "$MAP_W" "$MAP_H" 1280 720; then PIC_FITS="$PIC_FITS 720p"; fi
+PIC_DEC=`sed -n 's/^GAL_PLAYER_DECODER=\([a-z]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
+if [ "$PIC_DEC" = auto ] && train_has "$PROFILES" "$TRAIN" hwdecode; then PIC_DEC=hw; fi
+if [ "$PIC_DEC" = hw ] && frame_hd_ok "$MAP_W" "$MAP_H" 1920 1080; then PIC_FITS="$PIC_FITS 1080p"; fi
+if sed -e '/^[ 	]*CLUSTERMAP_PICTURE[ 	]*=/d' -e '/^[ 	]*CLUSTERMAP_PICTURE_FITS[ 	]*=/d' \
+        "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" 2>/dev/null &&
+   { echo "CLUSTERMAP_PICTURE=$PIC"; echo "CLUSTERMAP_PICTURE_FITS=$PIC_FITS"; } >> "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+   mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+    echo "Picture sizes this car can use (settings page): $PIC_FITS; now $PIC."
+else
+    rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" 2>/dev/null
 fi
 # A frame step saved by the player's HD recovery (#169) belongs to the old
 # settings: a fresh install starts again at the frame chosen above.

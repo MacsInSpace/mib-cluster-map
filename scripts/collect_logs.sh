@@ -58,6 +58,16 @@ ls -lR /mnt/ota/system/logs /net/rcc/tmp > $OUT/update_logs_listing.txt 2>&1
         fi
     done
 } > $OUT/cluster_part.txt 2>&1
+# The unit's boot mode ("normal" on a normal start), the restarts the green
+# menu's "Restart the cluster map now" made this boot, and any CLUSTERMAP_OFF
+# file (the emergency off). Read only.
+{
+    echo "boot mode: `cat /dev/ooc/startup 2>&1`"
+    echo "--- restarts this boot"
+    cat /tmp/clustermap_restarts 2>&1
+    echo "--- off files"
+    ls -l /fs/*/CLUSTERMAP_OFF 2>&1
+} > $OUT/boot_mode.txt 2>&1
 ls -l /lib/libEGL* /lib/libGLESv2* /usr/lib/libEGL* > $OUT/gl_libs.txt 2>&1
 grep -n "gal" /mnt/system/etc/eso/production/smartphone_integrator.json > $OUT/gal_config_lines.txt 2>&1
 sh $HERE/scripts/hook_status.sh > $OUT/status.txt 2>&1

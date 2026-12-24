@@ -148,6 +148,28 @@ LEFT=`grep -v -x -F -f /tmp/files0 /tmp/files4 | $T/tr '\n' ' '`
 echo "LEFT ${LEFT:-nothing}"
 # and an install after an uninstall
 run_update back; expect back CLUSTERMAP_INSTALL_OK
+# 4b. the settings page's picture writer, from the unit's own copy (mib-settings' mset.sh
+# runs it as "writer KEY VALUE"): every size the installer listed as fitting is written
+# and reads back; 1080p may be refused while the decoder is software, and must say so.
+# Here, while the map package is installed (the menu loop below ends in turn-by-turn
+# mode on some trains, which removes it).
+PW=/mnt/app/eso/lib/gal_dualscreen/full_frame.sh
+PC=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
+if [ -f $PW ]; then
+    cp $PC /tmp/writer_conf.bak
+    for v in `sed -n 's/^CLUSTERMAP_PICTURE_FITS=//p' $PC | tail -1`; do
+        sh $PW CLUSTERMAP_PICTURE $v > /tmp/gem_writer_$v.out 2>&1; c=$?
+        got=`sed -n 's/^CLUSTERMAP_PICTURE=//p' $PC | tail -1`
+        if [ $c -eq 0 ] && [ "$got" = "$v" ]; then res writer.$v PASS -
+        elif [ $v = 1080p ] && grep -q 'hardware decoder' /tmp/gem_writer_$v.out; then res writer.$v PASS refused-sw-decoder
+        else res writer.$v FAIL "rc=$c got=$got `tail -1 /tmp/gem_writer_$v.out`"; fi
+        if N=`shell_noise /tmp/gem_writer_$v.out`; then res writer.$v.shell FAIL "`echo "$N" | head -2`"; fi
+    done
+    # put the installed state back for the menu tests below
+    cp /tmp/writer_conf.bak $PC; rm -f /tmp/writer_conf.bak
+else
+    res writer FAIL "full_frame.sh not on the unit"
+fi
 # 5. the green menu scripts, as the menu starts them
 for s in status opt_hw_on opt_hw_off opt_keepmap_on opt_keepmap_off opt_map_off opt_map_on opt_stats_on opt_stats_off \
          opt_theme_dark opt_theme_light opt_theme_auto full_frame_on full_frame_off full_frame_720p full_frame_1080p \
