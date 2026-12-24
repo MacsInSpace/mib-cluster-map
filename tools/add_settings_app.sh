@@ -6,6 +6,9 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 D=$1 B=$2
+# the green menu, this page and the docs list the same things (rule 20)
+python3 -I "$ROOT/tools/menu_docs_check.py" --page "$B/sd/MibSettings/apps/mib-cluster-map.msd" ||
+    { echo "REJECTED: the green menu, the settings page and the docs differ"; exit 1; }
 rm -rf "$D/settings"; mkdir -p "$D/settings"
 for pair in vw:sd audi:sd_audi; do
     kind=${pair%%:*}; src=$B/${pair#*:}/MibSettings; to=$D/settings/$kind

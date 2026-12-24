@@ -308,5 +308,13 @@ if grep -n 'rename *(' player/*.cc player/*.h src/*.c src/*.h 2>/dev/null |
 fi
 rm -f /tmp/guard21.txt
 
+# 22. 2026-12-24: docs/Settings.md listed 3 of the green menu's 10 screens and
+#     lacked about 30 settings. Every menu switch and screen is on it (rule 20).
+#     The settings page is checked when a card is built with it
+#     (tools/add_settings_app.sh).
+python3 -I tools/menu_docs_check.py > /tmp/guard22.txt 2>&1 ||
+    { cat /tmp/guard22.txt; bad "the green menu and docs/Settings.md differ (guard 22, rule 20)"; }
+rm -f /tmp/guard22.txt
+
 [ $FAIL = 0 ] && echo "regression guards ok"
 exit $FAIL

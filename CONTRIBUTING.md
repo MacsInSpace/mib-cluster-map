@@ -195,6 +195,8 @@ that repository; here only the pinned build moves (`thirdparty/mib-settings/PINS
 - A new feature gets a row on [Features](docs/Features.md) with an
   `<a id>` anchor. Don't rename an existing anchor: replies link to them
   (guard 15, `docs/anchors.txt`).
+- A new switch, setting or menu screen is also on [Settings](docs/Settings.md)
+  in the same pull request (rule 20).
 
 ### 11. Stacked pull requests
 
@@ -264,6 +266,30 @@ connection), so their settings are `phone` / `connect`, not "reboot". Only a
 value read by a program that runs the whole time (CarPlay, the HMI) or by the
 unit's launcher (`smartphone_integrator.json`) needs a reboot. Check it in a
 car log before choosing. FAQ: [no-reboot](docs/FAQ.md#no-reboot).
+
+### 20. The green menu, the settings page and the docs list the same things (guard 22)
+
+What an owner can switch in one place must be findable in the others.
+`python3 -I tools/menu_docs_check.py` checks the first line below; a card build
+with the settings page checks the rest.
+
+- Every green-menu switch and every `ClusterMap...` screen is on
+  [Settings](docs/Settings.md).
+- Every switch and button is also on the [settings page](docs/SettingsPage.md)
+  (`apps/mib-cluster-map.msd` in
+  [mib-settings](https://github.com/MacsInSpace/mib-settings)), or in
+  `GREEN_ONLY` in the check with the reason. If you don't have that repo, say
+  so in the pull request and we add the row.
+- A row that only works on some units says so (`only`, `needs`), and a new
+  `needs` word is written by the installer (`CLUSTERMAP_HAS`).
+
+### 21. Say what differed between firmwares
+
+If a class, id, file, command or screen turned out to be different (or the
+same) on another firmware than you expected, write it in the pull request:
+which trains, what differed, how you noticed. We keep these in our firmware
+notes, so the next port starts with the answer. Names and numbers only, no
+firmware files or code from them (rule 9).
 
 ## Port your own car
 

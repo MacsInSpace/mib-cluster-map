@@ -47,6 +47,10 @@ Choose **Cluster map**, a group, then a setting. Picking a value saves it.
 | Android Auto | Keep the map during a route, keep the turn arrows |
 | Help | Status check, save logs, collect files for porting, performance figures, settings page off |
 
+Two more groups, **A6/A7 keys** and **A6/A7 media and calls**, are ready for
+the Audi A6/A7 C7.5, but the page doesn't run on those cars yet: use the
+[green menu](Settings.md#the-green-menu) there.
+
 Less common ones are behind **Advanced**, the last row of a group.
 
 **You only see what can work on your car.** The installer notes what it found
