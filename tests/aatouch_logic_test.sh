@@ -12,18 +12,18 @@
 #  - what the phone is told (a touchscreen, no touchpad) with the cursor on,
 #    stock's answers with it off;
 #  - the cursor's look (CLUSTERMAP_AA_TOUCH_LOOK): the cockpit picture, the
-#    car's design, the fixed looks, the screen under the cursor (automatic);
+#    car's design, the fixed looks;
 #  - the settings' parsing and the timings the car tests settled.
 #
 #   tests/aatouch_logic_test.sh [ClusterMapAaTouch.jar]
 #
-# It writes /tmp/clustermap-picture.theme, /tmp/clustermap-screen.luma and
-# /tmp/clustermap-screen.want (the paths the jar reads) and removes them.
+# It writes /tmp/clustermap-picture.theme (the path the jar reads) and
+# removes it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JAR=${1:-"$ROOT/build/ClusterMapAaTouch.jar"}
 T=$(mktemp -d)
-trap 'rm -rf "$T"; rm -f /tmp/clustermap-picture.theme /tmp/clustermap-screen.luma /tmp/clustermap-screen.want' EXIT
+trap 'rm -rf "$T"; rm -f /tmp/clustermap-picture.theme' EXIT
 mkdir -p "$T/common" "$T/old" "$T/new"
 # The build's stand-ins, with the test's own in place of the ones it fills in.
 SRCS=()
@@ -316,23 +316,6 @@ public class Run {
         return ((Boolean) call(dayNight, "nightLook", new Class<?>[0])).booleanValue();
     }
 
-    /* The hook's map: a 200 x 120 header and points, all at one brightness. */
-    static void screen(int luma) throws Exception {
-        byte[] b = new byte[16 + 200 * 120];
-        b[0] = 'C'; b[1] = 'M'; b[2] = 'S'; b[3] = '1';
-        b[4] = (byte) 200; b[6] = (byte) 120;
-        b[8] = (byte) (800 & 0xff); b[9] = (byte) (800 >> 8); b[10] = (byte) (480 & 0xff); b[11] = (byte) (480 >> 8);
-        b[12] = 1;
-        for (int i = 16; i < b.length; i++) b[i] = (byte) luma;
-        try (FileOutputStream o = new FileOutputStream("/tmp/clustermap-screen.luma")) {
-            o.write(b);
-        }
-    }
-
-    static boolean readScreen() throws Exception {
-        return ((Boolean) call(dayNight, "readScreen", new Class<?>[] {int.class, int.class}, 400, 240)).booleanValue();
-    }
-
     /* CLUSTERMAP_AA_TOUCH_LOOK: true is the white dot (night look), false the dark one. */
     static void looks() throws Exception {
         Field mode = field(dayNight, "lookMode"), night = field(dayNight, "night");
@@ -361,29 +344,6 @@ public class Run {
         mode.set(null, 3);
         check("always for a dark picture (3): white", white(), true);
 
-        // The screen under the cursor (0, automatic): only that look asks the hook for its map.
-        mode.set(null, 4);
-        call(dayNight, "want", new Class<?>[] {boolean.class}, false);
-        check("the cockpit-map look (4): the hook is not asked", new File("/tmp/clustermap-screen.want").exists(), false);
-        mode.set(null, 0);
-        call(dayNight, "want", new Class<?>[] {boolean.class}, true);
-        check("automatic asks the hook for its map", new File("/tmp/clustermap-screen.want").exists(), true);
-        screen(30);
-        readScreen();
-        check("over a dark part of the screen: white", white(), true);
-        screen(200);
-        check("over a light part: a change", readScreen(), true);
-        check("over a light part: the dark dot", white(), false);
-        screen(115);
-        readScreen();
-        check("in between (115): it stays as it was", white(), false);
-        screen(95);
-        readScreen();
-        check("dark again from 100: white", white(), true);
-        mode.set(null, 4);
-        check("the cockpit-map look (4): the cockpit picture, not the screen", white(), false);
-        call(dayNight, "want", new Class<?>[] {boolean.class}, false);
-        check("the hook is no longer asked", new File("/tmp/clustermap-screen.want").exists(), false);
     }
 
     /* The newer interface (AUG22, AU37x, AU43x, AU62x, AU276): the finger's position. */

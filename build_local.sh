@@ -45,21 +45,12 @@ build_hook() {
     $P-gcc -O2 -Wall -shared -fPIC dmdt_flush/dmdt_flush.c -Wl,--exclude-libs,ALL -o build/libdmdt_flush.so
     $P-strip --strip-debug build/libgal_hook.so build/libdmdt_flush.so
     echo "--- exported symbols that are not ours (must be empty):"
-    # NvMediaVideoMixerRender: on purpose, src/screen_luma.c reads the centre
-    # screen picture on its way from libnvss_video to the display.
     bad=$($P-nm -D --defined-only build/libgal_hook.so | awk "{print \$3}" | \
-          grep -Ev "^(_ZN|gal_hook_|fc_|vc_|hook_fix_enabled|NvMediaVideoMixerRender$|_init|_fini|__bss|_edata|_end|__end__|_bss_end__|__bss_start__|__bss_end__|__data_start|__exidx_start|__exidx_end|_btext|_stack)" || true)
+          grep -Ev "^(_ZN|gal_hook_|fc_|vc_|hook_fix_enabled|_init|_fini|__bss|_edata|_end|__end__|_bss_end__|__bss_start__|__bss_end__|__data_start|__exidx_start|__exidx_end|_btext|_stack)" || true)
     echo "$bad"
     [ -z "$bad" ] || { echo "REJECTED: unexpected exports"; exit 1; }
     n=$($P-nm build/libgal_hook.so | grep -ci emutls || true)
     [ "$n" = "0" ] || { echo "REJECTED: emutls symbols present"; exit 1; }
-    # The hook'"'"'s map of the centre screen (src/screen_luma.c) with stand-ins
-    # for libnvmedia, on the container'"'"'s own compiler: the hook keeps the
-    # picture'"'"'s address in 32 bits as the unit does, and Linux can put the
-    # test'"'"'s picture below 4 GB (this Mac cannot).
-    ( PATH=/usr/bin:/bin; gcc -std=gnu99 -O1 -Wall -Wextra -I./src tests/screen_luma_test.c -o /tmp/screen_luma_test -ldl &&
-      cd /tmp && ./screen_luma_test > /tmp/screen_luma_test.log ) ||
-      { cat /tmp/screen_luma_test.log 2>/dev/null; echo "REJECTED: tests/screen_luma_test.c failed"; exit 1; }
     $P-readelf -d build/libgal_hook.so | grep NEEDED
     # CarPlay: one library for dio_manager'"'"'s single LD_PRELOAD entry --
     # harman-f'"'"'s cluster-stream hook, unmodified and with its own build flags,

@@ -18,20 +18,11 @@ import org.dsi.ifc.global.CarViewOption;
  * CarSpeed. Log: AaTouch's ("cursor: day design" / "cursor: night design").
  *
  * The look the cursor is drawn in, nightLook(), by CLUSTERMAP_AA_TOUCH_LOOK:
- * 0 (default) automatic, best first:
- *   1. the centre screen right under the cursor: the hook keeps a small
- *      brightness map of the centre screen's picture (SCREEN, from
- *      src/screen_luma.c, while WANT asks for it) and readScreen() averages
- *      the SQUARE px around the cursor, so a dark dot sits on a light list and
- *      a white one on a dark map or Spotify, whatever look the phone uses;
- *   2. the cockpit's map while the player measures it (PICTURE,
- *      "<1 light, 0 dark> <mean>", fresh for PICTURE_FRESH_MS);
- *   3. the car's design.
- * 4 the cockpit's map, else the car's design (2. and 3. above, with no read
- *   of the centre screen: lighter for gal).
- * 1 the car's design; 2 always for a light picture (the dark dot); 3 always
- * for a dark picture (the white dot). The phone never tells the car its look,
- * so only the pictures can say it.
+ * 0 (default) the phone's picture while the player measures it (PICTURE,
+ * "<1 light, 0 dark> <mean>", fresh for PICTURE_FRESH_MS; the phone can
+ * force its own look whatever the car says), else the car's design; 1 the
+ * car's design; 2 always for a light picture (the dark dot); 3 always for a
+ * dark picture (the white dot).
  */
 final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVehicleStatesListener {
     private static final String SERVICE = "org.dsi.ifc.generalvehiclestates.DSIGeneralVehicleStates";
@@ -43,12 +34,6 @@ final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVeh
     /* CLUSTERMAP_AA_TOUCH_LOOK, and the picture as last read: -1 not fresh, 0 dark, 1 light. */
     static volatile int lookMode;
     private static volatile int picture = -1;
-    /* The centre screen under the cursor (the hook's SCREEN map): -1 not known, 0 dark, 1 light. */
-    private static final String SCREEN = "/tmp/clustermap-screen.luma", WANT = "/tmp/clustermap-screen.want";
-    private static final int SQUARE = 40, LIGHT = 130, DARK = 100, HEADER = 16;
-    private static volatile int screen = -1;
-    private static int screenMean = -1;
-    private static boolean wanted, saidScreen;
     private static String lookSaid = "";
     private static final AaDayNight LISTENER = new AaDayNight();
     private static Object dsi;          // the service we are subscribed on; AaTouch's thread only
@@ -70,12 +55,8 @@ final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVeh
         if (m == 3) {
             return true;
         }
-        int sc = screen;
-        if (m == 0 && sc >= 0) {
-            return sc == 0;
-        }
         int p = picture;
-        if ((m == 0 || m == 4) && p >= 0) {
+        if (m == 0 && p >= 0) {
             return p == 0;
         }
         return night != 0; // not known yet: white
@@ -105,113 +86,15 @@ final class AaDayNight implements org.dsi.ifc.generalvehiclestates.DSIGeneralVeh
             }
         }
         picture = p;
-        say();
-        return nightLook() != before;
-    }
-
-    /* The look's source, logged when it changes (the screen's mean with it). */
-    private static void say() {
-        int m = lookMode, p = picture, sc = screen;
+        int m = lookMode;
         String said = m == 2 ? "always for a light picture" : m == 3 ? "always for a dark picture"
-                : m == 0 && sc >= 0 ? (sc == 1 ? "the screen under the cursor: light" : "the screen under the cursor: dark")
-                : (m == 0 || m == 4) && p >= 0 ? (p == 1 ? "the phone's picture: light" : "the phone's picture: dark")
+                : m == 0 && p >= 0 ? (p == 1 ? "the phone's picture: light" : "the phone's picture: dark")
                 : night < 0 ? "the car's design (not known yet)" : night == 1 ? "the car's design: night" : "the car's design: day";
         if (!said.equals(lookSaid)) {
             lookSaid = said;
-            AaTouch.log(m == 0 && sc >= 0 ? new StringBuffer(80).append("cursor look: ").append(said)
-                    .append(" (mean ").append(screenMean).append(')').toString() : cat("cursor look: ", said));
+            AaTouch.log(cat("cursor look: ", said));
         }
-    }
-
-    /**
-     * Whether the hook keeps the centre screen's map (SCREEN): asked for with
-     * the WANT file while the cursor is on in the automatic look (0), as the map
-     * costs gal a picture read ten times a second. From AaTouch's settings round.
-     */
-    static void want(boolean on) {
-        if (on == wanted) {
-            return;
-        }
-        wanted = on;
-        try {
-            java.io.File f = new java.io.File(WANT);
-            if (on) {
-                new java.io.FileOutputStream(f).close();
-            } else {
-                f.delete();
-                screen = -1;
-            }
-        } catch (Throwable t) {
-            AaTouch.log(cat("cursor look: the screen map not asked for: ", t.toString()));
-        }
-    }
-
-    /**
-     * From AaTouch's thread, about every 100 ms while the cursor shows: the
-     * SQUARE px around the cursor at x, y (screen pixels) in the hook's map,
-     * light from LIGHT, dark again from DARK, as the cockpit's picture; true
-     * when the look to draw changed. Map: "CMS1", u16 map width and height,
-     * u16 picture width and height, u32 count, little-endian, then a byte per
-     * point, row by row (src/screen_luma.c). Android Auto's window on the
-     * screen (AaUnit) is taken to show the whole picture.
-     */
-    static boolean readScreen(int x, int y) {
-        boolean before = nightLook();
-        int sc = -1;
-        java.io.RandomAccessFile in = null;
-        try {
-            java.io.File f = new java.io.File(SCREEN);
-            if (wanted && f.exists()) {
-                in = new java.io.RandomAccessFile(f, "r");
-                byte[] h = new byte[HEADER];
-                in.readFully(h);
-                int mw = u16(h, 4), mh = u16(h, 6);
-                int ww = AaUnit.right - AaUnit.left, wh = AaUnit.bottom - AaUnit.top;
-                if (h[0] == 'C' && h[1] == 'M' && h[2] == 'S' && h[3] == '1' && mw > 0 && mh > 0 && ww > 0 && wh > 0
-                        && in.length() >= HEADER + (long) mw * mh) {
-                    int cx = (x - AaUnit.left) * mw / ww, cy = (y - AaUnit.top) * mh / wh;
-                    int hx = Math.max(1, SQUARE * mw / ww / 2), hy = Math.max(1, SQUARE * mh / wh / 2);
-                    int x0 = Math.max(0, cx - hx), x1 = Math.min(mw, cx + hx);
-                    int y0 = Math.max(0, cy - hy), y1 = Math.min(mh, cy + hy);
-                    if (x1 > x0 && y1 > y0) {
-                        byte[] row = new byte[x1 - x0];
-                        long sum = 0;
-                        for (int r = y0; r < y1; r++) {
-                            in.seek(HEADER + (long) r * mw + x0);
-                            in.readFully(row);
-                            for (int i = 0; i < row.length; i++) {
-                                sum += row[i] & 0xff;
-                            }
-                        }
-                        int mean = (int) (sum / ((long) (x1 - x0) * (y1 - y0)));
-                        int last = screen;
-                        sc = last != 1 && mean >= LIGHT ? 1 : last != 0 && mean <= DARK ? 0
-                                : last >= 0 ? last : mean > (LIGHT + DARK) / 2 ? 1 : 0;
-                        screenMean = mean;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-            sc = screen; // caught mid-write: keep the look, the next round reads it again
-        } finally {
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        if (sc >= 0 && !saidScreen) {
-            saidScreen = true;
-            AaTouch.log("cursor look: the centre screen's map is there (the colour follows what is under the cursor)");
-        }
-        screen = sc;
-        say();
         return nightLook() != before;
-    }
-
-    private static int u16(byte[] b, int at) {
-        return (b[at] & 0xff) | (b[at + 1] & 0xff) << 8;
     }
 
     private static String cat(String a, String b) {

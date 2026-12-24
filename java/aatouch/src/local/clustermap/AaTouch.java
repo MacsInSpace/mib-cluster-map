@@ -108,9 +108,6 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static final int SOURCE_TOUCHSCREEN = 1, ACTION_DOWN = 0, ACTION_UP = 1, ACTION_MOVE = 2;
     private static final int JOB_APPLY = 1, JOB_HIDE = 2, JOB_RESTORE = 3, JOB_PAN = 4;
     private static final long PAN_MS = 1000L;
-    /* How often the look reads the centre screen under the cursor (the hook's
-       map is new at most every 100 ms too). */
-    private static final long SCREEN_MS = 100L;
 
     /* Read by the filter on HMI posting threads. */
     static volatile boolean on;
@@ -133,10 +130,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static int edgeMode = 2;
     /* CLUSTERMAP_AA_TOUCH_DRAG: 0 off, 1 hold and move, 2 tap then press and move. */
     private static int dragMode = DRAG_HOLD;
-    private static long pictureAt, screenAt;
-    /* Where the cursor was last drawn, in screen pixels, for the look's read
-       of the screen under it (AaDayNight.readScreen); -1 not yet. */
-    private static volatile int lookX = -1, lookY = -1;
+    private static long pictureAt;
     private static boolean pressDotUp; // whether the cursor showed when the press began
     /* The last position of a pad that sends them, and where the touch began. */
     private static boolean absValid, absMulti;
@@ -211,14 +205,6 @@ public final class AaTouch implements Runnable, AaHmiJob {
                             dayNightChanged();
                         }
                     }
-                    // what is under the cursor, while it shows: about as often as the map is new
-                    if (AaDayNight.lookMode == 0 && lookX >= 0 && cursorShown()
-                            && (now - screenAt >= SCREEN_MS || now < screenAt)) {
-                        screenAt = now;
-                        if (AaDayNight.readScreen(lookX, lookY)) {
-                            dayNightChanged();
-                        }
-                    }
                 }
                 int job = 0;
                 synchronized (WAKE) {
@@ -267,7 +253,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         long left = DRAG_WAIT_MS - (System.currentTimeMillis() - heldAt);
                         WAKE.wait(left < 1L ? 1L : left > DRAG_WAIT_MS ? DRAG_WAIT_MS : left);
                     } else {
-                        WAKE.wait(on && lastUse != 0 && AaDayNight.lookMode == 0 ? SCREEN_MS : on ? 500L : ROUND_MS);
+                        WAKE.wait(on ? 500L : ROUND_MS);
                     }
                 }
             } catch (Throwable t) {
@@ -298,7 +284,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         int dm = digit(conf, "CLUSTERMAP_AA_TOUCH_DRAG=", DRAG_HOLD);
         dm = dm > 2 ? DRAG_HOLD : dm;
         int lm = digit(conf, "CLUSTERMAP_AA_TOUCH_LOOK=", 0);
-        lm = lm > 4 ? 0 : lm;
+        lm = lm > 3 ? 0 : lm;
         v = v < 40 ? 40 : v > 200 ? 200 : v;
         s = s * v / 100;
         f = f * v / 100;
@@ -319,7 +305,6 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         boolean otherLook = lm != AaDayNight.lookMode;
         AaDayNight.lookMode = lm;
-        AaDayNight.want(want && lm == 0); // the centre screen's map, only for the automatic look
         if (otherEdge && want && on) {
             log(cat("edge tap: ", edgeName(em)));
         }
@@ -865,8 +850,6 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         int dot = dragOn ? AaTouchView.DOT_GRAB : pop ? AaTouchView.DOT_TAP : (int) AaTouchView.DOT;
         AaTouchView.show(drawnX / 100, drawnY / 100, AaDayNight.nightLook(), dot, r); // CLUSTERMAP_AA_TOUCH_LOOK
-        lookX = drawnX / 100;
-        lookY = drawnY / 100;
         int ms = (int) (System.currentTimeMillis() - now);
         frames++;
         drawMs += ms;
@@ -1241,13 +1224,6 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     static String cat(String a, Object b) {
         return new StringBuffer(a).append(b).toString();
-    }
-
-    /* The cursor is up: used within HIDE_MS. */
-    private static boolean cursorShown() {
-        synchronized (WAKE) {
-            return lastUse != 0;
-        }
     }
 
     /* One line, after its time in ms since the cursor was switched on. */
