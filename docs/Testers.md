@@ -53,8 +53,10 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
 4. If nothing moves at all, switch the test log on (6), swipe, tap and circle
    on the touchpad for a minute, then save the logs.
 
-A6/A7 C7.5 is car-tested. The newer interface (A4/A5/Q5/Q7, A3, Q2) is built
-from its firmware and **not tried in a car yet**, so there please also tell us:
+A6/A7 C7.5 is car-tested. The newer interface (A4/A5/Q5/Q7, A3, Q2) has had
+one car so far: an A3/RS3 8V (`P5089`), where the dot first stayed in one place
+and is now fixed for a second test
+([what was found](research/touchpad_newer_interface.md)). There please also tell us:
 whether the dot shows over Android Auto's picture, whether it runs the same
 way as your finger, and whether a tap lands under the dot. A control panel
 with only a knob, and VW, SEAT and Skoda units, stay as they are.
