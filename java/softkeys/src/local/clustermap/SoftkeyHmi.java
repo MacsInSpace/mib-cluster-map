@@ -35,13 +35,42 @@ final class SoftkeyHmi implements Runnable {
         }
     }
 
+    /** The A6/A7 C7.5's interface: its navigation hands out the framework. */
+    static boolean oldInterface() {
+        try {
+            Class.forName("de.audi.tghu.navi.app.Navigation").getMethod("getFramework", new Class[0]);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** The newer Audi interface (EALManager): there the widgets keep the framework. */
+    static boolean newInterface() {
+        try {
+            Class.forName("de.esolutions.hmi.widgets.audi.base.AbstractWidget").getField("framework");
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** The interface's framework, null while it is not up (as AaUnit.framework). */
+    static Object framework() throws Exception {
+        if (!oldInterface()) {
+            return Class.forName("de.esolutions.hmi.widgets.audi.base.AbstractWidget").getField("framework")
+                    .get(null);
+        }
+        return Class.forName("de.audi.tghu.navi.app.Navigation")
+                .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+    }
+
     /** Runs target.hmiRun(job) on the HMI thread. True when it was posted or
      * ran there; false when it ran on the calling thread instead. */
     static boolean post(SoftkeyHmiJob target, int job) {
         SoftkeyHmi h = new SoftkeyHmi(target, job);
         try {
-            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            Object fw = framework();
             Object s = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                     .getMethod("getHMIService", new Class[0]).invoke(fw, new Object[0]);
             Object d = s == null ? null : Class.forName("de.audi.atip.hmi.HMIService")

@@ -10,6 +10,13 @@ import java.nio.ByteBuffer;
  * drawers and popups (its feedback is at 230, the statistics at 240). The
  * node is made once; moving is its translation, hiding its visibility.
  *
+ * The engine draws only what is marked changed (partial rendering): a new
+ * translation alone is not, so the dot stayed where it was first drawn
+ * (A3 8V P5089, 2026-12-25). Each change marks the node before (its old place,
+ * to clear) and after (its new one), then asks for one render, as the stock
+ * EALManager.fireRenderEvent does: no repaint of the whole screen, which took
+ * 118 ms there.
+ *
  * The same look as AaTouchView's: its sizes, colours and rings, blended here
  * as there is no path to fill, 8x8 samples a pixel for smooth edges.
  *
@@ -28,6 +35,8 @@ final class AaTouchViewEal {
     private static final ByteBuffer[] pixels = new ByteBuffer[2];
     private static int theme = -1;
     private static boolean shown;
+    /* Frames whose place is logged after the cursor is made, to see it move. */
+    private static int placeLogs = 12;
 
     private AaTouchViewEal() {
     }
@@ -58,10 +67,13 @@ final class AaTouchViewEal {
             theme = t;
             drawnDot = dot;
             AaTouch.log("cursor: made (24 px image, 9 px dot, 11 for a click, 13 while held, EAL node)");
-        } else if (theme != t || drawnDot != dot) {
-            nc.getMethod("setTexture", new Class[] {tc}).invoke(node, new Object[] {textures[t][k]});
-            theme = t;
-            drawnDot = dot;
+        } else {
+            invalidate(); // the old place, to clear
+            if (theme != t || drawnDot != dot) {
+                nc.getMethod("setTexture", new Class[] {tc}).invoke(node, new Object[] {textures[t][k]});
+                theme = t;
+                drawnDot = dot;
+            }
         }
         int half = AaTouchView.SIZE / 2;
         nc.getMethod("setTranslation", new Class[] {Float.TYPE, Float.TYPE})
@@ -70,13 +82,35 @@ final class AaTouchViewEal {
             visible(true);
             shown = true;
         }
+        boolean marked = invalidate(); // the new place
+        render(gui);
+        if (placeLogs > 0) {
+            placeLogs--;
+            AaTouch.log(new StringBuffer(64).append("cursor at ").append(x).append(' ').append(y)
+                    .append(marked ? ", marked changed" : ", not marked changed").toString());
+        }
         return true;
     }
 
-    static void hide() throws Exception {
+    static void hide(Object gui) throws Exception {
         if (shown) {
             shown = false;
+            invalidate();
             visible(false);
+            render(gui);
+        }
+    }
+
+    /* Marks the node's area to be drawn again; false if the engine says no. */
+    private static boolean invalidate() throws Exception {
+        return Boolean.TRUE.equals(Class.forName(EAL + "api.INode").getMethod("invalidateObject", new Class[0])
+                .invoke(node, new Object[0]));
+    }
+
+    /* One render of what is marked, posted on the HMI thread by the stock manager. */
+    private static void render(Object gui) throws Exception {
+        if (gui != null) {
+            manager().getMethod("fireRenderEvent", new Class[0]).invoke(gui, new Object[0]);
         }
     }
 

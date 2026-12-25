@@ -12,7 +12,12 @@ import de.audi.atip.hmi.model.VirtualButtonListener;
 
 /**
  * mib-cluster-map: the four soft keys around the rotary knob as a D-pad
- * (CLUSTERMAP_SOFTKEY_DPAD=1, off by default), on the AU57x K3341 / K3663.
+ * (CLUSTERMAP_SOFTKEY_DPAD=1, off by default), on the AU57x K3341 / K3663,
+ * and on the newer Audi interface (A3 8V P5089 and the others with the
+ * EALManager): the same stock listener and key table there, with its own two
+ * model ids (3200037 for 240022, 3200038 for 240001), the framework from the
+ * widgets (as AaUnit has it) and ten more listener calls (the touch screen's,
+ * the touchpad's press and release, a long key press), passed on to stock.
  *
  * The stock terminal mode listener (TMVirtualButtonListener) is reached by
  * reflection and wrapped, not replaced: it stays the listener that receives
@@ -39,8 +44,10 @@ import de.audi.atip.hmi.model.VirtualButtonListener;
  * Java 1.2 class library and language only.
  */
 public final class SoftkeyDpad implements Runnable, SoftkeyHmiJob {
-    private static final int MODEL_MAIN = 240022;
-    private static final int MODEL_SECOND = 240001;
+    /* The interface's two virtual button models: the A6/A7 C7.5's, or the newer one's. */
+    private static final boolean NEW = !SoftkeyHmi.oldInterface();
+    private static final int MODEL_MAIN = NEW ? 3200037 : 240022;
+    private static final int MODEL_SECOND = NEW ? 3200038 : 240001;
     private static final int[] MODELS = {MODEL_MAIN, MODEL_SECOND};
 
     private static final String CONF = System.getProperty("clustermap.softkeydpad.conf",
@@ -84,6 +91,10 @@ public final class SoftkeyDpad implements Runnable, SoftkeyHmiJob {
         try {
             Thread.sleep(Long.parseLong(System.getProperty("clustermap.softkeydpad.delay", "5000")));
         } catch (Throwable ignored) {
+        }
+        if (NEW && !SoftkeyHmi.newInterface()) {
+            logText("soft keys: neither the A6/A7 C7.5's interface nor the newer Audi one; the D-pad stays off");
+            return;
         }
         while (true) {
             try {
@@ -158,8 +169,7 @@ public final class SoftkeyDpad implements Runnable, SoftkeyHmiJob {
     private static Object hmi() throws Exception {
         Object h = hmiApp;
         if (h == null) {
-            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
-                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            Object fw = SoftkeyHmi.framework();
             if (fw == null) {
                 return null;
             }
@@ -340,6 +350,71 @@ public final class SoftkeyDpad implements Runnable, SoftkeyHmiJob {
                 this.stock.stickIdle(model, arg);
             }
         }
+
+        /* The newer interface's further calls: not in the A6/A7 C7.5's interface (the
+           stub), so passed on to the stock listener by name. */
+        public void keyLongTyped(int a, int b, int c) {
+            pass("keyLongTyped", INT3, new Object[] {new Integer(a), new Integer(b), new Integer(c)});
+        }
+
+        public void touchPadPressed(int a, int b, int c) {
+            pass("touchPadPressed", INT3, new Object[] {new Integer(a), new Integer(b), new Integer(c)});
+        }
+
+        public void touchPadReleased(int a, int b, int c) {
+            pass("touchPadReleased", INT3, new Object[] {new Integer(a), new Integer(b), new Integer(c)});
+        }
+
+        public void touchScreenMoved(int a, int b, int c, int d, int e, int f) {
+            pass("touchScreenMoved", INT6, new Object[] {new Integer(a), new Integer(b), new Integer(c),
+                new Integer(d), new Integer(e), new Integer(f)});
+        }
+
+        public void touchScreenPressed(int a, int b, int c, int d) {
+            pass("touchScreenPressed", INT4, ints4(a, b, c, d));
+        }
+
+        public void touchScreenLongPressed(int a, int b, int c, int d) {
+            pass("touchScreenLongPressed", INT4, ints4(a, b, c, d));
+        }
+
+        public void touchScreenReleased(int a, int b, int c, int d) {
+            pass("touchScreenReleased", INT4, ints4(a, b, c, d));
+        }
+
+        public void touchScreenDoubleClick(int a, int b, int c, int d) {
+            pass("touchScreenDoubleClick", INT4, ints4(a, b, c, d));
+        }
+
+        public void touchScreenPinch(int a, float b, int c, int d, int e) {
+            pass("touchScreenPinch", new Class[] {Integer.TYPE, Float.TYPE, Integer.TYPE, Integer.TYPE, Integer.TYPE},
+                    new Object[] {new Integer(a), new Float(b), new Integer(c), new Integer(d), new Integer(e)});
+        }
+
+        public void touchScreenRotate(int a, short b, int c) {
+            pass("touchScreenRotate", new Class[] {Integer.TYPE, Short.TYPE, Integer.TYPE},
+                    new Object[] {new Integer(a), new Short(b), new Integer(c)});
+        }
+
+        private void pass(String name, Class[] sig, Object[] args) {
+            if (this.stock == null) {
+                return;
+            }
+            try {
+                this.stock.getClass().getMethod(name, sig).invoke(this.stock, args);
+            } catch (Throwable t) {
+                note(new StringBuffer(name).append(" not passed on: ").toString(), t);
+            }
+        }
+    }
+
+    private static final Class[] INT3 = {Integer.TYPE, Integer.TYPE, Integer.TYPE};
+    private static final Class[] INT4 = {Integer.TYPE, Integer.TYPE, Integer.TYPE, Integer.TYPE};
+    private static final Class[] INT6 = {Integer.TYPE, Integer.TYPE, Integer.TYPE, Integer.TYPE, Integer.TYPE,
+        Integer.TYPE};
+
+    private static Object[] ints4(int a, int b, int c, int d) {
+        return new Object[] {new Integer(a), new Integer(b), new Integer(c), new Integer(d)};
     }
 
     /* ---- the stock listener's controller, by reflection ---------------- */

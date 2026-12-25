@@ -56,8 +56,8 @@ final class AaTouchView {
         try {
             if (AaUnit.kind() == AaUnit.NEW) {
                 Object gui = gui();
-                if (gui != null && AaTouchViewEal.show(gui, x, y, night, dot)) {
-                    repaint(receiver);
+                if (gui != null) {
+                    AaTouchViewEal.show(gui, x, y, night, dot); // marks and renders the dot itself
                 }
                 return;
             }
@@ -93,8 +93,7 @@ final class AaTouchView {
         }
         try {
             if (AaUnit.kind() == AaUnit.NEW) {
-                AaTouchViewEal.hide();
-                repaint(receiver);
+                AaTouchViewEal.hide(gui());
                 return;
             }
             call(root, "fi.hybrid.hwg.Composite", "removeDrawable",
