@@ -50,6 +50,19 @@ bad E5 'echo "a\tb"'
 bad E6 '. ./lib.sh 2>/dev/null || :'
 good 'if [ -r ./lib.sh ]; then . ./lib.sh; fi'
 bad E7 'mkdir -p /tmp/clustermap_work'
+bad E7 'LOCKDIR=${X:-/tmp}
+LOCK="$LOCKDIR/a.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then echo held; fi'
+bad E7 'rmdir /tmp/work'
+bad E7 'D=/tmp/work
+[ -d "$D" ] || mkdir -p "$D"'
+good 'D="$CARD/logs"
+if [ -z "$CARD" ]; then
+    D=/tmp
+fi
+{ [ -d "$D" ] || mkdir -p "$D"; }'
+good 'D=/mnt/app/x
+mkdir -p "$D"'
 bad E8 'stop() { exit 1; }'
 good 'refuse() { exit 1; }'
 good 'echo x > /tmp/clustermap_file.txt'

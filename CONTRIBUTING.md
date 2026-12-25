@@ -107,6 +107,7 @@ The unit's shell is **pdksh 5.2.14** and its toolbox is small. Read
 - The installer runs under `set -eu`. Never end a block (if, case arm, loop,
   `{ }`) with `A && B`; no `! cmd` as a statement; `${1+"$@"}` instead of
   `"$@"`; `echo` expands backslashes (`unit_shell_lint.py` E1-E8; E8: no function named like a shell alias, such as `stop` or `type`).
+  The linter and `check_scripts.py` are the same file in mib-settings: change both.
 - `/tmp` is RAM (`/dev/shmem`): files only, no `mkdir`, no `rename`, in
   scripts and in C alike: write a file in place (guard 21, #169).
 - `df` output differs between units, and a read-only image inside
