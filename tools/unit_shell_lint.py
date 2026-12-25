@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Shapes that behave differently in the head unit's shell (PD KSH v5.2.14).
 
+One file, the same in every project that has it (GPL-3.0): change it in all of them.
 Every rule here was measured in that shell (tests/unit_sim, docs/Unit-shell.md)
 against dash and ksh93, where the same script passes. They cannot be seen on a
 Mac or in CI, so they are refused when the package is built.
@@ -257,6 +258,7 @@ def lint(path):
             if errexit and re.match(r"^!\s", stmt) and "&&" not in stmt and "||" not in stmt:
                 problems.append((n, "E2", "'! cmd' as a statement stops a set -e script when cmd succeeds", stmt))
     raw_lines = text.split("\n")
+    tmp_vars = vars_in_tmp(raw_lines)
     for n, raw in enumerate(raw_lines, 1):
         if raw.lstrip().startswith("#"):
             continue
@@ -270,7 +272,7 @@ def lint(path):
                 problems.append((n, "E4", "the unit's shell has no %s" % why, raw.strip()))
         if re.match(r"\s*(?:function\s+)?(autoload|functions|hash|history|integer|local|login|newgrp|nohup|r|stop|suspend|type)\s*\(\s*\)", raw):
             problems.append((n, "E8", "the unit's shell has an alias of this name: the function is a syntax error there", raw.strip()))
-        if re.search(r"\bmkdir\b[^;|&]*(/tmp/|/dev/shmem/)", raw):
+        if re.search(r"\b(mkdir|rmdir)\b[^;|&]*(/tmp/|/dev/shmem/)", raw) or uses_tmp_var(without_guarded(raw, raw_lines), tmp_vars):
             problems.append((n, "E7", "/tmp on the unit is shared memory and holds no folders: mkdir there fails", raw.strip()))
         if re.search(r"(?:^|[;&(]|\bthen\b|\bdo\b|\belse\b)\s*\.\s+\S+[^|]*\|\|", raw):
             problems.append((n, "E6", "'. file || ...' does not catch a missing file: the script ends; test [ -r file ] first", raw.strip()))
@@ -278,6 +280,43 @@ def lint(path):
         if m and re.search(r"\\[ntcbafv0\\]", re.sub(r"\$\w+|\$\{[^}]*\}", "", m.group(1).split("|")[0])):
             problems.append((n, "E5", "echo expands this backslash sequence on the unit", raw.strip()))
     return [(path, n, code, why, src) for n, code, why, src in problems]
+
+
+def vars_in_tmp(lines):
+    """Names of variables set to a path in /tmp, directly, as a default
+    (${X:-/tmp}) or through another such variable."""
+    names = set()
+    while True:
+        before = len(names)
+        for raw in lines:
+            for name, val in re.findall(r"(?:^|[;&({]|\s)(\w+)=(\"[^\"]*\"|\S+)", raw.split(" #")[0]):
+                if raw.lstrip().startswith("#"):
+                    continue
+                if re.match(r"\"?(\$\{\w+:?-)?(/tmp|/dev/shmem)(?![\w])", val) or starts_with_var(val, names):
+                    names.add(name)
+        if len(names) == before:
+            return names
+
+
+def starts_with_var(val, names):
+    m = re.match(r"\"?\$\{?(\w+)", val)
+    return bool(m and m.group(1) in names)
+
+
+def without_guarded(raw, lines):
+    """The line without '[ -d "$V" ] || mkdir -p "$V"' where V, when it is in /tmp, is only ever /tmp
+    itself: that folder exists, so mkdir doesn't run there (mib-cluster-map's enable_hook.sh)."""
+    def drop(m):
+        vals = [v.strip('"') for l in lines if not l.lstrip().startswith("#")
+                for v in re.findall(r"(?:^|[;&({]|\s)%s=(\"[^\"]*\"|\S+)" % m.group(1), l)]
+        tmp = [v for v in vals if re.search(r"/tmp|/dev/shmem", v)]
+        return "" if tmp and all(v in ("/tmp", "/dev/shmem") for v in tmp) else m.group(0)
+    return re.sub(r'\[ -d "\$(\w+)" \] \|\| mkdir -p "\$\1"', drop, raw)
+
+
+def uses_tmp_var(raw, names):
+    m = re.search(r"\b(?:mkdir|rmdir)\b([^;|&]*)", raw)
+    return bool(m and any(starts_with_var(a, names) for a in m.group(1).split()))
 
 
 def main(argv):
