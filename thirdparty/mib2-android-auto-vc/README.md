@@ -1,7 +1,7 @@
 # VCAndroidAuto.jar
 
 Release binary v0.1.5-beta8 of
-[MacsInSpace/mib2h-android-auto-vc](https://github.com/MacsInSpace/mib2h-android-auto-vc),
+[mib2h/mib2h-android-auto-vc](https://github.com/mib2h/mib2h-android-auto-vc),
 the maintained fork of
 [adi961/mib2-android-auto-vc](https://github.com/adi961/mib2-android-auto-vc),
 MIT licensed (see `LICENSE` beside this file).
