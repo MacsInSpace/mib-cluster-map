@@ -31,6 +31,27 @@ CONDS = ("if", "elif", "while", "until")
 CLOSERS = ("fi", "else", "elif", "done", "esac")
 
 
+def dollar_quote(line):
+    """True when $'...' is used: a $' that is not inside quotes, a comment or after a backslash."""
+    q, i = "", 0
+    while i < len(line):
+        c = line[i]
+        if q == "'":
+            q = "" if c == "'" else q
+        elif c == "\\":
+            i += 1
+        elif c == '"':
+            q = "" if q else '"'
+        elif not q and c == "#" and (i == 0 or line[i - 1] in " \t;"):
+            return False
+        elif not q and c == "'":
+            q = "'"
+        elif not q and line.startswith("$'", i):
+            return True
+        i += 1
+    return False
+
+
 def neutral(text):
     """Script text with comments, quoted text, substitutions and here-document
     bodies replaced by Q, and continued lines joined. Line count is kept."""
@@ -268,7 +289,11 @@ def lint(path):
                          (r"<<<", "<<< here-string"), (r"\$'", "$'...'"), (r"pipefail", "set -o pipefail"),
                          (r"\[\[:\w+:\]\][^'\"]*\)", "[[:class:]] in a case pattern"),
                          (r"&>", "&> redirect"), (r"\$\(\s*case\b[^()]*\bin\s+[^(\s][^()]*\)", "$(case x in a) ...) needs (a)")):
-            if re.search(pat, raw) and not re.search(r"\b(sed|grep|awk|expr)\b.*" + pat, raw):
+            if pat == r"\$'":        # only outside quotes: '...$' is a pattern that ends in $
+                hit = dollar_quote(raw)
+            else:
+                hit = re.search(pat, raw) and not re.search(r"\b(sed|grep|awk|expr)\b.*" + pat, raw)
+            if hit:
                 problems.append((n, "E4", "the unit's shell has no %s" % why, raw.strip()))
         if re.match(r"\s*(?:function\s+)?(autoload|functions|hash|history|integer|local|login|newgrp|nohup|r|stop|suspend|type)\s*\(\s*\)", raw):
             problems.append((n, "E8", "the unit's shell has an alias of this name: the function is a syntax error there", raw.strip()))
