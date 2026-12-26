@@ -278,7 +278,7 @@ with the settings page checks the rest.
   [Settings](docs/Settings.md).
 - Every switch and button is also on the [settings page](docs/SettingsPage.md)
   (`apps/mib-cluster-map.msd` in
-  [mib2h-settings](https://github.com/MacsInSpace/mib2h-settings)), or in
+  [mib2h-settings](https://github.com/mib2h/mib2h-settings)), or in
   `GREEN_ONLY` in the check with the reason. If you don't have that repo, say
   so in the pull request and we add the row.
 - Android Auto and CarPlay are equals, in the menu and on the page: a setting of
