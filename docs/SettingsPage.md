@@ -8,7 +8,7 @@ saving included, on a VW Golf (`P4521`) and on an Audi A3 (`P5089`) and A4 B9
 against that car's firmware.
 
 The page comes from a separate project,
-[mib-settings](https://github.com/MacsInSpace/mib-settings), which other mods
+[mib2h-settings](https://github.com/MacsInSpace/mib2h-settings), which other mods
 can use too. For what each setting does, see [Settings](Settings.md).
 
 - [Switch it on](#switch-it-on)

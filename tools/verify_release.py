@@ -26,7 +26,7 @@ import hashlib, json, os, re, subprocess, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEADER = os.path.join(HERE, "..", "thirdparty", "mib2-toolbox", "metainfo2_signed_header.bin")
-REPO = "MacsInSpace/mib-cluster-map"
+REPO = "MacsInSpace/mib2h-cluster-map"
 fails = []
 
 

@@ -1,7 +1,7 @@
 # Frequently asked questions
 
 Click a question to open it. Not answered here? Open an
-[issue](https://github.com/MacsInSpace/mib-cluster-map/issues) with your car, firmware train and
+[issue](https://github.com/MacsInSpace/mib2h-cluster-map/issues) with your car, firmware train and
 `update_result.txt`, and a Save logs zip if something is broken.
 Write in your own language if that is easier ([Language note](#language-note)).
 
@@ -937,7 +937,7 @@ and 7 should work too, still to be tested on a car.
 
 It is free and open source (GPL-3), always. Nobody involved sells it or
 charges to install it; if you paid, you paid for free work. The real releases
-are only on the [Releases page](https://github.com/MacsInSpace/mib-cluster-map/releases).
+are only on the [Releases page](https://github.com/MacsInSpace/mib2h-cluster-map/releases).
 Donations are welcome and never expected.
 
 </details>
@@ -957,7 +957,7 @@ by one person with a day job, so replies come a few times a week.
 
 <a id="language"></a>
 
-*The same note is pinned as issue [#36](https://github.com/MacsInSpace/mib-cluster-map/issues/36).*
+*The same note is pinned as issue [#36](https://github.com/MacsInSpace/mib2h-cluster-map/issues/36).*
 
 **Write in your own language if that is easier. It is welcome here, and it costs you nothing.**
 

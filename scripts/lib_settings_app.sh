@@ -1,5 +1,5 @@
 # Sourced by GEM/opt_settings_on.sh, opt_settings_off.sh and uninstall.sh, after common.sh.
-# The settings page is a project of its own (github.com/MacsInSpace/mib-settings). The card
+# The settings page is a project of its own (github.com/MacsInSpace/mib2h-settings). The card
 # carries its finished install folders as settings/<kind>/, each with a TRAINS list. A marker
 # beside the page says this menu installed it: a page from its own card, which other mods may
 # use too, is never removed from here.
