@@ -111,6 +111,10 @@ public class Run {
         set("absAt", Long.valueOf(0L));
     }
 
+    static Object grab() throws Exception {
+        return call(touch, "mayGrab", new Class<?>[0]);
+    }
+
     static void tap() throws Exception {
         give(pad(PRESSED, 100, 100));
         give(pad(RELEASED, 0, 0));
@@ -283,9 +287,9 @@ public class Run {
         Class<?>[] cs = {String.class, String.class, int.class};
         check("percent read", call(touch, "percent", cs, "A=1\nCLUSTERMAP_AA_TOUCH_SPEED=150\n", "CLUSTERMAP_AA_TOUCH_SPEED=", 120), 150);
         check("percent at the start", call(touch, "percent", cs, "CLUSTERMAP_AA_TOUCH_SPEED=90", "CLUSTERMAP_AA_TOUCH_SPEED=", 120), 90);
-        check("percent too small: default", call(touch, "percent", cs, "CLUSTERMAP_AA_TOUCH_SPEED=20", "CLUSTERMAP_AA_TOUCH_SPEED=", 120), 120);
-        check("percent too large: default", call(touch, "percent", cs, "CLUSTERMAP_AA_TOUCH_SPEED=700", "CLUSTERMAP_AA_TOUCH_SPEED=", 120), 120);
-        check("percent commented out: default", call(touch, "percent", cs, "#CLUSTERMAP_AA_TOUCH_SPEED=150", "CLUSTERMAP_AA_TOUCH_SPEED=", 120), 120);
+        check("percent too small: default", call(touch, "percent", cs, "CLUSTERMAP_AA_TOUCH_SPEED=20", "CLUSTERMAP_AA_TOUCH_SPEED=", 115), 115);
+        check("percent too large: default", call(touch, "percent", cs, "CLUSTERMAP_AA_TOUCH_SPEED=700", "CLUSTERMAP_AA_TOUCH_SPEED=", 115), 115);
+        check("percent commented out: default", call(touch, "percent", cs, "#CLUSTERMAP_AA_TOUCH_SPEED=150", "CLUSTERMAP_AA_TOUCH_SPEED=", 115), 115);
         check("digit read", call(touch, "digit", cs, "x\nCLUSTERMAP_AA_TOUCH_LOOK=4\n", "CLUSTERMAP_AA_TOUCH_LOOK=", 0), 4);
         check("digit not a digit: default", call(touch, "digit", cs, "CLUSTERMAP_AA_TOUCH_LOOK=x", "CLUSTERMAP_AA_TOUCH_LOOK=", 0), 0);
         check("a hold of 0.3 s grabs for a drag", field(touch, "HOLD_MS").get(null), 300);
@@ -376,6 +380,56 @@ public class Run {
         check("newer: a finger moving right moves the cursor right", ((Integer) get("moveX")) > 0, true);
         give(pad(RELEASED, 0, 0));
         check("newer: a press that moved is no click", get("taps"), 0);
+        // Drag mode 1: held still, then moved. The worker's own rule decides.
+        check("newer: a grab takes longer than a tap", (Long) call(touch, "holdMs", new Class<?>[0]) > (Long) field(touch, "TAP_MS").get(null), true);
+        fresh(true);
+        give(pad(PRESSED, 0, 0));
+        give(pad(MOVED_ABS, 100, 100));
+        check("newer: a still finger may grab", grab(), true);
+        give(pad(MOVED_ABS, 102, 100));
+        check("newer: a finger that trembles may grab", grab(), true);
+        set("dragging", Boolean.TRUE);
+        give(pad(MOVED_ABS, 900, 100));
+        check("newer: the drag moves the cursor", ((Integer) get("moveX")) > 0, true);
+        give(pad(RELEASED, 0, 0));
+        give(pad(TAPPED, 0, 0));
+        check("newer: the release lifts the finger, no click", get("dragging") + " " + get("dragUp") + " " + get("taps"), "false true 0");
+        fresh(true);
+        give(pad(PRESSED, 0, 0));
+        give(pad(MOVED_ABS, 100, 100));
+        give(pad(MOVED_ABS, 900, 100));
+        check("newer: a slide does not grab", grab(), false);
+        give(pad(RELEASED, 0, 0));
+        fresh(false);
+        give(pad(PRESSED, 0, 0));
+        check("newer: no grab under a hidden cursor", grab(), false);
+        give(pad(RELEASED, 0, 0));
+        fresh(true);
+        give(pad(PRESSED, 0, 0));
+        set("knobAt", Long.valueOf(System.currentTimeMillis()));
+        check("newer: no grab while the knob turns", grab(), false);
+        fresh(true);
+        give(pad(PRESSED, 0, 0));
+        two = pad(MOVED_ABS, 100, 100);
+        field(two.getClass(), "fingers").set(two, 2);
+        give(two);
+        check("newer: no grab with two fingers", grab(), false);
+        // Drag mode 2: a tap, then a touch that moves.
+        set("dragMode", 2);
+        fresh(true);
+        tap();
+        check("newer, drag mode 2: a tap waits", get("taps") + " " + get("heldClicks"), "0 1");
+        give(pad(PRESSED, 0, 0));
+        give(pad(MOVED_ABS, 100, 100));
+        give(pad(MOVED_ABS, 900, 100));
+        check("newer: a touch that moves right after: a drag, the click is dropped",
+                get("dragging") + " " + get("dragDown") + " " + get("heldClicks") + " " + get("taps"), "true true 0 0");
+        give(pad(RELEASED, 0, 0));
+        fresh(true);
+        tap();
+        tap();
+        check("newer, drag mode 2: a double tap is two clicks", get("taps") + " " + get("heldClicks"), "2 0");
+        set("dragMode", 1);
         Class<?> cfg = touch.getClassLoader().loadClass("local.clustermap.AaTouchConfig");
         Object c = call(cfg, "create", new Class<?>[0]);
         Class<?> sc = c.getClass();

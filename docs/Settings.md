@@ -569,7 +569,7 @@ checked against, the ones with the stock class; any other is skipped, and
 Green menu: `ClusterMapTouchpad`. The other settings count within 2 s:
 
 - `CLUSTERMAP_AA_TOUCH_SPEED`: the cursor's speed in percent, 40-200
-  (shipped: `120`; entry 3 sets it with the knob, 4 puts it back).
+  (shipped: `115`; entry 3 sets it with the knob, 4 puts it back).
   `CLUSTERMAP_AA_TOUCH_SLOW` and `_FAST` (150 and 350) say what 100 means
   for slow and fast finger moves.
 - `CLUSTERMAP_AA_TOUCH_EDGE`: a tap at the pad's edge (up, down, left,
@@ -577,7 +577,8 @@ Green menu: `ClusterMapTouchpad`. The other settings count within 2 s:
   the cursor. `1` is an arrow only while no cursor shows, else a click. `0`
   clicks like the middle. Entries 9 to 11.
 - `CLUSTERMAP_AA_TOUCH_DRAG`: `1` (shipped) means a press in the middle held
-  still for 0.3 s puts a finger down on the phone at the cursor; moving
+  still for 0.3 s puts a finger down on the phone at the cursor (0.5 s on
+  the newer Audi interface, and only while the cursor shows); moving
   moves it, letting go lifts it, and held still it is a long press. Clicks
   go at once. `2` is a tap, then at once a press that moves, as on a laptop;
   clicks wait 0.3 s for it. `0` is no drag. Entries 12 to 14.

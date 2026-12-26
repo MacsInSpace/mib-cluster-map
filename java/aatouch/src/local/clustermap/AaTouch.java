@@ -32,8 +32,9 @@ import java.lang.reflect.Method;
  *    sent to the phone as a touchscreen
  *    press and release at the cursor, through the stock
  *    DSIAndroidAuto2.postTouchEvent (from the OSGi registry);
- *  - drag on the older pads, CLUSTERMAP_AA_TOUCH_DRAG: 1 (default) a press in
- *    the middle held still for HOLD_MS puts a finger down on the phone at the
+ *  - drag, CLUSTERMAP_AA_TOUCH_DRAG: 1 (default) a press in the middle held
+ *    still for HOLD_MS (HOLD_NEW_MS on the newer pads, which say "pressed" at
+ *    every touch, and there only with the cursor showing) puts a finger down on the phone at the
  *    cursor, which then moves with the cursor and lifts at the release (held
  *    without moving it is a long press); clicks go at once. 2 as a laptop's
  *    touchpad: a click waits DRAG_WAIT_MS, and a press in the middle right
@@ -72,8 +73,8 @@ import java.lang.reflect.Method;
  * without it), checked every 2 s; off puts the mode back.
  * CLUSTERMAP_AA_TOUCH_SLOW and _FAST: percent, default 150 and 350;
  * CLUSTERMAP_AA_TOUCH_EDGE, 0 to 2, default 2 (green menu);
- * CLUSTERMAP_AA_TOUCH_SPEED, percent of both, 40 to 200, default 120 (green
- * menu; 120 felt more natural than 100 in an A6 C7.5).
+ * CLUSTERMAP_AA_TOUCH_SPEED, percent of both, 40 to 200, default 115 (green
+ * menu; 120 felt more natural than 100 in an A6 C7.5, 115 best in an A3 8V).
  */
 public final class AaTouch implements Runnable, AaHmiJob {
     private static final String CONF = System.getProperty("clustermap.aatouch.conf",
@@ -93,6 +94,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static final long DRAG_WAIT_MS = 300L;
     /* How long a press in the middle stays still before it grabs (drag mode 1). */
     private static final long HOLD_MS = 300L;
+    /* The same on the newer pads: longer than a tap (TAP_MS) and than a finger
+       rests before a slide (up to 0.23 s in an A3 8V's logs). */
+    private static final long HOLD_NEW_MS = 500L;
     private static final int DRAG_OFF = 0, DRAG_HOLD = 1, DRAG_TAP_TAP = 2;
     /* How long the dot shows a click by growing (AaTouchView.DOT_TAP). */
     private static final long TAP_POP_MS = 200L;
@@ -140,7 +144,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
        code, 0 none). */
     private static boolean cursorUp;
     private static int edge, arrow, pressX, pressY;
-    /* Drag (older pads): clicks held since heldAt; whether the current press
+    /* Drag: clicks held since heldAt; whether the current press
        may become a drag, and its moves held until it does; a drag running;
        its finger down and up for the HMI thread to send. */
     private static int heldClicks, heldMoveX, heldMoveY;
@@ -208,8 +212,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 }
                 int job = 0;
                 synchronized (WAKE) {
-                    if (on && dragMode == DRAG_HOLD && AaUnit.kind() != AaUnit.NEW && pressActive && !dragging
-                            && !tapSent && edge == 0 && pressMoved <= TAP_SLOP && now - lastPress >= HOLD_MS) {
+                    if (on && mayGrab() && now - lastPress >= holdMs()) {
                         dragging = dragDown = true; // held still: the finger goes down where the cursor is
                         cursorUp = true;
                         lastUse = now;
@@ -246,9 +249,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         if (left > 0) {
                             WAKE.wait(left > 200L ? 200L : left);
                         }
-                    } else if (on && dragMode == DRAG_HOLD && pressActive && !dragging && !tapSent) {
-                        long left = HOLD_MS - (System.currentTimeMillis() - lastPress);
-                        WAKE.wait(left < 1L ? 1L : left > HOLD_MS ? HOLD_MS : left);
+                    } else if (on && mayGrab()) {
+                        long hold = holdMs(), left = hold - (System.currentTimeMillis() - lastPress);
+                        WAKE.wait(left < 1L ? 1L : left > hold ? hold : left);
                     } else if (heldClicks > 0 && !pressActive) {
                         long left = DRAG_WAIT_MS - (System.currentTimeMillis() - heldAt);
                         WAKE.wait(left < 1L ? 1L : left > DRAG_WAIT_MS ? DRAG_WAIT_MS : left);
@@ -278,7 +281,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
         AaDayNight.keep(want);
         int s = percent(conf, "CLUSTERMAP_AA_TOUCH_SLOW=", 150), f = percent(conf, "CLUSTERMAP_AA_TOUCH_FAST=", 350);
-        int v = percent(conf, "CLUSTERMAP_AA_TOUCH_SPEED=", 120);
+        int v = percent(conf, "CLUSTERMAP_AA_TOUCH_SPEED=", 115);
         int em = digit(conf, "CLUSTERMAP_AA_TOUCH_EDGE=", 2);
         em = em > 2 ? 2 : em;
         int dm = digit(conf, "CLUSTERMAP_AA_TOUCH_DRAG=", DRAG_HOLD);
@@ -487,6 +490,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                     dragging = false;
                     dragUp = true;
                     tapSent = true; // the pad's TAPPED after it is no click
+                    tapAt = now;
                 }
                 absValid = false;
                 line = new StringBuffer(96).append("press ").append(pressNo).append(" at ").append(pressX).append(' ')
@@ -505,7 +509,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                         hideNow = true;
                     } else if (edge == 0 || cursorUp) {
                         // the middle, or a corner while the cursor shows
-                        if (AaUnit.kind() == AaUnit.NEW || dragMode != DRAG_TAP_TAP) {
+                        if (dragMode != DRAG_TAP_TAP) {
                             taps++; // at once: nothing waits for a second press
                         } else if (dragMaybe) {
                             taps += heldClicks + 1; // a double tap: both clicks now
@@ -549,6 +553,22 @@ public final class AaTouch implements Runnable, AaHmiJob {
         return false;
     }
 
+    /* Whether the press now on the pad becomes a drag if it stays still
+       (drag mode 1). A newer pad may sit on the knob and says "pressed" at every
+       touch: no grab by a finger that rests there while the cursor is hidden,
+       around a turn of the knob, or with a second finger. Under WAKE. */
+    private static boolean mayGrab() {
+        if (dragMode != DRAG_HOLD || !pressActive || dragging || tapSent || edge != 0) {
+            return false;
+        }
+        return AaUnit.kind() != AaUnit.NEW ? pressMoved <= TAP_SLOP
+                : pressMoved <= ABS_SLOP && !absMulti && pressDotUp && lastPress - knobAt > KNOB_MS;
+    }
+
+    private static long holdMs() {
+        return AaUnit.kind() == AaUnit.NEW ? HOLD_NEW_MS : HOLD_MS;
+    }
+
     /* A finger's position on the pad (newer units): its way since the last one
        moves the cursor, right and down as on the pad. Under WAKE; a line for
        the log or null. */
@@ -574,14 +594,29 @@ public final class AaTouch implements Runnable, AaHmiJob {
         int ms = dt < 10 ? 10 : (int) dt;
         int g = gain(Math.max(abs(dx), abs(dy)) * 100 / per * REPORT_MS / ms);
         int mx = dx * 100 / per * g + dx * 100 % per * g / per, my = dy * 100 / per * g + dy * 100 % per * g / per;
-        moveX += mx;
-        moveY += my;
+        boolean held = dragMaybe && !dragging; // not yet: it may still be a click
+        if (held) {
+            heldMoveX += mx;
+            heldMoveY += my;
+        } else {
+            moveX += mx;
+            moveY += my;
+        }
         if (pressActive) {
-            touchX += mx;
-            touchY += my;
+            if (!held) {
+                touchX += mx;
+                touchY += my;
+            }
             int far = (abs(x - absFrom) + abs(y - absFromY)) * 100 / per;
             if (far > pressMoved) {
                 pressMoved = far;
+            }
+            if (held && pressMoved > ABS_SLOP && !absMulti && !tapSent) {
+                dragging = dragDown = true; // the finger goes down where the cursor stood
+                heldClicks = 0;
+                moveX += heldMoveX;
+                moveY += heldMoveY;
+                heldMoveX = heldMoveY = 0;
             }
         }
         moves++;

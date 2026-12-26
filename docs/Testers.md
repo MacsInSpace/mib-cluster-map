@@ -29,7 +29,7 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
 |---|---|
 | 1 / 2 | Cursor ON / OFF |
 | 3 | Cursor speed: turn the knob, press it to save (40-200 %) |
-| 4 | Cursor speed back to normal (120 %) |
+| 4 | Cursor speed back to normal (115 %) |
 | 5 | Status and the log's last lines |
 | 6 / 7 / 8 | Test log of keys and touchpad: on / off / status |
 
@@ -44,6 +44,7 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
    the knob hides it too. Tap nearer the middle to click.
    To drag (pan a map, scroll, move a slider): press in the middle, hold
    still for a moment, then move (held without moving it is a long press).
+   On the newer interface hold for half a second, while the dot shows.
    The dot grows a little for a moment at each click, and stays bigger
    while a drag or long press holds.
    The green menu has other ways (12 to 14), and the cursor's look (15 to
@@ -54,12 +55,13 @@ Green menu > ClusterMap > **ClusterMapTouchpad**:
    on the touchpad for a minute, then save the logs.
 
 A6/A7 C7.5 is car-tested. The newer interface (A4/A5/Q5/Q7, A3, Q2) has had
-one car so far: an A3/RS3 8V (`P5089`), where the dot first stayed in one place
-and is now fixed for a second test
+one car so far: an A3/RS3 8V (`P5089`), where the cursor and taps work
+and drag is new
 ([what was found](research/touchpad_newer_interface.md)). There please also tell us:
 whether the dot shows over Android Auto's picture, whether it runs the same
-way as your finger, and whether a tap lands under the dot. A control panel
-with only a knob, and VW, SEAT and Skoda units, stay as they are.
+way as your finger, whether a tap lands under the dot, and whether holding
+still, then moving, drags. A control panel with only a knob, and VW, SEAT and
+Skoda units, stay as they are.
 
 ## 3. Send the logs
 

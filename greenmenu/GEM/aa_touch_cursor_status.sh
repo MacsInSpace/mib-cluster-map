@@ -31,7 +31,7 @@ case "`setting CLUSTERMAP_AA_TOUCH_LOOK`" in
     *) l="automatic" ;;
 esac
 if [ "`setting CLUSTERMAP_AA_TOUCH_CURSOR`" = 1 ]; then
-    echo "Cursor: ON, speed ${s:-120}%, edge tap: $e"
+    echo "Cursor: ON, speed ${s:-115}%, edge tap: $e"
     echo "Drag: $d. Look: $l."
 else
     echo "Cursor: OFF"

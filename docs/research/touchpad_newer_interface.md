@@ -96,6 +96,30 @@ three places, and the jar now handles all three:
 `mib-cluster-map_v1.2.24-30-gd16ffd1` (carplay-cursor on touchpad-dpad), and
 a `-touch-on` copy with the four settings on in `gal_dualscreen.conf`.
 
+## Second car test: the same car, 2026-12-26 (`v1.2.24-30-gd16ffd1`)
+
+Android Auto only; CarPlay was not tried.
+
+- **The dot follows the finger**, at 1 to 6 ms a frame on average, and
+  **taps land** (8 in two runs). The tester likes a speed of 115 %, now the
+  default.
+- **Drag did not work, because the code left it out on NEW.** These pads say
+  "pressed" at every touch, so the A6's rule (still for 0.3 s) could have
+  grabbed under a resting finger. The log still named the drag mode, and the
+  docs promised it.
+- **The touches** (29): slides left the start within 11 to 230 ms; taps
+  lasted 32 to 97 ms. Two touches held still for 1.5 and 1.9 s.
+
+Drag on NEW now:
+
+- **mode 1**: still (up to `ABS_SLOP`) for `HOLD_NEW_MS`, 0.5 s, which is
+  longer than a tap may last (`TAP_MS`, 0.4 s). Only while the cursor shows,
+  with one finger, and not around a turn of the knob, as the pad sits on it.
+- **mode 2** (a tap, then a touch that moves) works there too.
+
+**To check in the next logs:** `drag: down at X Y`, then `drag: up at X Y, N
+moves sent`, and no such lines during plain slides.
+
 ## Why these features are off by default
 
 - **They load Java into the car's menu software.** The jars go on the class
@@ -114,8 +138,6 @@ a `-touch-on` copy with the four settings on in `gal_dualscreen.conf`.
 
 ## Still open
 
-- Whether the dot follows the finger on P5089 with the fix, and the redraw
-  time.
-- Whether a tap lands under the dot on NEW, and whether drag works there.
+- Whether drag works on P5089, and whether 0.5 s feels right.
 - The D-pad on P5089: the corner keys moving Android Auto's focus.
 - The CarPlay cursor on any NEW car.
