@@ -117,8 +117,15 @@ Drag on NEW now:
   with one finger, and not around a turn of the knob, as the pad sits on it.
 - **mode 2** (a tap, then a touch that moves) works there too.
 
-**To check in the next logs:** `drag: down at X Y`, then `drag: up at X Y, N
-moves sent`, and no such lines during plain slides.
+## Third car test: the same car, 2026-12-26 (`v1.2.24-31-g7ff45b9-drag`)
+
+Android Auto only; CarPlay was not tried.
+
+- **Drag works**, says the tester, and the log agrees: 11 drags in a minute,
+  every `drag: down` with its `drag: up`, 2 to 43 moves sent each.
+- **Plain slides stayed slides:** 17 presses that moved ended as `no tap`,
+  without a drag.
+- **Taps still land** (7). A frame took 1 to 7 ms on average.
 
 ## Why these features are off by default
 
@@ -138,6 +145,7 @@ moves sent`, and no such lines during plain slides.
 
 ## Still open
 
-- Whether drag works on P5089, and whether 0.5 s feels right.
 - The D-pad on P5089: the corner keys moving Android Auto's focus.
+- Mode 2 (a tap, then a drag) on P5089.
+- Any other car with the newer interface (A4/A5/Q5/Q7, Q2).
 - The CarPlay cursor on any NEW car.
