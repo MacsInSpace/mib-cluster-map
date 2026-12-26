@@ -14,6 +14,7 @@
 #   ClusterMapTelKey     console TEL key opens CarPlay / Android Auto (AU57x)
 #   ClusterMapCalls      CarPlay calls: wheel keys answer / refuse, caller on the cockpit (AU57x)
 #   ClusterMapCarKey     hold the console CAR key to raise / lower the car (AU57x)
+#   ClusterMapTouchpad   Android Auto cursor on the MMI touchpad, its speed and logs
 #   ClusterMapHeaterKey  hold the console RADIO key for the auxiliary heater (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
@@ -604,3 +605,88 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carkey_flash_off.sh"
     label   "7. CAR light flashes while the car moves OFF"
+
+###########################################################################################
+screen ClusterMapTouchpad ClusterMap
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "mib-cluster-map: MMI touchpad as a cursor in Android Auto."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Swipe moves it, tap clicks. Reboot after ON or OFF; speed counts at once."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_cursor_on.sh"
+    label   "1. Cursor ON (then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_cursor_off.sh"
+    label   "2. Cursor OFF (then reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_speed_knob.sh"
+    label   "3. Cursor speed: turn the knob, press it to save"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_speed_normal.sh"
+    label   "4. Cursor speed back to normal (115%)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_cursor_status.sh"
+    label   "5. Cursor: status and last lines"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/test_logs_on.sh"
+    label   "6. Test log ON (keys and touchpad)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/test_logs_off.sh"
+    label   "7. Test log OFF"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/test_logs_status.sh"
+    label   "8. Test log: status and last lines"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_edge_always.sh"
+    label   "9. Edge tap: focus arrow always, hides the cursor"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_edge_hidden.sh"
+    label   "10. Edge tap: focus arrow only while no cursor shows"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_edge_off.sh"
+    label   "11. Edge tap: no arrows, it clicks"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_drag_hold.sh"
+    label   "12. Drag: hold still, then move (clicks at once)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_drag_taptap.sh"
+    label   "13. Drag: tap, then press and move (clicks wait)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_drag_off.sh"
+    label   "14. Drag: off"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_auto.sh"
+    label   "15. Cursor look: automatic (phone's picture, else car)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_car.sh"
+    label   "16. Cursor look: the car's day/night design"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_light.sh"
+    label   "17. Cursor look: for a light picture (dark dot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_dark.sh"
+    label   "18. Cursor look: for a dark picture (white dot)"

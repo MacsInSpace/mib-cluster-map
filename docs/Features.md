@@ -47,10 +47,12 @@ Car support is a separate question: see
 | <a id="carplay-audio"></a>CarPlay music back on the speakers when a call leaves it silent; TEL starts CarPlay's music | Audi A6/A7 C7.5 `K3663` | Off until you switch it on (both need CarPlay calls on): green menu `ClusterMapCalls` > 6, or `CLUSTERMAP_AUDIO_FIX=1`; `ClusterMapTelKey` > 8, or `CLUSTERMAP_TEL_KEY_PLAY=1` | #171 |
 | <a id="car-key"></a>Hold the console CAR button to raise / lower the car (air suspension lift mode), with a banner on the MMI and the CAR light flashing while the car moves | Audi A6/A7 C7.5 `K3663` with air suspension | Off until you switch it on: green menu `ClusterMapCarKey` > 2, or `CLUSTERMAP_CAR_KEY=lift`. A short press opens the Car menu as before | #171 |
 | <a id="heater-key"></a>Hold the console RADIO button to switch the auxiliary heater on / off, with a banner on the MMI | Audi A6/A7 C7.5 `K3663` with the auxiliary heater | Off until you switch it on: green menu `ClusterMapHeaterKey` > 2, or `CLUSTERMAP_HEATER_KEY=toggle`. A short press is RADIO as before | #171 |
+| <a id="softkey-dpad"></a>Four soft keys around the rotary knob move focus in Android Auto / CarPlay (each corner sends both directions) | Audi A6/A7 C7.5 `K3341`; A3 8V `P5089` in test | Off until you switch it on: `CLUSTERMAP_SOFTKEY_DPAD=1`. Top-left = left then up, top-right = right then up, bottom-left = left then down, bottom-right = right then down | |
 | <a id="view-insets"></a>Different insets per cockpit view | Cars with several views (A3 8V, SEAT large dials) | `GAL_SECONDARY_LARGE_INSETS`, `_SPORT_INSETS`, green menu `ClusterMapAndroidAuto` 15-17 | #183, #211 |
 | <a id="settings-page"></a>Change the settings on the car's own screen (test) | VW, Skoda, SEAT, Audi: [the list](SettingsPage.md#which-cars), three car-tested | Off: green menu `ClusterMapSupport` > 7, then reboot. [How](SettingsPage.md) | |
 | <a id="primary-dpi"></a>Centre-screen size for Android Auto | All | `GAL_PRIMARY_DPI` | #71 |
 | <a id="vc-layouts"></a>Android Auto map on the Audi TT Virtual Cockpit (NAV screen) | Audi TT 8S `P5098`, one car so far | Off: `GAL_VC_LAYOUTS` and [its settings](Settings.md) | #99 |
+| <a id="touchpad-cursor"></a><a id="look-touchpad"></a>MMI touchpad as a cursor in Android Auto: swipe to move it, tap to click, hold and move to drag, an edge tap moves the focus | Cars with an MMI touchpad; car-tested on Audi A6/A7 C7.5 `K3663` (the newer Audi interface, A4/A5/Q5/Q7, A3, Q2: car-tested on an A3/RS3 8V `P5089` only, [notes](research/touchpad_newer_interface.md)) | Off until you switch it on: green menu `ClusterMapTouchpad` > 1, then reboot, or `CLUSTERMAP_AA_TOUCH_CURSOR=1`; speed, edge taps, drag and the cursor's look on the same screen ([settings](Settings.md#touchpad-cursor-settings)) | #107, after PR #334 |
 | <a id="yield"></a>Another app can borrow the cockpit map window while Android Auto runs | All with the focus controller | Off unless another app creates `/tmp/clustermap.yield`: [how](Development.md#yield-file) | |
 
 ## On the to-do list
@@ -77,7 +79,6 @@ Asked recently; the answer is in the issue when there is one.
 | <a id="look-aa-audi-hud"></a>Android Auto turn arrows on the Audi A6/A7 factory HUD and cluster | #215 |
 | <a id="look-roundabout-no-map"></a>Wrong roundabout arrows on a cockpit without map view (Google Maps) | discussion #221 |
 | <a id="look-roller-presets"></a>Steering-wheel roller to step through map presets | #205 |
-| <a id="look-touchpad"></a>MMI touchpad as a cursor in Google Maps | #107 |
 | <a id="look-hud-next"></a>Next manoeuvre on the VW HUD before the last 200 m | discussion #229 |
 | <a id="look-hud-graphics"></a>Branching and side-street pictures on the VW HUD, as the car's own navigation draws them | #251 |
 | <a id="look-carplay-view-areas"></a>CarPlay map fitted to each cockpit view (Classic, Large, Sport) without restarting CarPlay: the iPhone switches between view areas when told which are next to each other (`adjacentViewAreas`, car-verified in 1mikew/mst2-altscreen-carplay and kamgurgul/mib2q-carplay) | #183, #211 |

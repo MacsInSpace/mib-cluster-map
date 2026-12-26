@@ -2,6 +2,7 @@
 # Add or remove ONE Java patch line in the interface start-up script (lsd.sh).
 #
 #   lsd_jar.sh add    <Name.jar> [source file]   copy the jar if missing or different, add its line
+#   lsd_jar.sh add    <Name.jar> <source> always copy the jar every time (the package's own jars)
 #   lsd_jar.sh remove <Name.jar>                 take its line out (the jar file stays)
 #   lsd_jar.sh loaded <Name.jar>                 exit 0 if it is on a patch line
 #
@@ -41,6 +42,7 @@ NEW=$LSD_DIR/lsd.sh.jar_new
 ACTION=${1:-}
 NAME=${2:-}
 SRC=${3:-}
+MODE=${4:-}
 WRITABLE=0
 finish() { if [ "$WRITABLE" -eq 1 ]; then rm -f "$NEW" 2>/dev/null || true; app_ro; fi; }
 trap finish 0 1 2 15
@@ -361,12 +363,17 @@ case "$ACTION" in
     add)
         # Copy the jar when it is missing, or replace it when the bundled one
         # differs (a newer build). cmp is not on the unit, so compare sizes.
-        if [ -n "$SRC" ] && [ -r "$SRC" ] && { [ ! -r "$JAR" ] || [ "`wc -c < "$SRC"`" != "`wc -c < "$JAR"`" ]; }; then
+        # The package's own jars ("always") are copied at every install, with
+        # no backup: a change that keeps a jar's size (a constant, a number)
+        # would otherwise never reach the car, as a touchpad cursor fix did not.
+        ALWAYS=0
+        if [ "$MODE" = always ]; then ALWAYS=1; fi
+        if [ -n "$SRC" ] && [ -r "$SRC" ] && { [ ! -r "$JAR" ] || [ "$ALWAYS" -eq 1 ] || [ "`wc -c < "$SRC"`" != "`wc -c < "$JAR"`" ]; }; then
             app_rw; WRITABLE=1
             mkdir -p "$LSD_DIR/jars"
             cp "$SRC" "$JAR.new"
             [ "`wc -c < "$SRC"`" = "`wc -c < "$JAR.new"`" ] || { rm -f "$JAR.new"; echo "Jar copy failed" >&2; exit 1; }
-            if [ -r "$JAR" ]; then cp -p "$JAR" "$JAR.before_update"; echo "Replacing $NAME (previous copy: $JAR.before_update)"; fi
+            if [ -r "$JAR" ] && [ "$ALWAYS" -eq 0 ]; then cp -p "$JAR" "$JAR.before_update"; echo "Replacing $NAME (previous copy: $JAR.before_update)"; fi
             mv "$JAR.new" "$JAR"
             echo "Copied $NAME to $LSD_DIR/jars/"
         fi

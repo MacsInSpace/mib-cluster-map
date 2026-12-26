@@ -35,6 +35,7 @@ secondary.no_frames	The phone started the cockpit stream but sent no video.	Phon
 discovery.rewrite	The service list sent to the phone was rewritten to add the cockpit display.	success: cluster display advertised. failed: sent unchanged, so the phone never sees a cockpit: porting issue.
 discovery.metadata	Display metadata (id, type) added to a sink.	failed: unknown string layout in this build: porting issue.
 discovery.input_meta	Input metadata for the main display.	skipped disabled is normal.
+discovery.input_touch	How many touchscreens and touchpads the service list tells the phone of (the touchpad cursor needs a touchscreen there).	touchscreens=0 with the cursor on: the phone drops its taps; reboot after switching the cursor on. skipped unknown_layout: this receiver build is laid out otherwise: porting issue.
 discovery.vconf_insets	No video config to put insets on.	Porting issue.
 video.config.add	A video config (resolution, fps, margins, DPI) was added for a sink.	The values the phone gets; compare with the expected window.
 video.insets	The insets (safe area) sent to the phone.	success is normal. clamped: insets were reduced to fit. too_long/failed: payload too big; insets not sent.

@@ -31,19 +31,48 @@ fail=0
 check() { # what, expected, got
     if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected [$2], got [$3]"; fail=1; fi
 }
-run() { # conf text [switch]
-    printf '%s' "$1" > "$T/conf"
-    rm -f "$T/log" "$T/clog"
-    java -cp "$T/fakes:$JAR" -Dclustermap.telkey.conf="$T/conf" -Dclustermap.telkey.log="$T/log" \
-        -Dclustermap.calllog.log="$T/clog" -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/conf" ${2:-} > "$T/out"
+# Each run plays its scenario in real time: all start together, each in its
+# own folder (conf, log, clog, out), and are checked one after another once
+# all have ended. use NAME picks the folder to check.
+pids=()
+start() { # name, conf text, [switch|live]
+    mkdir -p "$T/$1"
+    printf '%s' "$2" > "$T/$1/conf"
+    java -cp "$T/fakes:$JAR" -Dclustermap.telkey.conf="$T/$1/conf" -Dclustermap.telkey.log="$T/$1/log" \
+        -Dclustermap.calllog.log="$T/$1/clog" -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/$1/conf" ${3:-} \
+        > "$T/$1/out" &
+    pids+=($!)
 }
-line() { sed -n "s/^$1: //p" "$T/out"; }
+use() { D="$T/$1"; }
+line() { sed -n "s/^$1: //p" "$D/out"; }
 
-run 'X=1
+start main 'X=1
 CLUSTERMAP_TEL_KEY=smartphone
 CLUSTERMAP_TEL_KEY_LED=1
 CLUSTERMAP_TEL_KEY_PLAY=1
 ' switch
+start ledany 'CLUSTERMAP_TEL_KEY=smartphone
+CLUSTERMAP_TEL_KEY_LED=any
+'
+start led0 'CLUSTERMAP_TEL_KEY=smartphone
+CLUSTERMAP_TEL_KEY_LED=0
+'
+start noline 'X=1
+'
+start smartphone 'CLUSTERMAP_TEL_KEY=smartphone
+'
+start zero 'X=1
+CLUSTERMAP_TEL_KEY=0
+'
+# 0 at start, then the menu's switches while running.
+start live '# settings
+CLUSTERMAP_TEL_KEY=0
+' live
+for p in "${pids[@]}"; do
+    wait "$p" || { echo "FAIL  a run of telkeytest.Driver ended with an error"; exit 1; }
+done
+
+use main
 check "TEL with CarPlay on a nav screen: held back" "(nothing)" "$(line tel-nav)"
 check "flip and light on the HMI thread only" "none|true" "$(line 'off HMI thread')|$(line posted)"
 check "  and 1126 flipped, smartphone screen up" "240000, 1126 = 0" "$(line 'screen after tel-nav')"
@@ -56,46 +85,34 @@ check "switched to log: TEL stock" "press 4; release 4;" "$(line tel-logmode)"
 check "LED: TEL lit after the redirect" "4" "$(line 'led after tel-nav')"
 check "LED: not lit when the phone does not answer" "(none)" "$(line 'led after tel-noanswer')"
 check "LED 1: other route left stock" "(none)" "$(line 'led other route')"
-grep -q 'TEL: smartphone screen up after' "$T/log" && echo "ok    log: screen up" || { echo "FAIL  no 'screen up' line"; fail=1; }
-grep -q 'TEL: no smartphone screen .* after the flip' "$T/log" && echo "ok    log: 2 s safety line" || { echo "FAIL  no 2 s safety line"; fail=1; }
-check "TEL play: asked once, after the answered redirect only" "1 1" "$(grep -c 'TEL play: CarPlay' "$T/log") $(grep -c 'CarPlay key: no DSICarplay service yet' "$T/clog" 2>/dev/null)"
-grep -q 'held back (smartphone)' "$T/log" && echo "ok    log: held-back keys noted" || { echo "FAIL  no held-back note"; fail=1; }
-[ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
+grep -q 'TEL: smartphone screen up after' "$D/log" && echo "ok    log: screen up" || { echo "FAIL  no 'screen up' line"; fail=1; }
+grep -q 'TEL: no smartphone screen .* after the flip' "$D/log" && echo "ok    log: 2 s safety line" || { echo "FAIL  no 2 s safety line"; fail=1; }
+check "TEL play: asked once, after the answered redirect only" "1 1" "$(grep -c 'TEL play: CarPlay' "$D/log") $(grep -c 'CarPlay key: no DSICarplay service yet' "$D/clog" 2>/dev/null)"
+grep -q 'held back (smartphone)' "$D/log" && echo "ok    log: held-back keys noted" || { echo "FAIL  no held-back note"; fail=1; }
+[ "$fail" = 0 ] || { echo "--- log"; cat "$D/log"; echo "--- out"; cat "$D/out"; }
 
-run 'CLUSTERMAP_TEL_KEY=smartphone
-CLUSTERMAP_TEL_KEY_LED=any
-'
+use ledany
 check "LED any: TEL lit after the redirect" "4" "$(line 'led after tel-nav')"
 check "LED any: TEL lit for another route" "4" "$(line 'led other route')"
 
-run 'CLUSTERMAP_TEL_KEY=smartphone
-CLUSTERMAP_TEL_KEY_LED=0
-'
+use led0
 check "LED 0: TEL still redirected" "(nothing)" "$(line tel-nav)"
 check "LED 0: never lit" "(none)(none)" "$(line 'led after tel-nav')$(line 'led other route')"
 
-run 'X=1
-'
+use noline
 check "no line: off by default, TEL stock" "press 4; release 4;" "$(line tel-nav)"
 check "no line: 1126 untouched" "40149, 1126 = 1" "$(line 'screen after tel-nav')"
-[ ! -s "$T/log" ] && echo "ok    no line: nothing logged" || { echo "FAIL  no line, but logged:"; cat "$T/log"; fail=1; }
+[ ! -s "$D/log" ] && echo "ok    no line: nothing logged" || { echo "FAIL  no line, but logged:"; cat "$D/log"; fail=1; }
 
-run 'CLUSTERMAP_TEL_KEY=smartphone
-'
+use smartphone
 check "smartphone, no light line: lit for another route (any)" "4" "$(line 'led other route')"
 
-run 'X=1
-CLUSTERMAP_TEL_KEY=0
-'
+use zero
 check "0: TEL stock" "press 4; release 4;" "$(line tel-nav)"
 check "0: 1126 untouched" "40149, 1126 = 1" "$(line 'screen after tel-nav')"
-[ ! -s "$T/log" ] && echo "ok    0: nothing logged" || { echo "FAIL  0, but logged:"; cat "$T/log"; fail=1; }
+[ ! -s "$D/log" ] && echo "ok    0: nothing logged" || { echo "FAIL  0, but logged:"; cat "$D/log"; fail=1; }
 
-# 0 at start, then the menu's switches while running.
-printf '# settings\nCLUSTERMAP_TEL_KEY=0\n' > "$T/conf"
-rm -f "$T/log"
-java -cp "$T/fakes:$JAR" -Dclustermap.telkey.conf="$T/conf" -Dclustermap.telkey.log="$T/log" \
-    -Dclustermap.telkey.delay=200 telkeytest.Driver "$T/conf" live > "$T/out"
+use live
 check "live: OFF at start, TEL stock" "press 4; release 4;" "$(line live-off)"
 check "live: menu ON, TEL held back without a restart" "(nothing)" "$(line live-on)"
 check "live: TEL lit after it (default light)" "4" "$(line 'live-on led')"
@@ -121,6 +138,6 @@ for f in "$GEM"/telkey_*.sh; do
 done
 check "menu: switches used" "CLUSTERMAP_TEL_KEY=0 CLUSTERMAP_TEL_KEY=smartphone CLUSTERMAP_TEL_KEY_LED=0 CLUSTERMAP_TEL_KEY_LED=any CLUSTERMAP_TEL_KEY_PLAY=0 CLUSTERMAP_TEL_KEY_PLAY=1" \
     "$(sed -n 's|.*menu_switch.sh" \([A-Z_]*\) \([a-z0-9]*\) now .*|\1=\2|p' "$GEM"/telkey_*.sh | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
-[ "$fail" = 0 ] || { echo "--- log"; cat "$T/log"; echo "--- out"; cat "$T/out"; }
+[ "$fail" = 0 ] || { echo "--- log"; cat "$D/log"; echo "--- out"; cat "$D/out"; }
 
 [ "$fail" = 0 ] && echo TELKEY_LOGIC_OK || { echo TELKEY_LOGIC_FAILED; exit 1; }
