@@ -340,7 +340,7 @@ can read ARM disassembly.
 The turn-arrows jar is a separate port: it replaces Java classes of the
 unit's interface and has to be rebuilt against that firmware's `lsd.jxe`
 (the 55 MB collect entry copies it) in
-[our fork](https://github.com/MacsInSpace/mib2-android-auto-vc) of
+[our fork](https://github.com/mib2h/mib2h-android-auto-vc) of
 [adi961's project](https://github.com/adi961/mib2-android-auto-vc), which
 adi961 no longer maintains. Its README lists our changes; the bundled jar is
 the fork's release, built against `P4521` and car-tested there. adi961's

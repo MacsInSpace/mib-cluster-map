@@ -5,7 +5,7 @@ CONTRIBUTING.md, "Rules for every pull request". -->
 
 **Tested on:** make, firmware train (`MHI2_...`), what you did on the car (map up, route, phone unplugged and back), and the log lines that show it.
 
-**Checklist** ([rules](https://github.com/MacsInSpace/mib-cluster-map/blob/main/CONTRIBUTING.md#rules-for-every-pull-request)):
+**Checklist** ([rules](https://github.com/mib2h/mib2h-cluster-map/blob/main/CONTRIBUTING.md#rules-for-every-pull-request)):
 - [ ] Nothing is written to the unit before the checks and the backup (rule 1)
 - [ ] The uninstall removes everything this adds (rule 2)
 - [ ] No `printf`, `tr`, `cmp`, `diff`, `seq`, `cut`, `sort`; no `mkdir` or `rename` in `/tmp`, scripts or C; no `/fs/sda0` as the only path (rules 3, 4)

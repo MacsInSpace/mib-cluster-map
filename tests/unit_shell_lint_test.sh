@@ -7,6 +7,10 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 n=0; fail=0
 bad()  { n=$((n+1)); printf 'set -eu\n%s\n' "$2" > "$T/c.sh"; if python3 "$LINT" "$T/c.sh" | grep -q ": $1 "; then :; else echo "MISSED $1: $2"; fail=1; fi; }
 good() { n=$((n+1)); printf 'set -eu\n%s\n' "$1" > "$T/c.sh"; if python3 "$LINT" "$T/c.sh" >"$T/out"; then :; else echo "FALSE ALARM: $1"; sed 's/^/    /' "$T/out"; fail=1; fi; }
+bad E4 "X=\$'a'"
+good "RE='^[a-z]*\$'"
+good "case x in x) RE='^(a|b)\$'   # a comment
+;; esac"
 bad E1 'if true; then [ "$X" = 1 ] && echo on; fi'
 bad E1 'if true; then
     [ "$X" = 1 ] && echo on
@@ -50,6 +54,19 @@ bad E5 'echo "a\tb"'
 bad E6 '. ./lib.sh 2>/dev/null || :'
 good 'if [ -r ./lib.sh ]; then . ./lib.sh; fi'
 bad E7 'mkdir -p /tmp/clustermap_work'
+bad E7 'LOCKDIR=${X:-/tmp}
+LOCK="$LOCKDIR/a.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then echo held; fi'
+bad E7 'rmdir /tmp/work'
+bad E7 'D=/tmp/work
+[ -d "$D" ] || mkdir -p "$D"'
+good 'D="$CARD/logs"
+if [ -z "$CARD" ]; then
+    D=/tmp
+fi
+{ [ -d "$D" ] || mkdir -p "$D"; }'
+good 'D=/mnt/app/x
+mkdir -p "$D"'
 bad E8 'stop() { exit 1; }'
 good 'refuse() { exit 1; }'
 good 'echo x > /tmp/clustermap_file.txt'

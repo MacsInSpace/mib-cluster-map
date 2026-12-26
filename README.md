@@ -9,7 +9,7 @@ Harman MIB2 / MIB2.5 High head unit ("Discover Pro").
 | Phone | On the cluster |
 |---|---|
 | Android Auto | The Google Maps or Waze map, live. Working on many VW, SEAT, Skoda and Audi units |
-| Android Auto, on firmware without a map profile | Turn-by-turn arrows, distance and track ([adi961's jar](https://github.com/adi961/mib2-android-auto-vc), [our fork](https://github.com/MacsInSpace/mib2-android-auto-vc)), on SEAT `P4708`/`P4709` and others |
+| Android Auto, on firmware without a map profile | Turn-by-turn arrows, distance and track ([adi961's jar](https://github.com/adi961/mib2-android-auto-vc), [our fork](https://github.com/mib2h/mib2h-android-auto-vc)), on SEAT `P4708`/`P4709` and others |
 | Apple CarPlay | The Apple Maps, Google Maps or Waze map, live. Working on VW, SEAT, Skoda and Audi units, best with the iPhone on a cable ([CarPlay](docs/CarPlay.md)) |
 
 **Will it work on my car?** You need a Harman MIB2/MIB2.5 High unit and a
@@ -112,7 +112,7 @@ original state**, then reboot (or see the [FAQ](docs/FAQ.md#installing-and-updat
 The [FAQ](docs/FAQ.md) answers the ones that come up most: which cars work,
 updating, where settings are, the map going when a route starts, sending
 logs, what the cockpit can and cannot show, CarPlay sizes. Write in any
-language. Other questions: open an [issue](https://github.com/MacsInSpace/mib-cluster-map/issues) with your car, firmware train and `update_result.txt`.
+language. Other questions: open an [issue](https://github.com/mib2h/mib2h-cluster-map/issues) with your car, firmware train and `update_result.txt`.
 
 ## Where the project stands
 
@@ -186,7 +186,7 @@ it can go here.
   its update metadata are bundled unmodified under `thirdparty/` (MIT).
 - **adi961**: mib2-android-auto-vc, the turn-arrows jar. Bundled under
   `thirdparty/` (MIT) as the arrows mode, built from
-  [our maintained fork](https://github.com/MacsInSpace/mib2-android-auto-vc).
+  [our maintained fork](https://github.com/mib2h/mib2h-android-auto-vc).
 - **harman-f** ([mhi2_altscreen_carplay](https://github.com/harman-f/mhi2_altscreen_carplay))
   and **aberbic** ([Audi MHI2 AltScreen](https://github.com/aberbic/Audi-MHI2-Virtual-Cockpit-Altscreen-CarPlay-AndroidAuto)):
   the open CarPlay cluster work the CarPlay map builds on. harman-f's hook is
