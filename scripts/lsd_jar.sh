@@ -200,32 +200,38 @@ bootprepend_is_canonical()
         END { exit (bad || lines == 0) ? 1 : 0 }' "$1"
 }
 
+# Edited in place, not rebuilt from its words: K3346's line ends in a blank,
+# and an uninstall has to give back exactly the file it found.
 write_bootprepend()
 {
     awk -v p="$JAR" '
+        function blank(c) { return c == " " || c == "\t" }
+        # Where word w stands on its own in s; 0 when it does not.
+        function at(s, w,   off, i, a, b) {
+            off = 0
+            while ((i = index(substr(s, off + 1), w)) > 0) {
+                i += off
+                a = (i == 1) ? " " : substr(s, i - 1, 1)
+                b = substr(s, i + length(w), 1)
+                if (blank(a) && (b == "" || blank(b))) return i
+                off = i
+            }
+            return 0
+        }
         BEGIN {
             token = "-Xbootclasspath/p:" p
             base = "-Xbootclasspath:$BOOTCLASSPATH"
         }
         /\$J9 / {
-            match($0, /[^ \t]/)
-            indent = substr($0, 1, RSTART - 1)
-            rest = substr($0, RSTART)
-            n = split(rest, fields, /[ \t]+/)
-            out = indent
-            sep = ""
-            inserted = 0
-            for (i = 1; i <= n; i++) {
-                if (fields[i] == "" || fields[i] == token) continue
-                out = out sep fields[i]
-                sep = " "
-                if (fields[i] == base && !inserted) {
-                    out = out sep token
-                    inserted = 1
-                }
-            }
-            if (!inserted) out = out sep token
-            $0 = out
+            line = $0
+            while ((k = at(line, token)) > 0)
+                line = substr(line, 1, k - 2) substr(line, k + length(token))
+            k = at(line, base)
+            if (k > 0) {
+                k += length(base)
+                line = substr(line, 1, k - 1) " " token substr(line, k)
+            } else line = line " " token
+            $0 = line
         }
         { print }
     ' "$1"

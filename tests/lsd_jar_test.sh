@@ -158,6 +158,19 @@ awk -v token="$bootstrap_token" '
     END { exit (bad || lines == 0) ? 1 : 0 }' "$lsd" &&
     ok "au37x bootstrap: duplicate prepends are deduplicated" ||
     bad "au37x bootstrap: duplicate prepend remains after add"
+# The A4's lsd.sh (AUG22 K3346) ends that line in a blank: what an uninstall
+# gives back is the file it found, to the byte.
+for tail in ' ' '  ' ''; do
+    app="$T/aug22-tail"; rm -rf "$app"; lsd="$app/eso/hmi/lsd/lsd.sh"
+    mkdir -p "$app/eso/hmi/lsd/jars"
+    awk -v t="$tail" '/\$J9 / { print $0 t; next } { print }' "$T/au37x.sh" > "$lsd"
+    cp "$lsd" "$T/aug22-tail.orig"
+    run add A3JavaBootstrap.jar "$T/Test.jar" > "$T/out" 2>&1 || bad "aug22 '$tail': add failed: $(cat "$T/out")"
+    run loaded A3JavaBootstrap.jar || bad "aug22 '$tail': not loaded after add"
+    run remove A3JavaBootstrap.jar > "$T/out" 2>&1 || bad "aug22 '$tail': remove failed: $(cat "$T/out")"
+    cmp -s "$lsd" "$T/aug22-tail.orig" && ok "aug22: line ending in '$tail' restored byte for byte" ||
+        bad "aug22: line ending in '$tail' not restored"
+done
 export LSD_JAR_TEST_PREPEND=Test.jar
 
 # Upgrade case: jar already exists in jars/ with same byte size, but lsd.sh

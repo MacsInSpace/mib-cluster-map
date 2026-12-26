@@ -87,8 +87,20 @@ frame()
 case "$HOW" in
     aa)
         offsets CLUSTERMAP_AA
-        # Android Auto's frame is 800x480 whatever the window: leave it some map.
-        if [ `expr $T + $B` -gt 360 ] || [ `expr $L + $R` -gt 640 ]; then
+        # Leave it some map: the offsets count in Android Auto's 800x480 band,
+        # with 720p and 1080p in the cockpit window's own pixels.
+        MAX_TB=360; MAX_LR=640
+        case "`now CLUSTERMAP_PICTURE`" in
+            720p|1080p)
+                set -- `now GAL_PLAYER_WINDOW | sed 's/x/ /'`
+                case "${1:-}${2:-}" in
+                    ''|*[!0-9]*) ;;
+                    *) if [ "${1:-0}" -ge 480 ] && [ "${2:-0}" -ge 240 ]; then
+                           MAX_LR=`expr $1 - 160`; MAX_TB=`expr $2 - 120`
+                       fi ;;
+                esac ;;
+        esac
+        if [ `expr $T + $B` -gt $MAX_TB ] || [ `expr $L + $R` -gt $MAX_LR ]; then
             refuse "That leaves too little of the map. Nothing changed."
         fi ;;
     carplay)

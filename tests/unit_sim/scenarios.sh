@@ -189,7 +189,7 @@ if [ -f $HC ]; then
     HN=`grep '^CLUSTERMAP_HAS=' $HC | wc -l | sed 's/ //g'`
     HV=`sed -n 's/^CLUSTERMAP_HAS=//p' $HC`
     HB=
-    for w in $HV; do case $w in hwdecode|arrows|carplay|insets|routefix) ;; *) HB="$HB $w" ;; esac; done
+    for w in $HV; do case $w in hwdecode|arrows|carplay|insets|routefix|fit) ;; *) HB="$HB $w" ;; esac; done
     if [ "$HN" = 1 ] && [ -z "$HB" ]; then res facts.line PASS "$HV"; else res facts.line FAIL "lines=$HN unknown=$HB"; fi
 fi
 # 4b. the settings page's picture writer, from the unit's own copy (mib-settings' mset.sh
