@@ -548,9 +548,9 @@ one module with the other.
 <details>
 <summary><a id="touchpad-cursor-settings"></a><code>CLUSTERMAP_AA_TOUCH_CURSOR</code>: the MMI touchpad as a cursor in Android Auto (shipped: off)</summary>
 
-Cars with an MMI touchpad. Car-tested on an A6/A7 C7.5 `K3663`; the newer
-Audi interface (A4/A5/Q5/Q7, A3, Q2) is built from its firmware and not
-tried in a car yet. A knob-only control panel, and VW, SEAT and Skoda units,
+Cars with an MMI touchpad. Car-tested on an A6/A7 C7.5 `K3663`, and on
+the newer Audi interface (A4/A5/Q5/Q7, A3, Q2) on one car so far, an A3/RS3
+8V `P5089`. A knob-only control panel, and VW, SEAT and Skoda units,
 keep everything stock; CarPlay is not affected. After upstream PR #334.
 
 `1`: on the Android Auto screen the touchpad moves a round cursor over the
