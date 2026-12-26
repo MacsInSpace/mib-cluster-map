@@ -2183,6 +2183,85 @@ else
     esac
 fi
 
+# ---- The package's own Java features ----------------------------------------
+# ClusterMapStart.jar replaces one tiny stock class, the Android Auto
+# transfer-object factory, which the HMI's Android Auto app creates once per
+# start; it is the same as stock and starts each feature jar beside it. The
+# feature jars (OWN_FEATURES: name, setting and jar) replace no stock class:
+#   ClusterMapSpeed.jar    the speed badge's speed, limit and knob placement
+#                          (player/badge.h); CLUSTERMAP_SPEED_BADGE=1
+# A feature's jar is added only while its setting is 1, and the start jar
+# only with one of them; with every setting off nothing is added, and what
+# this installer added before is taken out again (only where it put it, by
+# its marker). So switching a feature on in the green menu takes one install.
+# Only on the builds of lsd.jxe they were checked against
+# (OWN_JAVA_LSD_SIZES), the ones with the stock class: A6/A7 C7.5 K3663
+# (MU1425, car-tested), A6 C7.5 P3634 (MU0910), US AU57x K3341, CN AU57x
+# K1006, AUG22 K3346 and P3241, AU62x K3331, AU276 P5088, AU37x P5089, AU43x
+# P5098. VW, SEAT, Skoda and the older Audi firmwares have no such class;
+# any other build is skipped and the install says why.
+OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771 43229093 58125000"
+OWN_FEATURES="speed:CLUSTERMAP_SPEED_BADGE:ClusterMapSpeed.jar"
+OWN_LSD=`file_size /ifs/lsd.jxe`
+OWN_FITS=0
+for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
+    if [ "$OWN_LSD" = "$OWN_SIZE" ]; then OWN_FITS=1; fi
+done
+OWN_CAN=1
+if [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then OWN_CAN=0; fi
+# The features switched on (setting 1 in the installed settings)
+OWN_ON=
+OWN_ASKED=
+for OWN_F in $OWN_FEATURES; do
+    OWN_NAME=${OWN_F%%:*}
+    OWN_KEY=${OWN_F#*:}
+    OWN_KEY=${OWN_KEY%%:*}
+    OWN_V=`sed -n "s/^$OWN_KEY=\([0-9]*\)[ 	]*$/\1/p" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+    if [ "$OWN_V" = 1 ]; then
+        OWN_ASKED="${OWN_ASKED:+$OWN_ASKED, }$OWN_KEY"
+        if [ "$OWN_FITS" = 1 ] && [ "$OWN_CAN" = 1 ]; then OWN_ON="$OWN_ON $OWN_NAME"; fi
+    fi
+done
+OWN_ADDED=
+for OWN_F in start:-:ClusterMapStart.jar $OWN_FEATURES; do
+    OWN_NAME=${OWN_F%%:*}
+    OWN_JAR=${OWN_F##*:}
+    OWN_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_${OWN_NAME}_added
+    OWN_WANT=0
+    case " $OWN_ON " in
+        "  ") ;;
+        *" $OWN_NAME "*) OWN_WANT=1 ;;
+        *) if [ "$OWN_NAME" = start ]; then OWN_WANT=1; fi ;;
+    esac
+    if [ "$OWN_WANT" = 1 ] && [ -r "$CARD_ROOT/carplay/$OWN_JAR" ]; then
+        # always: copied at every install, since a new build can keep the size
+        if sh "$CARD_ROOT/lsd_jar.sh" add $OWN_JAR "$CARD_ROOT/carplay/$OWN_JAR" always; then
+            if mount -uw /mnt/app 2>/dev/null; then : > "$OWN_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
+            OWN_ADDED="${OWN_ADDED:+$OWN_ADDED, }$OWN_JAR"
+        else
+            echo "WARNING: could not add $OWN_JAR; lsd.sh is unchanged." >&2
+        fi
+    elif [ -f "$OWN_MARKER" ] && sh "$CARD_ROOT/lsd_jar.sh" loaded $OWN_JAR; then
+        # Switched off, not for this unit or not in this package any more:
+        # taken out, only where this installer put it.
+        if sh "$CARD_ROOT/lsd_jar.sh" remove $OWN_JAR; then
+            if mount -uw /mnt/app 2>/dev/null; then rm -f "$OWN_MARKER"; mount -ur /mnt/app 2>/dev/null || true; fi
+            echo "Own features: $OWN_JAR taken out."
+        else
+            echo "WARNING: could not remove $OWN_JAR; lsd.sh is unchanged." >&2
+        fi
+    fi
+done
+if [ -n "$OWN_ADDED" ]; then
+    echo "Own features: $OWN_ADDED added for $OWN_ASKED (checked against this unit's interface); they start after the reboot."
+elif [ -z "$OWN_ASKED" ]; then
+    echo "Own features: none switched on, nothing added (ClusterMap > ClusterMapSpeed > ON, then install again)."
+elif [ "$OWN_FITS" != 1 ]; then
+    echo "Own features: not added for $OWN_ASKED, this unit's interface (lsd.jxe, ${OWN_LSD:-unreadable} bytes, $TRAIN) is not one they were checked against."
+elif [ "$OWN_CAN" != 1 ]; then
+    echo "Own features: not added, this unit's lsd.sh could not be changed ($TRAIN)."
+fi
+
 # ---- CarPlay map: put the cockpit in its map view (AU57x cockpit) -----------
 # ClusterMapGfxKeep.jar replaces one tiny event class of the stock navigation
 # (UpdateGfxState) and starts a small watcher with it. The player only

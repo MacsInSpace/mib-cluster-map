@@ -362,9 +362,17 @@ cd qnx65-armv7-toolchain && ./host-scripts/qnx-run.sh build 8.5
 cd ../mib-cluster-map
 ./build_local.sh            # hook, helper, FFmpeg, player, dist/sdcard and the release zip
 ./build_local.sh player     # only the player; also: hook, package
+./build_local.sh quick      # as the first, without the Java checks: a card to try
 ```
 
 FFmpeg 6.1.5 is downloaded, checked and built on first use.
+
+The Java checks (the `*_logic_test.sh` against fakes) play their scenarios
+in real time, so their runs go side by side; a full build takes about a
+minute and a half. They are skipped when nothing they read (the Java
+sources, the checks, the green menu) changed since they last passed
+(`build/java-tests.ok`); `FORCE_TESTS=1 ./build_local.sh` runs them anyway.
+`quick` never runs them: build in full before committing.
 
 ## Testing on a car
 

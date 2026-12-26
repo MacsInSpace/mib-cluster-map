@@ -14,6 +14,7 @@
 #   ClusterMapTelKey     console TEL key opens CarPlay / Android Auto (AU57x)
 #   ClusterMapCalls      CarPlay calls: wheel keys answer / refuse, caller on the cockpit (AU57x)
 #   ClusterMapCarKey     hold the console CAR key to raise / lower the car (AU57x)
+#   ClusterMapSpeed      the speed over the map: on/off, type, place and size
 #   ClusterMapHeaterKey  hold the console RADIO key for the auxiliary heater (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
@@ -604,3 +605,70 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/carkey_flash_off.sh"
     label   "7. CAR light flashes while the car moves OFF"
+
+###########################################################################################
+screen ClusterMapSpeed ClusterMap
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "mib-cluster-map: the speed over the cockpit map."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Place: pick a corner, then turn the MMI knob, press to save."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_on.sh"
+    label   "1. Speed ON, type 1: text"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_circle.sh"
+    label   "2. Speed ON, type 2: white circle"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_off.sh"
+    label   "3. Speed OFF"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_top_left.sh"
+    label   "4. Start from the top left"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_top_right.sh"
+    label   "5. Start from the top right"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_bottom_left.sh"
+    label   "6. Start from the bottom left"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_bottom_right.sh"
+    label   "7. Start from the bottom right"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_move_h.sh"
+    label   "8. Move horizontally: turn the knob, press it to save"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_move_v.sh"
+    label   "9. Move vertically: turn the knob, press it to save"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_size.sh"
+    label   "10. Size: turn the knob, press it to save"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_place_reset.sh"
+    label   "11. Back to the built-in place and size"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_red_on.sh"
+    label   "12. Red over the limit + 10: ON"
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_red_off.sh"
+    label   "13. Red over the limit: OFF"
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_status.sh"
+    label   "14. Speed: status and last lines"
