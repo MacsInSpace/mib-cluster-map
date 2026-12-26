@@ -7,6 +7,10 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 n=0; fail=0
 bad()  { n=$((n+1)); printf 'set -eu\n%s\n' "$2" > "$T/c.sh"; if python3 "$LINT" "$T/c.sh" | grep -q ": $1 "; then :; else echo "MISSED $1: $2"; fail=1; fi; }
 good() { n=$((n+1)); printf 'set -eu\n%s\n' "$1" > "$T/c.sh"; if python3 "$LINT" "$T/c.sh" >"$T/out"; then :; else echo "FALSE ALARM: $1"; sed 's/^/    /' "$T/out"; fail=1; fi; }
+bad E4 "X=\$'a'"
+good "RE='^[a-z]*\$'"
+good "case x in x) RE='^(a|b)\$'   # a comment
+;; esac"
 bad E1 'if true; then [ "$X" = 1 ] && echo on; fi'
 bad E1 'if true; then
     [ "$X" = 1 ] && echo on
