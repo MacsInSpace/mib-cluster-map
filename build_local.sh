@@ -178,7 +178,7 @@ build_java() {
     { echo "REJECTED: shared A3 listener replacement is missing"; exit 1; }
   "$ROOT/tests/gfxkeep_logic_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/gfxkeep_logic_test.sh failed"; exit 1; }
-  "$ROOT/tests/rgd_bridge_test.sh" >/dev/null ||
+  "$ROOT/tests/rgd_bridge_test.sh" "$ROOT/build/ClusterMapGfxKeep.jar" >/dev/null ||
     { echo "REJECTED: tests/rgd_bridge_test.sh failed"; exit 1; }
   # The wheel-zoom jar also carries the wheel keys, media tab, TEL and CAR
   # keys (Flux-Hub, #236-#238, #249): each has a logic test against fakes.
@@ -208,6 +208,29 @@ package() {
   mkdir -p "$D/carplay"
   cp "$ROOT/build/libcarplay_cluster.so" "$ROOT/build/carplay_cover" "$ROOT/carplay/carplay_cluster.sh" "$D/carplay/"
   cp "$ROOT/build/ClusterMapWheelZoom.jar" "$ROOT/build/ClusterMapNavAsiaZoom.jar" "$ROOT/build/ClusterMapVWWheelZoom.jar" "$ROOT/build/ClusterMapGfxKeep.jar" "$ROOT/build/AAcoverart_hook.jar" "$ROOT/build/VCViewSwitch.jar" "$ROOT/build/A3JavaBootstrap.jar" "$D/carplay/"
+  MENU_FILES=()
+  AUTORUN=Swdlautorun.txt
+  if [ -n "${CLUSTER_MENU_LSD_JAR:-}" ]; then
+    LC_ALL=C grep -aq 'profile_check --cksum' "$ROOT/build/profile_check" ||
+        { echo "REJECTED: rebuild profile_check from this tree (build_local.sh hook)"; exit 1; }
+    LC_ALL=C grep -aq -e '--restore-private-route' "$ROOT/build/stream-player" ||
+        { echo "REJECTED: rebuild stream-player from this tree (build_local.sh player)"; exit 1; }
+    LC_ALL=C grep -aq 'mode=private result=' "$ROOT/build/libgal_hook.so" ||
+        { echo "REJECTED: rebuild libgal_hook.so from this tree (build_local.sh hook)"; exit 1; }
+    unzip -p "$D/carplay/ClusterMapGfxKeep.jar" 'local/clustermap/GfxKeep$LinkedRgdJob.class' \
+        >/dev/null ||
+        { echo "REJECTED: rebuild ClusterMapGfxKeep.jar from this tree (build_local.sh java)"; exit 1; }
+    MENU_JAR=carplay/ClusterMapMenuDraft.jar
+    java --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
+        "$ROOT/tools/ClusterMenuOverlay.java" "$CLUSTER_MENU_LSD_JAR" "$D/$MENU_JAR" \
+        "$ROOT/java/clustermenu/ClusterMenuActions.java"
+    java -Xverify:all --class-path "$D/$MENU_JAR:$CLUSTER_MENU_LSD_JAR" \
+        "$ROOT/tests/ClusterMenuTest.java"
+    cksum < "$D/$MENU_JAR" > "$D/$MENU_JAR.cksum"
+    MENU_FILES=("$MENU_JAR" "$MENU_JAR.cksum")
+    AUTORUN=_Swdlautorun.txt
+    cp "$ROOT/docs/ClusterMenu.md" "$D/docs/"
+  fi
   cp "$ROOT/thirdparty/mhi2_altscreen_carplay/LICENSE" "$D/carplay/mhi2_altscreen_carplay.LICENSE"
   # The install scripts treat their own folder as the package root.
   cp "$ROOT"/scripts/enable_hook.sh "$ROOT"/scripts/disable_hook.sh "$ROOT"/scripts/collect_logs.sh \
@@ -227,7 +250,8 @@ package() {
      "$ROOT/scripts/lib_cluster_frame.sh" "$ROOT/scripts/full_frame.sh" "$ROOT/scripts/menu_switch.sh" "$ROOT/scripts/soft_restart.sh" \
      "$ROOT/scripts/lib_keep_settings.sh" "$ROOT/scripts/unit_probe.sh" "$ROOT/scripts/lib_settings_app.sh" \
      "$ROOT/scripts/lib_carplay_view.sh" "$ROOT/scripts/apply_setting.sh" \
-     "$ROOT/scripts/reset_aa_size.sh" "$ROOT/scripts/reset_carplay_size.sh" "$D/scripts/"
+     "$ROOT/scripts/reset_aa_size.sh" "$ROOT/scripts/reset_carplay_size.sh" \
+     "$ROOT/scripts/cluster_menu.sh" "$D/scripts/"
   cp "$ROOT"/greenmenu/GEM/*.sh "$D/GEM/"
   # The settings page (mib-settings), only when its build folder is given: installed by the
   # green menu switch alone, never by the installer.
@@ -249,7 +273,7 @@ package() {
   # renames it to _Swdlautorun.txt when the install finishes, so the update
   # does not start again with the card still in. Rename it back to
   # _Swdlautorun.txt to switch autorun off.
-  : > "$S/Swdlautorun.txt"
+  : > "$S/$AUTORUN"
   cp "$ROOT/config/gal_dualscreen.conf" "$D/gal_dualscreen.conf"
   # The shipped settings, untouched: the installer compares the card's copy
   # with it to find the owner's own lines (scripts/lib_keep_settings.sh).
@@ -282,13 +306,13 @@ package() {
   bash "$ROOT/tests/carplay_cover_test.sh" >/dev/null 2>&1 || { echo "REJECTED: tests/carplay_cover_test.sh failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
-  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/carplay_cover carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)
+  (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/carplay_cover carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar ${MENU_FILES[@]+"${MENU_FILES[@]}"} > SHA256SUMS.txt)
   python3 "$ROOT/tools/make_metainfo.py" "$S" "${RELEASE_VERSION:-$BUILD_ID}"
   VER=${RELEASE_VERSION:-$BUILD_ID}
   # The zip goes beside sdcard/, not into it: sdcard/ is what owners copy.
   Z="$ROOT/dist/mib-cluster-map_$VER.zip"
   rm -f "$ROOT"/dist/*.zip "$ROOT"/dist/*.sha256 "$S"/*.zip
-  (cd "$S" && zip -qr -X "$Z" ClusterMap Custom metainfo2.txt Swdlautorun.txt -x '*.DS_Store' -x '._*')
+  (cd "$S" && zip -qr -X "$Z" ClusterMap Custom metainfo2.txt "$AUTORUN" -x '*.DS_Store' -x '._*')
   (cd "$ROOT/dist" && shasum -a 256 "$(basename "$Z")" > "$(basename "$Z").sha256")
   echo "Packaged: $S"; echo "Archive:  $Z"
   (cd "$S" && find . -type f | sort)

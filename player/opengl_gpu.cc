@@ -529,6 +529,7 @@ static void build_dmdt_args() {
              g_dmdtRestore, g_dmdtSelect);
 }
 #ifdef __QNX__
+#include "cluster_source.h"
 struct DmdtRun { const char* args; int status; };
 
 static void* dmdt_run_thread(void* arg) {
@@ -561,9 +562,33 @@ static pthread_mutex_t g_switchLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t g_switchThread;
 static bool g_switchStarted = false;   /* g_switchLock */
 static bool g_switchClosed = false;    /* g_switchLock: shutting down */
+static bool g_sourceMenu = false;      /* set before either video thread starts */
+static char g_menuHudProvider;
+static const char* kMenuRoute = "/tmp/k3663-cluster-route";
+static char g_carplayPreference[64];
+static int g_menuExitStatus;          /* read after joining the worker */
+static void* menu_switch_thread();
+
+static bool menu_overlay_in_startup() {
+    if (access("/mnt/app/eso/hmi/lsd/.aacluster_clustermenu_added", F_OK) != 0 ||
+        access("/mnt/app/eso/hmi/lsd/jars/ClusterMapMenuDraft.jar", R_OK) != 0) return false;
+    FILE* startup = fopen("/mnt/app/eso/hmi/lsd/lsd.sh", "r");
+    if (!startup) return false;
+    char line[256];
+    bool found = false;
+    while (fgets(line, sizeof(line), startup)) {
+        if (strcmp(line, "BOOTCLASSPATH=\"$BOOTCLASSPATH:/eso/hmi/lsd/jars/ClusterMapMenuDraft.jar\"\n") == 0) {
+            found = true;
+            break;
+        }
+    }
+    fclose(startup);
+    return found;
+}
 
 static void* display_switch_thread(void* arg) {
     (void)arg;
+    if (g_sourceMenu) return menu_switch_thread();
     dmdt_pair(g_dmdtShow, g_dmdtSelect, "cluster switched to the player");
     LOG("context: checked once a minute; switching back is %s (GAL_PLAYER_REASSERT)", g_reassert ? "on" : "off");
     g_switchDone = true;
@@ -587,12 +612,17 @@ static void* display_switch_thread(void* arg) {
  * when it is not a terminal, hence the flush shim. Two seconds at most: a
  * stuck display tool must not cost the map.
  */
-static size_t dmdt_capture(const char* query, char* out, size_t outSize) {
+static size_t dmdt_capture(const char* query, char* out, size_t outSize,
+                           uint64_t deadline = 0, bool* completed = NULL,
+                           bool* launched = NULL, int guard_fd = -1) {
     char cmd[320];
     int fds[2];
     size_t used = 0u;
     pid_t pid;
     out[0] = 0;
+    if (completed) *completed = false;
+    if (launched) *launched = false;
+    if (deadline && now_us() >= deadline) return 0u;
     if (pipe(fds) != 0) return 0u;
     snprintf(cmd, sizeof(cmd),
              "cd /eso && LD_PRELOAD=/eso/lib/gal_dualscreen/libdmdt_flush.so "
@@ -608,11 +638,16 @@ static size_t dmdt_capture(const char* query, char* out, size_t outSize) {
         dup2(fds[1], 1);
         close(fds[0]);
         close(fds[1]);
+        // Keep the private route reserved if the player dies mid-command.
+        if (guard_fd >= 0 && fcntl(guard_fd, F_SETFD, 0) < 0) _exit(127);
         execl("/bin/sh", "sh", "-c", cmd, (char*)NULL);
         _exit(127);
     }
+    if (launched) *launched = true;
     close(fds[1]);
+    bool eof = false;
     for (int waited = 0; waited < 20 && used + 1u < outSize;) {
+        if (deadline && now_us() >= deadline) break;
         struct timeval tv = { 0, 100000 };
         fd_set rd;
         FD_ZERO(&rd);
@@ -621,14 +656,271 @@ static size_t dmdt_capture(const char* query, char* out, size_t outSize) {
         if (ready == 0) { ++waited; continue; }
         if (ready < 0) break;
         ssize_t n = read(fds[0], out + used, outSize - 1u - used);
-        if (n <= 0) break;
+        if (n <= 0) { eof = n == 0; break; }
         used += (size_t)n;
     }
     close(fds[0]);
-    kill(pid, SIGKILL);
-    waitpid(pid, NULL, 0);
+    int status;
+    pid_t exited = 0;
+    if (completed && eof) {
+        do {
+            exited = waitpid(pid, &status, WNOHANG);
+            if (exited != 0) break;
+            usleep(1000);
+        } while (now_us() < deadline);
+        *completed = exited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    }
+    if (exited != pid) {
+        kill(pid, SIGKILL);
+        waitpid(pid, NULL, 0);
+    }
     out[used] = 0;
     return used;
+}
+
+// Shared by the reads and writes of one request, including the final readback.
+// Only the current private route worker (or the recovery-only process) uses it.
+static uint64_t g_menuDeadline;
+static int g_menuSocket = -1;
+
+static bool menu_read_view(cluster_source::View& view) {
+    char out[4096];
+    bool completed;
+    dmdt_capture("gs", out, sizeof(out), g_menuDeadline, &completed);
+    return completed && cluster_source::parse_view(out, view);
+}
+
+static cluster_source::Route::Mutation menu_run_dmdt(const char* command) {
+    char out[1024];
+    bool completed, launched;
+    dmdt_capture(command, out, sizeof(out), g_menuDeadline, &completed, &launched, g_menuSocket);
+    if (!launched) return cluster_source::Route::not_started;
+    return completed ? cluster_source::Route::acknowledged : cluster_source::Route::unconfirmed;
+}
+
+static cluster_source::Route::Mutation menu_change_binding(char target) {
+    return menu_run_dmdt(target == cluster_source::phone ? g_dmdtShow : g_dmdtRestore);
+}
+
+static cluster_source::Route::Mutation menu_select_map() { return menu_run_dmdt(g_dmdtSelect); }
+
+static bool menu_journal_pending() {
+    return access(kMenuRoute, F_OK) == 0 || errno != ENOENT;
+}
+
+static int menu_map_binding() {
+    char out[16384];
+    bool completed;
+    dmdt_capture("gc", out, sizeof(out), g_menuDeadline, &completed);
+    return completed ? cluster_source::context_window(out, g_vcContext) : -1;
+}
+
+static bool menu_load_route(cluster_source::Route::State& state) {
+    typedef cluster_source::Route Route;
+    state = Route::none;
+    int fd = open(kMenuRoute, O_RDONLY);
+    if (fd < 0) return errno == ENOENT;
+    char record[2];
+    ssize_t n = read(fd, record, sizeof(record));
+    close(fd);
+    if (n != 1 || record[0] < Route::claim_pending || record[0] > Route::reselect_pending) return false;
+    state = (Route::State)record[0];
+    return true;
+}
+
+static bool menu_record_route(cluster_source::Route::State state) {
+    if (state == cluster_source::Route::none) return unlink(kMenuRoute) == 0 || errno == ENOENT;
+    // QNX /dev/shmem does not support rename(). Replace the single byte in
+    // place so a killed player cannot erase an earlier confirmed authority.
+    int fd = open(kMenuRoute, O_CREAT | O_WRONLY, 0644);
+    if (fd < 0) return false;
+    const char record = (char)state;
+    bool written = write(fd, &record, 1) == 1;
+    close(fd);
+    return written;
+}
+
+static bool menu_carplay_session(unsigned long long& session) {
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        FILE* status = fopen("/tmp/mibr-alt111-gen2.status", "r");
+        if (!status) return false;
+        char text[256];
+        size_t n = fread(text, 1, sizeof(text) - 1, status);
+        fclose(status);
+        text[n] = 0;
+        if (cluster_source::carplay_session(text, session)) return true;
+        if (attempt == 0) usleep(5000); // producer replaces the text in place
+    }
+    return false;
+}
+
+static char menu_request(cluster_source::Route& route, char command, bool user_choice = false);
+
+static void menu_initial_source(cluster_source::Route& route, bool& pending) {
+    pending = false;
+    if (!g_carplayPreference[0]) {
+        menu_request(route, cluster_source::phone);
+        return;
+    }
+    FILE* pref = fopen(g_carplayPreference, "r");
+    unsigned long long saved = 0, session = 0;
+    if (pref) {
+        if (fscanf(pref, "%llu", &saved) != 1) saved = 0;
+        fclose(pref);
+    }
+    bool observed = !saved || menu_carplay_session(session);
+    switch (cluster_source::carplay_start(saved, observed, session)) {
+    case cluster_source::wait_for_session:
+        pending = true;
+        break;
+    case cluster_source::keep_audi:
+        LOG("source menu: keeping the selected Audi map");
+        break;
+    case cluster_source::select_phone:
+        menu_request(route, cluster_source::phone);
+        break;
+    }
+}
+
+static bool menu_save_carplay_audi(unsigned long long session) {
+    if (!g_carplayPreference[0]) return true;
+    if (!session) return unlink(g_carplayPreference) == 0 || errno == ENOENT;
+    char text[32];
+    int n = snprintf(text, sizeof(text), "%llu\n", session);
+    int fd = open(g_carplayPreference, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    if (fd < 0) return false;
+    bool written = write(fd, text, n) == n;
+    close(fd);
+    return written;
+}
+
+static bool source_menu_open() {
+    pthread_mutex_lock(&g_switchLock);
+    bool open = !g_switchClosed;
+    pthread_mutex_unlock(&g_switchLock);
+    return open;
+}
+
+static char menu_request(cluster_source::Route& route, char command, bool user_choice) {
+    namespace source = cluster_source;
+    unsigned long long session = 0;
+    if (user_choice && command == source::audi && g_carplayPreference[0])
+        menu_carplay_session(session);
+    g_menuDeadline = now_us() + (command == source::query ? 1000000ULL : 2600000ULL);
+    bool audi_selected;
+    char result = route.request(command, &audi_selected);
+    if (user_choice && g_carplayPreference[0]) {
+        if (command == source::phone && result == source::phone && !menu_save_carplay_audi(0))
+            LOGE("source menu: could not clear the CarPlay Audi preference");
+        if (command == source::audi && audi_selected) {
+            unsigned long long fresh = 0;
+            if (!session || !menu_carplay_session(fresh) || fresh != session || !menu_save_carplay_audi(session))
+                LOGE("source menu: could not record the CarPlay Audi preference");
+        }
+    }
+    if (command != source::query) LOG("source menu: request=%c observed=%c", command, result);
+    return result;
+}
+
+static int menu_bind_socket(bool recovery_only) {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in local = {};
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    local.sin_port = htons(cluster_source::port);
+    if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0) {
+        uint64_t deadline = now_us() + 3200000ULL;
+        // A recovery-only process may still be checking a dead predecessor.
+        // Wait on this worker, without delaying frames or taking its port.
+        for (;;) {
+            if (bind(fd, (struct sockaddr*)&local, sizeof(local)) == 0) return fd;
+            if (recovery_only || errno != EADDRINUSE || now_us() >= deadline || !source_menu_open()) break;
+            usleep(100000);
+        }
+    }
+    if (fd >= 0) close(fd);
+    LOGE("source menu: could not open the local switch socket");
+    return -1;
+}
+
+static int menu_restore(cluster_source::Route& route, const char* when, bool reconnect = false) {
+    typedef cluster_source::Route Route;
+    g_menuDeadline = now_us() + 3000000ULL;
+    Route::RestoreResult result = reconnect ? route.recover_previous() : route.restore();
+    if (result == Route::restored) LOG("source menu: stock binding verified (%s)", when);
+    if (result != Route::unresolved) return 0;
+    LOGE("source menu: stock restoration unconfirmed (%s)", when);
+    return cluster_source::route_unresolved_exit;
+}
+
+static int menu_run(bool recovery_only) {
+    namespace source = cluster_source;
+    g_menuSocket = menu_bind_socket(recovery_only);
+    if (g_menuSocket < 0) return menu_journal_pending() ? source::route_unresolved_exit : 0;
+    source::Route::State initial;
+    if (!menu_load_route(initial)) {
+        LOGE("source menu: invalid route journal");
+        close(g_menuSocket);
+        return source::route_unresolved_exit;
+    }
+    source::Route route(g_vcContext, g_vcRestore, g_vcDisplayable, menu_read_view, menu_map_binding,
+                        menu_change_binding, menu_select_map, menu_record_route, initial);
+    int status = menu_restore(route, "previous player", true);
+    bool initial_source_pending = false;
+    if (!recovery_only) {
+        LOG("K3663 AA/CP source menu with HUD: ready");
+        if (!status && source_menu_open()) menu_initial_source(route, initial_source_pending);
+    }
+    bool retry_restore = !status;
+    uint64_t next_observation = now_us() + 5000000ULL;
+    while (!recovery_only && source_menu_open()) {
+        if (route.held() && retry_restore) {
+            LOGE("source menu: display change unconfirmed; menu held for this player");
+            menu_restore(route, "held switch");
+            retry_restore = false;
+        }
+        uint64_t now = now_us();
+        if (now >= next_observation) {
+            next_observation = now + 5000000ULL;
+            if (initial_source_pending) {
+                menu_initial_source(route, initial_source_pending);
+            } else if (route.watches_binding()) {
+                g_menuDeadline = now + 700000ULL;
+                if (route.observe_stock()) LOG("source menu: OEM restored the stock Map binding");
+            }
+        }
+        fd_set read_fds;
+        FD_ZERO(&read_fds);
+        FD_SET(g_menuSocket, &read_fds);
+        struct timeval wait = {0, 100000};
+        if (select(g_menuSocket + 1, &read_fds, NULL, NULL, &wait) <= 0) continue;
+
+        struct sockaddr_in peer = {};
+        socklen_t len = sizeof(peer);
+        char command[2];
+        if (recvfrom(g_menuSocket, command, sizeof(command), 0, (struct sockaddr*)&peer, &len) != 1 ||
+            len != sizeof(peer) || peer.sin_family != AF_INET ||
+            peer.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || !source_menu_open())
+            continue;
+        char result;
+        if (command[0] == source::hud_query) {
+            result = route.hud_source(g_menuHudProvider);
+        } else if (command[0] == source::query || command[0] == source::phone || command[0] == source::audi) {
+            if (command[0] != source::query) initial_source_pending = false;
+            result = menu_request(route, command[0], true);
+        } else {
+            continue;
+        }
+        (void)sendto(g_menuSocket, &result, 1, 0, (struct sockaddr*)&peer, len);
+    }
+    if (!recovery_only) status = menu_restore(route, "player close");
+    close(g_menuSocket);
+    return status;
+}
+
+static void* menu_switch_thread() {
+    g_menuExitStatus = menu_run(false);
+    return NULL;
 }
 
 static bool g_windowFromArgs = false;
@@ -752,10 +1044,12 @@ static void context_check_stop() {
 #endif
 
 /* Decoder thread, at the phone's first keyframe; once per player. */
-static void request_display_switch() {
+static void request_display_switch(bool presented = false) {
+    if (g_sourceMenu != presented) return;
     pthread_mutex_lock(&g_switchLock);
     if (!g_switchStarted && !g_switchClosed) {
-        LOG("dmdt: switching the cluster at the first keyframe t=%llu.%03llu", T_ARGS(now_us()));
+        LOG("dmdt: switching the cluster at %s t=%llu.%03llu",
+            presented ? "the first presented frame" : "the first keyframe", T_ARGS(now_us()));
         if (pthread_create(&g_switchThread, NULL, display_switch_thread, NULL) == 0)
             g_switchStarted = true;
         else
@@ -769,19 +1063,22 @@ static void request_display_switch() {
  * stock map back -- only if this player switched it. A player that never
  * got a keyframe has nothing to undo, and runs no dmdt at all.
  */
-static void execute_final_commands() {
+static int execute_final_commands() {
     pthread_mutex_lock(&g_switchLock);
     bool started = g_switchStarted;
     g_switchClosed = true;
     pthread_mutex_unlock(&g_switchLock);
-    if (!started) return;
-    pthread_join(g_switchThread, NULL);
+    if (!started)
+        return g_sourceMenu && menu_journal_pending() ? cluster_source::route_unresolved_exit : 0;
+    int joined = pthread_join(g_switchThread, NULL);
+    if (g_sourceMenu) return joined == 0 ? g_menuExitStatus : cluster_source::route_unresolved_exit;
     context_check_stop();
     dmdt_pair(g_dmdtRestore, g_dmdtSelect, "stock Kombi map restored");
+    return 0;
 }
 #else
-static void request_display_switch() {}
-static void execute_final_commands() {}
+static void request_display_switch(bool = false) {}
+static int execute_final_commands() { return 0; }
 static void context_check_tick(uint64_t) {}
 #endif
 
@@ -1568,10 +1865,18 @@ static void crash_signal_handler(int sig) {
             close(fd);
         }
     }
-    fprintf(stderr, "\n[stream-player CRASH] Caught fatal signal %d! Emergency restoring the stock cluster map...\n", sig);
 #ifdef __QNX__
-    if (g_dmdtCrashCmd[0]) system(g_dmdtCrashCmd);
+    if (g_sourceMenu) {
+        static const char message[] = "[stream-player CRASH] Private route left for scoped recovery\n";
+        (void)write(STDERR_FILENO, message, sizeof(message) - 1);
+    } else
 #endif
+    {
+        fprintf(stderr, "\n[stream-player CRASH] Caught fatal signal %d! Emergency restoring the stock cluster map...\n", sig);
+#ifdef __QNX__
+        if (g_dmdtCrashCmd[0]) system(g_dmdtCrashCmd);
+#endif
+    }
     signal(sig, SIG_DFL);
     raise(sig);
 }
@@ -2181,7 +2486,11 @@ static void* DecoderThreadFunc(void* arg) {
                             LOG("hwdecode: decoding again; the last picture was held %llu ms (keyframe asked %u times) t=%llu.%03llu",
                                 (unsigned long long)heldMs, g_nr.asks, T_ARGS(now_us()));
                     }
-                    if (g_decodedFrameCount == 0) request_display_switch();
+                    if (g_decodedFrameCount == 0) {
+                        request_display_switch();
+                        // NvSS presents on the displayable itself.
+                        request_display_switch(true);
+                    }
                     pthread_mutex_lock(&g_frameMutex);
                     g_decodedFrameCount++;
                     g_lastDecodeDurationUs = now_us() - t_dec_start;
@@ -2805,9 +3114,25 @@ static void apply_player_priority() {
 #endif
 }
 
+static int report_exit(int display_status) {
+    if (display_status) LOGE("stream-player terminated with unconfirmed private cluster restoration");
+    else LOG("stream-player terminated cleanly");
+    return display_status;
+}
+
 int main(int argc, char* argv[]) {
     g_parentPid = getppid();
-    int lock_fd = check_and_acquire_instance_lock();
+#ifdef __QNX__
+    bool recovery_only = false;
+    for (int i = 1; i < argc; ++i)
+        if (strcmp(argv[i], "--restore-private-route") == 0) recovery_only = true;
+#endif
+    int lock_fd;
+#ifdef __QNX__
+    lock_fd = recovery_only ? 0 : check_and_acquire_instance_lock();
+#else
+    lock_fd = check_and_acquire_instance_lock();
+#endif
     if (lock_fd < 0) {
         LOG("stream-player: another instance is already running, exiting immediately to prevent duplicate renderers");
         return 0;
@@ -2881,6 +3206,17 @@ int main(int argc, char* argv[]) {
     LOG("stream-player starting (source: %s, loop: %d, pool: %d)",
         g_videoSource, g_loopFile ? 1 : 0, kBufferPoolSize);
 #ifdef __QNX__
+    g_sourceMenu = cluster_source::supports_input(g_videoSource, g_noAck) &&
+        g_vcContext == 73u && g_vcDisplay == 4u &&
+        g_vcRestore == 33u && g_vcDisplayable == 3u && !g_vcLayouts[0] && menu_overlay_in_startup();
+    g_menuHudProvider = g_noAck ? cluster_source::hud_carplay : cluster_source::hud_android_auto;
+    if (recovery_only) {
+        if (!g_sourceMenu) return cluster_source::route_unresolved_exit;
+        return menu_run(true);
+    }
+    if (g_sourceMenu && g_noAck && getenv("CLUSTER_MENU_CARPLAY_SUPERVISED"))
+        snprintf(g_carplayPreference, sizeof(g_carplayPreference), "/tmp/k3663-carplay-audi.%ld",
+                 (long)g_parentPid);
     /*
      * FFmpeg is built with its hand-written NEON routines (build_local.sh);
      * its C code is not compiled for NEON, so the switch below removes every
@@ -2988,19 +3324,18 @@ int main(int argc, char* argv[]) {
                 lastUs = now; lastCount = count; lastUsage = cur;
             }
         }
-        execute_final_commands();
+        int display_status = execute_final_commands();
         g_running = false;
         int hs = g_streamSock;
         if (hs >= 0) shutdown(hs, SHUT_RDWR);
         LOG("shutting down: waiting for decoder thread");
         pthread_join(hwThread, NULL);
         nvss_close();
-        if (g_hdRestartGal) {
+        if (g_hdRestartGal && !display_status) {
             sleep(1);              /* the car's map is back (execute_final_commands) */
             hd_restart_gal();
         }
-        LOG("stream-player terminated cleanly");
-        return 0;
+        return report_exit(display_status);
     }
 
     /* hw where NvSS cannot draw to the cockpit (it reports no size on VW,
@@ -3277,7 +3612,8 @@ int main(int argc, char* argv[]) {
             splash_draw(windowWidth, windowHeight, now_us());
 
 #ifdef __QNX__
-            if (!eglSwapBuffers(eglDisplay, eglSurface)) {
+            bool presented = eglSwapBuffers(eglDisplay, eglSurface);
+            if (!presented) {
                 EGLint err = eglGetError();
                 if (err == EGL_CONTEXT_LOST) {
                     LOGE("render: EGL_CONTEXT_LOST (display power down or surface invalidated)");
@@ -3290,6 +3626,13 @@ int main(int argc, char* argv[]) {
                 ack_settle(waiting);
             } else {
                 write_ack();
+            }
+            if (g_sourceMenu && presented && g_useShader) {
+                static bool firstPhoneFrame = true;
+                if (firstPhoneFrame) {
+                    firstPhoneFrame = false;
+                    request_display_switch(true);
+                }
             }
 #else
             if (!g_dumpVideoPipe) {
@@ -3397,7 +3740,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Put the stock Kombi map back (if this player switched it) before anything else.
-    execute_final_commands();
+    int display_status = execute_final_commands();
 
     // Ensure decoder thread is unblocked from recv()
     g_running = false;
@@ -3434,6 +3777,5 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
-    LOG("stream-player terminated cleanly");
-    return 0;
+    return report_exit(display_status);
 }

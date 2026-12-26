@@ -382,7 +382,9 @@ frame itself. On the A6 the HUD took it on every drive.
 
 Off unless `GAL_NAV_RGD_STATE=1` is in `gal_dualscreen.conf`; the installer
 then adds the jar on the same trains and `lsd.jxe` build as above, without
-the CarPlay map. The CarPlay map view still needs its own setting. Car-tested
+the CarPlay map. The [private cockpit menu](ClusterMenu.md) links this bridge
+to the confirmed map source; CarPlay turn guidance still requires an iAP2
+guidance producer. The CarPlay map view still needs its own setting. Car-tested
 on one A6 C7.5 (K3663, wireless Android Auto, Google Maps and Waze):
 
 ```text

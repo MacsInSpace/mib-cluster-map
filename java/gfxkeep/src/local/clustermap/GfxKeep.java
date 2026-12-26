@@ -3,9 +3,13 @@ package local.clustermap;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 
 /**
  * mib-cluster-map:
@@ -51,11 +55,15 @@ public final class GfxKeep implements Runnable {
     private static final long RGD_STALE_MS = 180000L;
     private static final long RGD_ZERO_GRACE_MS = 800L;
     private static final long RGD_STOCK_VERIFY_MS = 3000L;
+    private static final long HUD_REPLY_GRACE_MS = 2500L; // a display mutation can occupy the player for 2 s
+    private static final int SOURCE_MENU_PORT = 19824;
+    private static final char HUD_AUDI = '-', HUD_AA = 'a', HUD_CARPLAY = 'c';
     private static final int REFORCE_MAX = 30;
     private static final int MAP = 2;
 
     private static final Object LOCK = new Object();
     static String procRoot = "/proc";
+    static String menuLsdDir = "/mnt/app/eso/hmi/lsd";
     private static boolean announced;
     private static Thread worker;
     /* CLUSTERMAP_CARPLAY_GFX_KEEP=1, read by the worker; filter() only reads it. */
@@ -67,16 +75,16 @@ public final class GfxKeep implements Runnable {
     private long offSince;
     private int reforces;
 
-    /* Route guidance bridge state */
+    /* Route guidance polling and session liveness, owned by the worker. */
+    private boolean hudMenuChecked;
+    private boolean hudFollowsMenu;
+    private long lastMenuHudReply;
+    private char rgdMenuProvider = HUD_AUDI;
     private boolean rgdActive;
-    private boolean rgdUsingStockPath = true;
-    private boolean stockFrame5Verified;
-    private boolean stockFrame5MissLogged;
     private boolean cfgForceDirectPath;
     private boolean cfgSideStreetsEnabled = true;
     private boolean cfgRgdEnabled;
     private long lastConfigReadMs;
-    private long rgdSessionStartMs;
     private int lastActiveRouteState;
     private long rgdZeroSince;
     private boolean rgdRerouteHeld;
@@ -84,20 +92,26 @@ public final class GfxKeep implements Runnable {
     private boolean sawSupervisorDuringRgd;
     private boolean sawDsiCarplayDuringRgd;
     private long lastIncompleteStateLog;
-    private int lastRgdSeq = -1;
-    private int lastMainElem = -1;
-    private int lastDir = -1;
-    private int lastDistM = -1;
-    private int lastBar = -2;
-    private int lastDestDistM = -1;
-    private long lastRemSec = -1L;
-    private String lastTurnStreet = "";
-    private String lastCurrentStreet = "";
-    private String lastExitInfo = "";
-    private String lastRgiStr = "";
-    private long lastRgdPush;
     private long lastRgdDiagLog;
     private String lastNativeRgi = "";
+
+    /* One stock HMI event takes the latest confirmed input. A handback
+     * discards pending phone data and survives a missed dispatcher post. */
+    private final Object linkedLock = new Object();
+    private LinkedRgdJob linkedJob;
+    private RgdUpdate linkedUpdate;
+    private boolean linkedHandback;
+    private boolean dispatcherMissingLogged;
+
+    /* Output state: HMI dispatcher in linked mode, worker in legacy mode. */
+    private RgdUpdate appliedRgd;
+    private long rgdSessionStartMs;
+    private long lastRgdPush;
+    private boolean stockFrame5Verified;
+    private boolean stockFrame5MissLogged;
+    private boolean linkedDirectHud;
+    private String linkedPhoneRoad;
+    private String linkedPhoneTurn;
 
     private GfxKeep() {
     }
@@ -304,7 +318,57 @@ public final class GfxKeep implements Runnable {
         cfgGfxKeep = gfxKeep;
     }
 
+    private static boolean menuInStartup() {
+        File lsd = new File(menuLsdDir);
+        if (!new File(lsd, ".aacluster_clustermenu_added").isFile() ||
+                !new File(lsd, "jars/ClusterMapMenuDraft.jar").isFile()) return false;
+        File startup = new File(lsd, "lsd.sh");
+        String text = readFileText(startup, (int) Math.min(Math.max(startup.length(), 1L), CONF_MAX));
+        return text != null &&
+                text.indexOf("\nBOOTCLASSPATH=\"$BOOTCLASSPATH:/eso/hmi/lsd/jars/ClusterMapMenuDraft.jar\"\n") >= 0;
+    }
+
+    private char readMenuHudSource(long now) {
+        DatagramSocket socket = null;
+        try {
+            InetAddress loopback = InetAddress.getByName("127.0.0.1");
+            socket = new DatagramSocket(0, loopback);
+            socket.connect(loopback, SOURCE_MENU_PORT);
+            socket.setSoTimeout(100);
+            byte[] query = new byte[] {'H'};
+            socket.send(new DatagramPacket(query, query.length, loopback, SOURCE_MENU_PORT));
+            byte[] result = new byte[2];
+            DatagramPacket reply = new DatagramPacket(result, result.length);
+            socket.receive(reply);
+            if (reply.getLength() == 1 &&
+                    (result[0] == HUD_AUDI || result[0] == HUD_AA || result[0] == HUD_CARPLAY)) {
+                lastMenuHudReply = now;
+                return (char) result[0];
+            }
+        } catch (IOException ignored) {
+            // A display mutation can delay the reply; the player may also have exited.
+        } catch (SecurityException ignored) {
+            // The local socket can be unavailable under a different J9 policy.
+        } finally {
+            if (socket != null) socket.close();
+        }
+        if (lastMenuHudReply == 0L || now < lastMenuHudReply || now - lastMenuHudReply >= HUD_REPLY_GRACE_MS) {
+            return HUD_AUDI;
+        }
+        // A short lapse can hold the picture already shown, but never start
+        // or refresh phone guidance without a reply for this poll.
+        return '\0';
+    }
+
     private void stepRgd(long now, boolean disabled) throws Exception {
+        try {
+            pollRgd(now, disabled);
+        } finally {
+            if (hudFollowsMenu) postLinkedRgd();
+        }
+    }
+
+    private void pollRgd(long now, boolean disabled) throws Exception {
         File f = new File(RGD_STATE);
         refreshRgdConfig(now, false);
         if (!cfgRgdEnabled) {
@@ -325,6 +389,22 @@ public final class GfxKeep implements Runnable {
                 }
             }
             return;
+        }
+        char owner = HUD_AUDI;
+        long confirmedAt = 0L;
+        if (!hudMenuChecked) {
+            hudFollowsMenu = menuInStartup();
+            hudMenuChecked = true;
+        }
+        if (hudFollowsMenu) {
+            owner = readMenuHudSource(now);
+            if (owner == '\0') {
+                discardLinkedUpdate();
+                return;
+            }
+            if (rgdActive && owner != rgdMenuProvider) stopRgd(now, "cockpit source changed");
+            if (owner == HUD_AUDI) return;
+            confirmedAt = System.currentTimeMillis();
         }
         long age = now - f.lastModified();
         boolean cockpitUp = carplayOnCockpit();
@@ -348,6 +428,7 @@ public final class GfxKeep implements Runnable {
 
         String text = readFileText(f, 3072);
         if (text == null || text.length() == 0) {
+            if (hudFollowsMenu) discardLinkedUpdate();
             return;
         }
         /* Reject half-written, truncated, or torn reads: the file must end with
@@ -356,6 +437,7 @@ public final class GfxKeep implements Runnable {
         int seq = parseIntProp(text, "seq", -1);
         int endSeq = lastLineEnd(text);
         if (text.charAt(text.length() - 1) != '\n' || seq < 0 || endSeq != seq) {
+            if (hudFollowsMenu) discardLinkedUpdate();
             if (now - lastIncompleteStateLog >= 5000L) {
                 lastIncompleteStateLog = now;
                 log(now, sb("RGD state file incomplete or torn (seq=").append(seq).append(", end=").append(endSeq)
@@ -370,6 +452,17 @@ public final class GfxKeep implements Runnable {
          *    - While /proc/<pid> is alive, RGD_STALE_MS does not fire even on multi-hour highway
          *      stretches with zero updates (so neither CarPlay nor AA needs keepalive rewrites). */
         int writerPid = parseIntProp(text, "pid", 0);
+        if (hudFollowsMenu) {
+            String writer = parseStrProp(text, "writer");
+            // The legacy CarPlay iAP2 producer identifies itself by the
+            // mm-ipod PID and does not emit a writer= line.
+            boolean matching = owner == HUD_AA ? "android_auto".equals(writer)
+                    : writer.length() == 0 && isWriterPidAlive(writerPid);
+            if (!matching) {
+                if (rgdActive) stopRgd(now, "route data does not belong to the selected phone");
+                return;
+            }
+        }
         if (isWriterPidDead(writerPid)) {
             if (rgdActive) {
                 stopRgd(now, sb("writer pid ").append(writerPid).append(" exited (USB unplugged)").toString());
@@ -389,6 +482,7 @@ public final class GfxKeep implements Runnable {
         int sourceSupport = parseIntProp(text, "source_support", -1);
 
         if (active != 1) {
+            if (hudFollowsMenu) discardLinkedUpdate();
             if (rgdActive) {
                 boolean sessionAlive = sourceSupport != 0
                         && !(prevRouteState == 0 && sourceSupport < 0)
@@ -442,61 +536,191 @@ public final class GfxKeep implements Runnable {
             sawDsiCarplayDuringRgd = true;
         }
 
-        boolean starting = !rgdActive;
-        refreshRgdConfig(now, starting);
+        refreshRgdConfig(now, !rgdActive);
         /* The car's ClusterService path only, unless CLUSTERMAP_RGD_PATH=direct:
          * writing the HUD frame directly is the bigger step for a car not yet
          * tested, so it never starts on its own. */
-        boolean wantStockPath = !cfgForceDirectPath;
-
-        int mType = parseIntProp(text, "maneuver_type", -1);
-        int turnAngle = parseIntProp(text, "turn_angle", 1000);
-        boolean anglePresent = parseIntProp(text, "angle_present", 0) == 1;
-        int junctionType = parseIntProp(text, "junction_type", -1);
-        int[] junctionAngles = parseIntListProp(text, "junction_angles");
-        int drivingSide = parseIntProp(text, "driving_side", -1);
-        int distM = parseIntProp(text, "dist_m", 0);
-        boolean distPresent = parseIntProp(text, "dist_present", 0) == 1;
-        int destDistM = parseIntProp(text, "dest_dist_m", 0);
-        boolean destDistPresent = parseIntProp(text, "dest_dist_present", 0) == 1;
-        long remSec = parseLongProp(text, "rem_sec", 0L);
-        boolean remPresent = parseIntProp(text, "rem_present", 0) == 1;
-        String currentRoad = parseStrProp(text, "current_road");
-        String turnRoad = parseStrProp(text, "turn_road");
-        String turnDesc = parseStrProp(text, "turn_desc");
-        String exitInfo = parseStrProp(text, "exit_info");
-        String destName = parseStrProp(text, "dest_name");
-        String sourceName = parseStrProp(text, "source_name");
-
-        int mainElement;
-        int direction;
-        boolean calcOrReroute = (routeState == 3 || routeState == 5) && mType < 0;
-        if (calcOrReroute) {
-            mainElement = (routeState == 3) ? ManeuverMapper.CALC_ROUTE : ManeuverMapper.RECALC_ROUTE;
-            direction = ManeuverMapper.DIR_STRAIGHT;
+        if (hudFollowsMenu && !cfgRgdEnabled) return;
+        RgdUpdate update = new RgdUpdate(now, confirmedAt, text, seq, routeState, !cfgForceDirectPath,
+                cfgSideStreetsEnabled, cockpitUp);
+        if (hudFollowsMenu) {
+            synchronized (linkedLock) {
+                linkedUpdate = update;
+            }
+            rgdActive = true;
+            rgdMenuProvider = owner;
         } else {
-            int[] mapped = ManeuverMapper.map(mType, turnAngle, junctionType, drivingSide, anglePresent);
-            mainElement = mapped[0];
-            direction = mapped[1];
+            Object cs = call(nav(), "getClusterService");
+            if (cs != null) applyRgd(cs, update);
         }
-        short[] rgiStream = calcOrReroute
-                ? ManeuverMapper.buildDdp2RgiStream(mainElement, direction, -1)
-                : ManeuverMapper.buildDdp2RgiStream(mainElement, direction, mType,
-                        junctionType, drivingSide, junctionAngles, turnAngle, anglePresent, cfgSideStreetsEnabled);
-        String rgiStr = formatShortArray(rgiStream);
+    }
 
-        int bar = ManeuverMapper.computeBargraph(mType, distM, distPresent);
-        String turnStreet = turnRoad.length() > 0 ? turnRoad : (turnDesc.length() > 0 ? turnDesc : destName);
-        if (turnStreet.length() == 0 && sourceName.length() > 0) {
-            turnStreet = sourceName;
+    private void discardLinkedUpdate() {
+        synchronized (linkedLock) {
+            linkedUpdate = null;
         }
-        String currentStreet = currentRoad.length() > 0 ? currentRoad : turnStreet;
+    }
 
+    private void postLinkedRgd() {
+        LinkedRgdJob job;
+        synchronized (linkedLock) {
+            if (linkedJob != null || (!linkedHandback && linkedUpdate == null)) return;
+            job = new LinkedRgdJob(this);
+            linkedJob = job;
+        }
+        try {
+            // Same stock RunnableEvent path as WheelZoom's Hmi, without its
+            // worker-thread fallback or a dependency on that optional jar.
+            Object fw = Class.forName("de.audi.tghu.navi.app.Navigation")
+                    .getMethod("getFramework", new Class[0]).invoke(null, new Object[0]);
+            Object hmi = Class.forName("de.audi.atip.base.IFrameworkAccess")
+                    .getMethod("getHMIService", new Class[0]).invoke(fw, new Object[0]);
+            Object dispatcher = Class.forName("de.audi.atip.hmi.HMIService")
+                    .getMethod("getEventDispatcher", new Class[0]).invoke(hmi, new Object[0]);
+            job.dispatcher = dispatcher;
+            Object event = Class.forName("de.audi.atip.hmi.event.RunnableEvent")
+                    .getConstructor(new Class[] {Class.forName("java.lang.Runnable")})
+                    .newInstance(new Object[] {job});
+            Class.forName("de.audi.atip.hmi.event.EventDispatcher")
+                    .getMethod("postEvent", new Class[] {Class.forName("de.audi.atip.hmi.event.ATIPEvent")})
+                    .invoke(dispatcher, new Object[] {event});
+            dispatcherMissingLogged = false;
+        } catch (Throwable ignored) {
+            finishLinkedRgd(job);
+            if (!dispatcherMissingLogged) {
+                dispatcherMissingLogged = true;
+                log(System.currentTimeMillis(), "RGD HMI dispatcher unavailable");
+            }
+        }
+    }
+
+    private static final class LinkedRgdJob implements Runnable {
+        private final GfxKeep target;
+        Object dispatcher;
+
+        LinkedRgdJob(GfxKeep target) {
+            this.target = target;
+        }
+
+        public void run() {
+            target.runLinkedRgd(this);
+        }
+    }
+
+    private void runLinkedRgd(LinkedRgdJob job) {
+        boolean restoring = false;
+        try {
+            Class dispatcher = Class.forName("de.audi.atip.hmi.event.EventDispatcher");
+            if (!((Boolean) dispatcher.getMethod("isDispatchThread", new Class[0])
+                    .invoke(job.dispatcher, new Object[0])).booleanValue()) return;
+
+            synchronized (linkedLock) {
+                if (linkedJob != job) return;
+                restoring = linkedHandback && appliedRgd != null;
+                linkedHandback = false;
+            }
+            if (restoring) {
+                Object cs = call(nav(), "getClusterService");
+                if (cs == null) return;
+                restoreNativeGuidance(cs);
+                appliedRgd = null;
+                linkedDirectHud = false;
+                linkedPhoneRoad = null;
+                linkedPhoneTurn = null;
+                restoring = false;
+            }
+
+            RgdUpdate update;
+            synchronized (linkedLock) {
+                // Ownership may have changed again while Audi was restored.
+                if (linkedHandback) return;
+                update = linkedUpdate;
+                linkedUpdate = null;
+            }
+            if (update != null) {
+                long age = System.currentTimeMillis() - update.confirmedAt;
+                if (age >= 0L && age < HUD_REPLY_GRACE_MS) {
+                    Object cs = call(nav(), "getClusterService");
+                    if (cs != null) applyRgd(cs, update);
+                }
+            }
+        } catch (Throwable ignored) {
+            log(System.currentTimeMillis(), restoring ? "RGD Audi handback failed" : "RGD HMI update failed");
+        } finally {
+            if (restoring) {
+                synchronized (linkedLock) {
+                    linkedHandback = true;
+                }
+            }
+            finishLinkedRgd(job);
+        }
+    }
+
+    private void finishLinkedRgd(LinkedRgdJob job) {
+        synchronized (linkedLock) {
+            if (linkedJob == job) linkedJob = null;
+        }
+    }
+
+    private static final class RgdUpdate {
+        final long now, confirmedAt;
+        final int seq, routeState, mType, mainElement, direction, distM, destDistM, bar;
+        final boolean stock, sideStreets, cockpitMap, distPresent, destDistPresent, remPresent;
+        final long remSec;
+        final String currentStreet, turnStreet, hudStreet, exitInfo;
+        final short[] rgiStream;
+
+        RgdUpdate(long now, long confirmedAt, String text, int seq, int routeState, boolean stock, boolean sideStreets,
+                  boolean cockpitMap) {
+            this.now = now;
+            this.confirmedAt = confirmedAt;
+            this.seq = seq;
+            this.routeState = routeState;
+            this.stock = stock;
+            this.sideStreets = sideStreets;
+            this.cockpitMap = cockpitMap;
+            mType = parseIntProp(text, "maneuver_type", -1);
+            int turnAngle = parseIntProp(text, "turn_angle", 1000);
+            boolean anglePresent = parseIntProp(text, "angle_present", 0) == 1;
+            int junctionType = parseIntProp(text, "junction_type", -1);
+            int drivingSide = parseIntProp(text, "driving_side", -1);
+            if ((routeState == 3 || routeState == 5) && mType < 0) {
+                mainElement = routeState == 3 ? ManeuverMapper.CALC_ROUTE : ManeuverMapper.RECALC_ROUTE;
+                direction = ManeuverMapper.DIR_STRAIGHT;
+                rgiStream = ManeuverMapper.buildDdp2RgiStream(mainElement, direction, -1);
+            } else {
+                int[] mapped = ManeuverMapper.map(mType, turnAngle, junctionType, drivingSide, anglePresent);
+                mainElement = mapped[0];
+                direction = mapped[1];
+                rgiStream = ManeuverMapper.buildDdp2RgiStream(mainElement, direction, mType,
+                        junctionType, drivingSide, parseIntListProp(text, "junction_angles"),
+                        turnAngle, anglePresent, sideStreets);
+            }
+            distM = parseIntProp(text, "dist_m", 0);
+            distPresent = parseIntProp(text, "dist_present", 0) == 1;
+            destDistM = parseIntProp(text, "dest_dist_m", 0);
+            destDistPresent = parseIntProp(text, "dest_dist_present", 0) == 1;
+            remSec = parseLongProp(text, "rem_sec", 0L);
+            remPresent = parseIntProp(text, "rem_present", 0) == 1;
+            bar = ManeuverMapper.computeBargraph(mType, distM, distPresent);
+            String turn = parseStrProp(text, "turn_road");
+            if (turn.length() == 0) turn = parseStrProp(text, "turn_desc");
+            if (turn.length() == 0) turn = parseStrProp(text, "dest_name");
+            if (turn.length() == 0) turn = parseStrProp(text, "source_name");
+            turnStreet = turn;
+            String current = parseStrProp(text, "current_road");
+            currentStreet = current.length() > 0 ? current : turnStreet;
+            exitInfo = parseStrProp(text, "exit_info");
+            hudStreet = hudTurnStreet(currentStreet, turnStreet, exitInfo);
+        }
+    }
+
+    private void applyRgd(Object cs, RgdUpdate update) throws Exception {
+        long now = update.now;
+        RgdUpdate last = appliedRgd;
+        boolean starting = last == null;
+        boolean wantStockPath = update.stock;
         /* Even when state hasn't changed, check stock path Frame 5 verification and rgActive re-assert */
-        Object cs = call(nav(), "getClusterService");
-        if (cs == null) {
-            return;
-        }
         boolean reassertNeeded = false;
         if (!starting && wantStockPath) {
             reassertNeeded = !readClusterRgActive(cs);
@@ -514,76 +738,53 @@ public final class GfxKeep implements Runnable {
             }
         }
 
-        boolean pathSwitched = !starting && (wantStockPath != rgdUsingStockPath);
-        boolean changed = starting
+        boolean pathSwitched = !starting && (wantStockPath != last.stock);
+        boolean iconOrTextChanged = starting
                 || pathSwitched
+                || update.mainElement != last.mainElement
+                || update.direction != last.direction
+                || !java.util.Arrays.equals(update.rgiStream, last.rgiStream)
+                || (update.distPresent ? update.distM : -1) != (last.distPresent ? last.distM : -1)
+                || update.bar != last.bar
+                || !update.turnStreet.equals(last.turnStreet);
+        boolean changed = iconOrTextChanged
                 || reassertNeeded
-                || seq != lastRgdSeq
-                || mainElement != lastMainElem
-                || direction != lastDir
-                || !rgiStr.equals(lastRgiStr)
-                || (distPresent ? distM : -1) != lastDistM
-                || bar != lastBar
-                || (destDistPresent ? destDistM : -1) != lastDestDistM
-                || (remPresent ? remSec : -1L) != lastRemSec
-                || !turnStreet.equals(lastTurnStreet)
-                || !currentStreet.equals(lastCurrentStreet)
-                || !exitInfo.equals(lastExitInfo);
+                || update.seq != last.seq
+                || (update.destDistPresent ? update.destDistM : -1) != (last.destDistPresent ? last.destDistM : -1)
+                || (update.remPresent ? update.remSec : -1L) != (last.remPresent ? last.remSec : -1L)
+                || !update.currentStreet.equals(last.currentStreet)
+                || !update.exitInfo.equals(last.exitInfo);
 
         if (!changed && now - lastRgdPush < RGD_REFRESH_MS) {
             return;
         }
-
-        boolean iconOrTextChanged = starting
-                || pathSwitched
-                || mainElement != lastMainElem
-                || direction != lastDir
-                || !rgiStr.equals(lastRgiStr)
-                || !turnStreet.equals(lastTurnStreet)
-                || bar != lastBar
-                || (distPresent ? distM : -1) != lastDistM;
 
         if (starting) {
             rgdSessionStartMs = now;
             stockFrame5Verified = false;
             stockFrame5MissLogged = false;
             log(now, sb("RGD session starting: path=").append(wantStockPath ? "stock" : "direct")
-                    .append(" sideStreets=").append(cfgSideStreetsEnabled)
-                    .append(cfgForceDirectPath ? " (forced by CLUSTERMAP_RGD_PATH=direct)" : "").toString());
+                    .append(" sideStreets=").append(update.sideStreets)
+                    .append(wantStockPath ? "" : " (forced by CLUSTERMAP_RGD_PATH=direct)").toString());
         }
 
-        rgdActive = true;
-        rgdUsingStockPath = wantStockPath;
-        lastRgdSeq = seq;
-        lastMainElem = mainElement;
-        lastDir = direction;
-        lastRgiStr = rgiStr;
-        lastDistM = distPresent ? distM : -1;
-        lastBar = bar;
-        lastDestDistM = destDistPresent ? destDistM : -1;
-        lastRemSec = remPresent ? remSec : -1L;
-        lastTurnStreet = turnStreet;
-        lastCurrentStreet = currentStreet;
-        lastExitInfo = exitInfo;
+        if (!hudFollowsMenu) rgdActive = true;
+        // Record ownership before the first write, including a partial application.
+        appliedRgd = update;
         lastRgdPush = now;
 
         if (iconOrTextChanged) {
-            log(now, new StringBuffer(240)
-                    .append("RGD update [").append(wantStockPath ? "stock" : "direct").append("]: src=").append(sourceName)
-                    .append(" state=").append(routeState)
-                    .append(" mt=").append(mType)
-                    .append(" angle=").append(turnAngle)
-                    .append(" -> rgi=").append(rgiStr)
-                    .append(" dist=").append(distPresent ? distM : -1)
-                    .append("m bar=").append(bar)
-                    .append(" road=\"").append(turnStreet).append('"').toString());
+            log(now, sb("RGD update [").append(wantStockPath ? "stock" : "direct")
+                    .append("]: state=").append(update.routeState).append(" mt=").append(update.mType).toString());
         }
 
         if (wantStockPath) {
-            pushRgdStockPath(now, cs, starting || pathSwitched, reassertNeeded,
-                    mainElement, direction, rgiStream,
-                    distM, distPresent, bar, destDistM, destDistPresent,
-                    remSec, remPresent, currentStreet, turnStreet, exitInfo);
+            boolean cockpitMap = hudFollowsMenu ? update.cockpitMap : carplayOnCockpit();
+            pushRgdStockPath(now, cs, starting || pathSwitched, reassertNeeded, cockpitMap,
+                    update.mainElement, update.direction, update.rgiStream,
+                    update.distM, update.distPresent, update.bar, update.destDistM, update.destDistPresent,
+                    update.remSec, update.remPresent, update.currentStreet, update.turnStreet, update.hudStreet,
+                    update.exitInfo);
             int req5Now = readFrame5StatusRequest(cs);
             if (starting || pathSwitched) {
                 log(now, sb("RGD stock start status: req5=").append(req5Now).append(" activeFrame=")
@@ -595,20 +796,22 @@ public final class GfxKeep implements Runnable {
                         .append(", activeFrame=").append(readActiveNaviFrame(cs)).append(')').toString());
             }
         } else {
-            pushRgdDirectPath(cs, starting || pathSwitched, iconOrTextChanged, mType, mainElement, direction,
-                    rgiStream, distM, distPresent, bar, destDistM, destDistPresent,
-                    remSec, remPresent, currentStreet, turnStreet, exitInfo);
+            if (hudFollowsMenu) linkedDirectHud = true;
+            pushRgdDirectPath(cs, starting || pathSwitched, iconOrTextChanged,
+                    update.mType, update.mainElement, update.direction, update.rgiStream,
+                    update.distM, update.distPresent, update.bar, update.destDistM, update.destDistPresent,
+                    update.remSec, update.remPresent, update.currentStreet, update.turnStreet, update.exitInfo);
         }
     }
 
-    private void pushRgdStockPath(long now, Object cs, boolean starting, boolean reassertNeeded,
+    private void pushRgdStockPath(long now, Object cs, boolean starting, boolean reassertNeeded, boolean cockpitMap,
                                   int mainElement, int direction, short[] rgiStream,
                                   int distM, boolean distPresent, int bar,
                                   int destDistM, boolean destDistPresent,
                                   long remSec, boolean remPresent,
-                                  String currentStreet, String turnStreet, String exitInfo) throws Exception {
+                                  String currentStreet, String turnStreet, String hudStreet, String exitInfo)
+            throws Exception {
         Class strClass = "".getClass();
-        boolean cockpitMap = carplayOnCockpit();
         if (cockpitMap) {
             try {
                 cs.getClass().getMethod("mostAvailable", new Class[] {Boolean.TYPE})
@@ -636,16 +839,12 @@ public final class GfxKeep implements Runnable {
 
         /* 2. Street labels (must precede refreshDistanceToNextManeuver because stock
          *    setKombiStreetInformation clears lastTurnToStreet on showBargraph true -> false). */
-        String turnStreetForHud = turnStreet;
-        if (exitInfo.length() > 0 && turnStreet.length() > 0 && turnStreet.indexOf(exitInfo) < 0) {
-            turnStreetForHud = sb("[").append(exitInfo).append("] ").append(turnStreet).toString();
-        } else if (turnStreetForHud.length() == 0 && currentStreet.length() > 0) {
-            turnStreetForHud = currentStreet;
-        }
         cs.getClass().getMethod("updateCurrentStreet", new Class[] {strClass})
                 .invoke(cs, new Object[] {currentStreet});
+        if (hudFollowsMenu) linkedPhoneRoad = currentStreet;
         cs.getClass().getMethod("updateTurnToStreet", new Class[] {strClass, Boolean.TYPE})
-                .invoke(cs, new Object[] {turnStreetForHud, new Boolean(true)});
+                .invoke(cs, new Object[] {hudStreet, new Boolean(true)});
+        if (hudFollowsMenu) linkedPhoneTurn = hudStreet;
 
         /* 3. Graphical arrow + intersection/roundabout side-street rays (HMI model 52 -> CombiRGIWidget). */
         cs.getClass().getMethod("updateRGIString", new Class[] {rgiStream.getClass()})
@@ -666,12 +865,7 @@ public final class GfxKeep implements Runnable {
                         new Boolean(showBar),
                         new Integer(showBar ? bar : 0)
                     });
-            Object dsiResp = Class.forName("de.audi.tghu.navi.app.command.DSIResponseContainer")
-                    .getMethod("getInstance", new Class[0]).invoke(null, new Object[0]);
-            dsiResp.getClass().getMethod("setDistanceToNextManeuver", new Class[] {dtnmClass})
-                    .invoke(dsiResp, new Object[] {dtnm});
-            cs.getClass().getMethod("refreshDistanceToNextManeuver", new Class[0])
-                    .invoke(cs, new Object[0]);
+            refreshPhoneDistance(cs, dtnmClass, dtnm);
         } catch (Throwable t) {
             if (starting) note("rgd stock refreshDistanceToNextManeuver failed: ", t);
         }
@@ -1094,9 +1288,7 @@ public final class GfxKeep implements Runnable {
             }
             log(System.currentTimeMillis(), sb("pushHudFrame5: activeFrame=").append(activeFrame)
                     .append(" req=").append(req).append(" prevReq[5,6,7]=[").append(req5Before).append(',')
-                    .append(req6Before).append(',').append(req7Before).append(']')
-                    .append(" top=\"").append(topWithSign).append("\" dest=\"").append(destStr)
-                    .append("\" bottom=\"").append(bottomStr).append("\" bar=").append(bar).toString());
+                    .append(req6Before).append(',').append(req7Before).append(']').toString());
         } catch (Throwable t) {
             if (starting) note("pushHudFrame5 failed: ", t);
         }
@@ -1176,26 +1368,149 @@ public final class GfxKeep implements Runnable {
         }
     }
 
+    private static Object nativeResponse() throws Exception {
+        return Class.forName("de.audi.tghu.navi.app.command.DSIResponseContainer")
+                .getMethod("getInstance", new Class[0]).invoke(null, new Object[0]);
+    }
+
+    private static String hudTurnStreet(String currentStreet, String turnStreet, String exitInfo) {
+        if (exitInfo.length() > 0 && turnStreet.length() > 0 && turnStreet.indexOf(exitInfo) < 0)
+            return sb("[").append(exitInfo).append("] ").append(turnStreet).toString();
+        return turnStreet.length() == 0 ? currentStreet : turnStreet;
+    }
+
+    private void refreshPhoneDistance(Object cs, Class distanceClass, Object distance) throws Exception {
+        Object dsi = nativeResponse();
+        Method set = dsi.getClass().getMethod("setDistanceToNextManeuver", new Class[] {distanceClass});
+        if (!hudFollowsMenu) {
+            set.invoke(dsi, new Object[] {distance});
+            call(cs, "refreshDistanceToNextManeuver");
+            return;
+        }
+        // Use the OEM formatting path without leaving the phone's distance
+        // in the native cache. An incoming DSI update wins over our restore.
+        Object previous;
+        synchronized (dsi) {
+            previous = call(dsi, "getDistanceToNextManeuver");
+            set.invoke(dsi, new Object[] {distance});
+        }
+        try {
+            call(cs, "refreshDistanceToNextManeuver");
+        } finally {
+            synchronized (dsi) {
+                if (call(dsi, "getDistanceToNextManeuver") == distance)
+                    set.invoke(dsi, new Object[] {previous});
+            }
+        }
+    }
+
+    private static void clearKomoRouteInfo(Object cs) throws Exception {
+        Class rieClass = Class.forName("org.dsi.ifc.komoview.RouteInfoElement");
+        Object empty = Array.newInstance(rieClass, 0);
+        cs.getClass().getMethod("setRouteInfo", new Class[] {empty.getClass()})
+                .invoke(cs, new Object[] {empty});
+    }
+
+    private static Field declaredField(Class cls, String name) throws Exception {
+        Field field = cls.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static void restoreNativeKomo(Object cs) throws Exception {
+        Object route = call(call(call(nav(), "getMapInterface"), "getMap"), "getRouteInfo");
+        Class routeClass = route.getClass();
+        Class element = Class.forName("org.dsi.ifc.komoview.RouteInfoElement");
+        Method copy = routeClass.getDeclaredMethod("cloneRouteInfoElement", new Class[] {element});
+        copy.setAccessible(true);
+        Object monitor = declaredField(routeClass, "KOMO_MONITOR").get(null);
+        Object manager = declaredField(cs.getClass(), "komoManager").get(cs);
+        Object view = call(manager, "getDSIKOMOView");
+        if (view == null) return;
+        synchronized (monitor) {
+            // Same cached pair and monitor as K3663 RouteInfo.writeKOMO.
+            Object current = declaredField(routeClass, "mCurrentRouteInfoElement").get(route);
+            Object turn = declaredField(routeClass, "mClosestTurnListElement").get(route);
+            Object info = Array.newInstance(element, current == null && turn == null ? 0 : 2);
+            if (Array.getLength(info) != 0) {
+                Array.set(info, 0, copy.invoke(route, new Object[] {current}));
+                Array.set(info, 1, copy.invoke(route, new Object[] {turn}));
+            }
+            // ClusterService.setRouteInfo also logs the full route element array.
+            Class.forName("org.dsi.ifc.komoview.DSIKOMOView")
+                    .getMethod("setRouteInfo", new Class[] {info.getClass()})
+                    .invoke(view, new Object[] {info});
+        }
+    }
+
+    private void restoreNativeGuidance(Object cs) throws Exception {
+        Object dsi = nativeResponse();
+        boolean active = ((Boolean) call(dsi, "isRgActive")).booleanValue();
+        if (linkedDirectHud) clearHudFrame5(cs);
+        try {
+            if (active) restoreNativeKomo(cs);
+            else clearKomoRouteInfo(cs);
+        } catch (Exception ignored) {
+            log(System.currentTimeMillis(), "RGD KOMO handback unavailable");
+        }
+        Class cls = cs.getClass();
+        cls.getMethod("updateRgActive", new Class[] {Boolean.TYPE})
+                .invoke(cs, new Object[] {new Boolean(active)});
+        if (active) {
+            if (linkedPhoneRoad != null || linkedPhoneTurn != null) {
+                try {
+                    // This firmware caches these labels in ClusterService
+                    // itself. Only remove the exact phone values we installed.
+                    Class string = "".getClass();
+                    if (linkedPhoneRoad != null &&
+                            linkedPhoneRoad == declaredField(cls, "lastCurrentStreet").get(cs))
+                        cls.getMethod("updateCurrentStreet", new Class[] {string})
+                                .invoke(cs, new Object[] {""});
+                    if (linkedPhoneTurn != null &&
+                            linkedPhoneTurn == declaredField(cls, "lastTurnToStreet").get(cs))
+                        cls.getMethod("updateTurnToStreet", new Class[] {string, Boolean.TYPE})
+                                .invoke(cs, new Object[] {"", Boolean.FALSE});
+                } catch (Exception ignored) {
+                    log(System.currentTimeMillis(), "RGD could not remove phone street labels");
+                }
+            }
+            short[] rgi = (short[]) call(dsi, "getRGIString");
+            cls.getMethod("updateRGIString", new Class[] {new short[0].getClass()})
+                    .invoke(cs, new Object[] {rgi});
+            if (call(dsi, "getDistanceToNextManeuver") != null) {
+                call(cs, "refreshDistanceToNextManeuver");
+            } else {
+                // Refresh with an unavailable distance rather than leaving
+                // the phone's bar on screen until the first Audi distance.
+                Class distance = Class.forName("org.dsi.ifc.navigation.DistanceToNextManeuver");
+                Object blank = distance.getConstructor(new Class[] {Boolean.TYPE, Integer.TYPE, Boolean.TYPE, Integer.TYPE})
+                        .newInstance(new Object[] {Boolean.FALSE, new Integer(0), Boolean.FALSE, new Integer(0)});
+                refreshPhoneDistance(cs, distance, blank);
+            }
+            call(cs, "refreshTravelParameters");
+        }
+    }
+
     private void stopRgd(long now, String why) {
-        boolean wasStock = rgdUsingStockPath;
         rgdActive = false;
-        stockFrame5Verified = false;
+        rgdMenuProvider = HUD_AUDI;
         rgdZeroSince = 0L;
         rgdRerouteHeld = false;
         lastActiveRouteState = 0;
         sawCarplayCockpitDuringRgd = false;
         sawSupervisorDuringRgd = false;
         sawDsiCarplayDuringRgd = false;
-        lastMainElem = -1;
-        lastDir = -1;
-        lastRgiStr = "";
-        lastDistM = -1;
-        lastBar = -2;
-        lastDestDistM = -1;
-        lastRemSec = -1L;
-        lastTurnStreet = "";
-        lastCurrentStreet = "";
-        lastExitInfo = "";
+        if (hudFollowsMenu) {
+            synchronized (linkedLock) {
+                linkedUpdate = null;
+                linkedHandback = true;
+            }
+            log(now, sb("RGD inactive (").append(why).append("): returning HUD/cluster guidance to Audi").toString());
+            return;
+        }
+        boolean wasStock = appliedRgd == null || appliedRgd.stock;
+        appliedRgd = null;
+        stockFrame5Verified = false;
         log(now, sb("RGD inactive [").append(wasStock ? "stock" : "direct").append("] (").append(why)
                 .append("): clearing HUD/cluster route guidance").toString());
         try {
@@ -1217,10 +1532,7 @@ public final class GfxKeep implements Runnable {
             } catch (Throwable ignored) {
             }
             try {
-                Class rieClass = Class.forName("org.dsi.ifc.komoview.RouteInfoElement");
-                Object emptyArr = Array.newInstance(rieClass, 0);
-                cs.getClass().getMethod("setRouteInfo", new Class[] {emptyArr.getClass()})
-                        .invoke(cs, new Object[] {emptyArr});
+                clearKomoRouteInfo(cs);
             } catch (Throwable ignored) {
             }
             if (wasStock) {
@@ -1436,18 +1748,6 @@ public final class GfxKeep implements Runnable {
             start = end + 1;
         }
         return result;
-    }
-
-    private static String formatShortArray(short[] a) {
-        if (a == null) return "[]";
-        StringBuffer sb = new StringBuffer(32);
-        sb.append('[');
-        for (int i = 0; i < a.length; i++) {
-            if (i > 0) sb.append(',');
-            sb.append((int) a[i]);
-        }
-        sb.append(']');
-        return sb.toString();
     }
 
     /* ---- stock access, by reflection ---------------------------------- */

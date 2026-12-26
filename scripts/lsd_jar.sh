@@ -77,6 +77,16 @@ if [ "$AUTOJARS" -eq 0 ] && grep -q 'Xbootclasspath:\$BOOTCLASSPATH' "$LSD" &&
    awk -v j="$JXE_LINE" '$0 == j { f = 1 } END { exit f ? 0 : 1 }' "$LSD"; then
     JXECP=1
 fi
+# The menu installer owns this staging file and can remove it even if a
+# power cut left it behind before any change to lsd.sh.
+if [ "$NAME" = ClusterMapMenuDraft.jar ] && [ "$ACTION" != loaded ]; then
+    NEW=$NEW.$TAG
+    MENU_MARKER=$LSD_DIR/.aacluster_clustermenu_added
+    if [ "$JXECP" -ne 1 ] || [ ! -f "$MENU_MARKER" ] || [ -L "$MENU_MARKER" ]; then
+        echo "Use the cockpit menu installer to edit the AU57x startup for $NAME" >&2
+        exit 1
+    fi
+fi
 # AU37x layout (AUTOJARS=1): lsd.sh loads every jar in jars/ on BOOTCLASSPATH,
 # but lsd.jxe's classes win over those. The shared A3 bootstrap is the only
 # jar that replaces a stock class; feature modules are copied without edits.
@@ -285,6 +295,16 @@ strip_legacy_bootprepend()
     echo "Removed obsolete feature-jar prepend options. Previous file: $LSD.before_$TAG"
 }
 
+jar_differs()
+{
+    [ -r "$JAR" ] || return 0
+    if [ -n "${LSD_JAR_EXPECT_CKSUM:-}" ]; then
+        [ "`"$LSD_JAR_CKSUM_BIN" --cksum "$JAR"`" != "$LSD_JAR_EXPECT_CKSUM" ]
+    else
+        [ "`wc -c < "$SRC"`" != "`wc -c < "$JAR"`" ]
+    fi
+}
+
 case "$ACTION" in
     loaded)
         loaded ;;
@@ -360,12 +380,15 @@ case "$ACTION" in
         ;;
     add)
         # Copy the jar when it is missing, or replace it when the bundled one
-        # differs (a newer build). cmp is not on the unit, so compare sizes.
-        if [ -n "$SRC" ] && [ -r "$SRC" ] && { [ ! -r "$JAR" ] || [ "`wc -c < "$SRC"`" != "`wc -c < "$JAR"`" ]; }; then
+        # differs (a newer build). The menu overlay supplies a known checksum.
+        if [ -n "$SRC" ] && [ -r "$SRC" ] && jar_differs; then
             app_rw; WRITABLE=1
             mkdir -p "$LSD_DIR/jars"
             cp "$SRC" "$JAR.new"
             [ "`wc -c < "$SRC"`" = "`wc -c < "$JAR.new"`" ] || { rm -f "$JAR.new"; echo "Jar copy failed" >&2; exit 1; }
+            if [ -n "${LSD_JAR_EXPECT_CKSUM:-}" ] && [ "`"$LSD_JAR_CKSUM_BIN" --cksum "$JAR.new"`" != "$LSD_JAR_EXPECT_CKSUM" ]; then
+                rm -f "$JAR.new"; echo "Jar copy checksum failed" >&2; exit 1
+            fi
             if [ -r "$JAR" ]; then cp -p "$JAR" "$JAR.before_update"; echo "Replacing $NAME (previous copy: $JAR.before_update)"; fi
             mv "$JAR.new" "$JAR"
             echo "Copied $NAME to $LSD_DIR/jars/"
@@ -398,7 +421,16 @@ case "$ACTION" in
             echo "$NAME is in $LSD_DIR/jars/, which this lsd.sh loads by itself."
             exit 0
         fi
-        if loaded; then echo "$NAME is already loaded; nothing to add."; exit 0; fi
+        if loaded; then
+            # A previous removal may have staged the edit without swapping it in.
+            if [ "$NAME" = ClusterMapMenuDraft.jar ] && [ -f "$NEW" ]; then
+                app_rw; WRITABLE=1
+                rm -f "$NEW"
+                sync
+            fi
+            echo "$NAME is already loaded; nothing to add."
+            exit 0
+        fi
         BEFORE=`wc -l < "$LSD"`
         if [ "$JXECP" -eq 1 ]; then
             app_rw; WRITABLE=1

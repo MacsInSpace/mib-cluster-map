@@ -26,6 +26,7 @@ free
 hd-decoder
 help
 hw-decoder
+k3663-map-source
 keep-map-on-route
 language
 loading

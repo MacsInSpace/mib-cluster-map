@@ -23,6 +23,8 @@ PIDFILE=/tmp/carplay_cluster.pid
 PLAYER_LOG=/tmp/stream-player-carplay.log
 PLAYER_PID=
 PLAYER_START=0
+PRIVATE_ROUTE=/tmp/k3663-cluster-route
+AUDI_PREFERENCE=/tmp/k3663-carplay-audi.$$
 # CarPlay's cover art for the cockpit's media page (carplay/cover); optional.
 COVER=/mnt/app/eso/lib/gal_dualscreen/carplay_cover
 COVER_PID=
@@ -41,24 +43,42 @@ if [ -r "$PIDFILE" ]; then
     fi
 fi
 echo $$ > "$PIDFILE"
+# The player records a preference against the existing CarPlay control
+# generation. A consumer restart keeps it; a new generation does not.
+[ -f "$AUDI_PREFERENCE" ] && rm -f "$AUDI_PREFERENCE"
 
 player_running() { [ -n "$PLAYER_PID" ] && kill -0 "$PLAYER_PID" 2>/dev/null; }
 
-stop_player() {
-    player_running || { PLAYER_PID=; return; }
-    log "stopping player $PLAYER_PID ($1)"
-    kill -TERM "$PLAYER_PID" 2>/dev/null
-    n=0
-    # It restores the stock map before it exits; allow it the time.
-    while player_running && [ $n -lt 8 ]; do sleep 1; n=`expr $n + 1`; done
-    player_running && kill -9 "$PLAYER_PID" 2>/dev/null
+reap_player() {
     wait "$PLAYER_PID" 2>/dev/null
+    result=$?
     PLAYER_PID=
+    if [ -f "$PRIVATE_ROUTE" ]; then
+        log "private route still pending after player exit $result; checking stock restoration"
+        "$PLAYER" --no-ack --restore-private-route "$SOURCE" >> "$PLAYER_LOG" 2>&1 ||
+            log "private route restoration is unconfirmed"
+    fi
+}
+
+stop_player() {
+    [ -n "$PLAYER_PID" ] || return
+    if player_running; then
+        log "stopping player $PLAYER_PID ($1)"
+        kill -TERM "$PLAYER_PID" 2>/dev/null
+        n=0
+        # It restores the stock map before it exits; allow it the time.
+        while player_running && [ $n -lt 8 ]; do sleep 1; n=`expr $n + 1`; done
+        if player_running; then
+            kill -9 "$PLAYER_PID" 2>/dev/null
+        fi
+    fi
+    reap_player
 }
 
 cleanup() {
     [ -n "$COVER_PID" ] && kill -TERM "$COVER_PID" 2>/dev/null
     stop_player "supervisor exit"
+    [ -f "$AUDI_PREFERENCE" ] && rm -f "$AUDI_PREFERENCE"
     [ "`cat $PIDFILE 2>/dev/null`" = $$ ] && rm -f "$PIDFILE"
 }
 trap cleanup 0
@@ -81,8 +101,7 @@ while kill -0 "$OWNER" 2>/dev/null; do
                 # that ran for minutes before the hook reset its stream is
                 # not failing, and counting those made the cluster stay on
                 # the car's map after the fifth reset of a drive (#10, #43).
-                wait "$PLAYER_PID" 2>/dev/null
-                PLAYER_PID=
+                reap_player
                 if [ `expr ${SECONDS%%.*} - $PLAYER_START` -ge 30 ]; then
                     FAILS=0
                 fi
@@ -114,7 +133,7 @@ while kill -0 "$OWNER" 2>/dev/null; do
                 : > "$PLAYER_LOG"
             fi
             echo "==== stream-player for CarPlay ====" >> "$PLAYER_LOG"
-            "$PLAYER" --no-ack "$SOURCE" >> "$PLAYER_LOG" 2>&1 &
+            CLUSTER_MENU_CARPLAY_SUPERVISED=1 "$PLAYER" --no-ack "$SOURCE" >> "$PLAYER_LOG" 2>&1 &
             PLAYER_PID=$!
             PLAYER_START=${SECONDS%%.*}
         fi
