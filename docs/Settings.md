@@ -180,6 +180,21 @@ are stored as `CLUSTERMAP_AA_TOP`, `CLUSTERMAP_AA_BOTTOM`,
 `CLUSTERMAP_AA_LEFT` and `CLUSTERMAP_AA_RIGHT`; they only mirror this
 setting, so on the card change `GAL_SECONDARY_INSETS`, not those.
 
+For an A6/A7 C7.5 K3663 with an 800×298 map window, the following optional
+`GAL_SECONDARY_UI_CONFIG_HEX` example sends explicit video margins of 91 px
+top and bottom alongside the legacy 182 px total. Both content and stable
+insets are `0,0,180,180` (top, bottom, left, right):
+
+```ini
+GAL_SECONDARY_UI_CONFIG_HEX=5a160a04085b105b120618b40120b4011a0618b40120b401
+```
+
+Use the standard 800×480 band mode (`CLUSTERMAP_FULL_FRAME=0`).
+This override replaces the AA UI insets and theme (theme omitted here,
+so automatic). It does not change `GAL_SECONDARY_INSETS`, the setting
+the installer can use for CarPlay. The descriptor geometry was used in
+a previous AU57x build; the current discovery path is tested offline.
+
 </details>
 
 <details>
