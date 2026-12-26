@@ -123,6 +123,14 @@ script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/view_sport.sh"
     label   "17. Sport view: map insets / CarPlay view area (with them set)"
 
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_fit_on.sh"
+    label   "18. Fit to dials ON, Android Auto and CarPlay, test (needs reboot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/opt_fit_off.sh"
+    label   "19. Fit to dials OFF (needs reboot)"
+
 ###########################################################################################
 screen ClusterMapCarPlay ClusterMap
 

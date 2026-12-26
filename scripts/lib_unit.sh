@@ -94,6 +94,33 @@ unit_make_1080()
     return 1
 }
 
+# viewsync_checked <profiles.conf> <train> <size>: a "viewsync" line says this
+# train's lsd.jxe of <size> bytes was checked for the view detector.
+viewsync_checked()
+{
+    while read -r VS_KEY VS_TRAIN VS_SIZE VS_REST; do
+        [ "$VS_KEY" = viewsync ] && [ "$VS_SIZE" = "$3" ] || continue
+        case "$2" in *$VS_TRAIN*) return 0 ;; esac
+    done < "$1"
+    return 1
+}
+
+# unit_fit <profiles.conf> <train> <WxH>: FIT_CLASSIC, FIT_LARGE and FIT_SPORT
+# (top,bottom,left,right in window pixels; the last two may be empty) from the
+# first "fit" line for this train and window. Returns 1 when there is none.
+unit_fit()
+{
+    FIT_CLASSIC=; FIT_LARGE=; FIT_SPORT=
+    while read -r FT_KEY FT_PAT FT_WIN FT_C FT_L FT_S FT_REST; do
+        [ "$FT_KEY" = fit ] || continue
+        case "$2" in $FT_PAT) ;; *) continue ;; esac
+        case "$3" in $FT_WIN) ;; *) continue ;; esac
+        FIT_CLASSIC=$FT_C; FIT_LARGE=$FT_L; FIT_SPORT=$FT_S
+        return 0
+    done < "$1"
+    return 1
+}
+
 # unit_gal_check <package folder>: compare this unit's gal with profiles.conf.
 # Sets PROBE_OUT (what it found, kept for the logs) and PROBE_MATCH (profile
 # name). The card may not allow running programs, so it runs from /tmp.

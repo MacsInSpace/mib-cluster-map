@@ -76,7 +76,32 @@ case " $CONF_EDIT " in
         if [ ! -f /mnt/app/root/mibr-carplay111-safearea.conf ]; then res install.view_areas PASS "no CarPlay map here"
         elif grep -q '^sport [0-9]* [0-9]* [0-9]* [0-9]*$' $VA 2>/dev/null; then res install.view_areas PASS "`grep '^sport' $VA`"
         else res install.view_areas FAIL "no sport line in $VA"; fi ;;
+    *" CLUSTERMAP_FIT_DIALS=1 "*) ;;   # install.fit below
     *) if [ -f $VA ]; then res install.view_areas FAIL "$VA written without the setting"; else res install.view_areas PASS off; fi ;;
+esac
+# Fit to dials: lines for the views this car has, in the window installed, and
+# none without the setting; the owner's own Large insets stay.
+FITL=`grep '^GAL_SECONDARY_FIT_' $IC | tr '\n' ' '`
+case " $CONF_EDIT " in
+    *" CLUSTERMAP_FIT_DIALS=1 "*)
+        W=`sed -n 's/^GAL_PLAYER_WINDOW=//p' $IC | head -1`
+        case "`cat /net/rcc/dev/shmem/version.txt`:$W" in
+            *_AUG22_*:1440x45[45]|*_AU37x_*:1440x455) WANT=3 ;;
+            *_VW*:1010x376|*_SEG*:1010x376|*_SKG*:1010x376) WANT=1 ;;
+            *) WANT=0 ;;
+        esac
+        if grep -q '^GAL_SECONDARY_LARGE_INSETS=[0-9]' $IC; then
+            if [ $WANT = 3 ]; then WANT=2; fi
+            case "$FITL" in *FIT_LARGE*) WANT=own-large-lost ;; esac
+        fi
+        N=`grep -c "^GAL_SECONDARY_FIT_[A-Z]*=$W:[0-9]*,[0-9]*,[0-9]*,[0-9]*$" $IC || :`
+        if [ "$N" = "$WANT" ]; then res install.fit PASS "$W $FITL"; else res install.fit FAIL "$N lines, want $WANT: $FITL"; fi
+        if [ ! -f /mnt/app/root/mibr-carplay111-safearea.conf ]; then res install.fit_carplay PASS "no CarPlay map here"
+        elif [ "$WANT" != 2 ] && [ "$WANT" != 3 ]; then
+            if [ -f $VA ]; then res install.fit_carplay FAIL "view areas on a one-view cockpit"; else res install.fit_carplay PASS "one area"; fi
+        elif grep -q '^large ' $VA 2>/dev/null && grep -q '^sport ' $VA; then res install.fit_carplay PASS "`cat $VA | tr '\n' ' '`"
+        else res install.fit_carplay FAIL "no view lines in $VA"; fi ;;
+    *) if [ -n "$FITL" ]; then res install.fit FAIL "written without the setting: $FITL"; else res install.fit PASS off; fi ;;
 esac
 # The cockpit window (#290): an owner's GAL_PLAYER_WINDOW wins, then a
 # makewindow train's profile window (K0730 1440x454), then the listed one.

@@ -256,7 +256,9 @@ public class VCViewWatcher {
                 }
             }
 
-            if (lastView.length() > 0) {
+            // Not large, and the skin could not be read this time: a car last
+            // seen in Sport stays there, so one failed read does not move the map.
+            if (lastView.length() > 0 && !"sport".equals(lastView)) {
                 writeGalView("classic");
             }
         } finally {

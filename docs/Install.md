@@ -115,6 +115,7 @@ the card, and the `UNINSTALL` marker on the card removes everything.
 | ClusterMapAndroidAuto > 12, 13. Keep the phone's map ON / OFF | `GAL_PLAYER_REASSERT`, for "phone map for a moment, then the car's map". Reconnect the phone |
 | ClusterMapAndroidAuto > 14. Restart the Android Auto map now | Android Auto drops and comes back in about 10 seconds (test, at most 3 times per boot) |
 | ClusterMapAndroidAuto > 15, 16, 17. Map insets for the Classic / Large / Sport view | Only with [insets per view](Settings.md#2-android-auto-map-size-and-position) set |
+| ClusterMapAndroidAuto > 18, 19. Fit to dials ON / OFF | `CLUSTERMAP_FIT_DIALS`, test: the car and the cards stay clear of the dials, for Android Auto and CarPlay ([Settings](Settings.md#fit-to-dials)). Takes up to a minute, then restart the unit |
 | ClusterMapCarPlay > 1, 2. CarPlay map ON / OFF | `CLUSTERMAP_CARPLAY`. Installs again from the card, then reboot |
 | ClusterMapCarPlay > 3 to 9. What CarPlay shows, and where its turn card goes | `CLUSTERMAP_CARPLAY_VIEW`, `CLUSTERMAP_CARPLAY_CARD_POSITION`. Installs again from the card, then reboot |
 | ClusterMapCarPlay > 10, 11. Keep the map during a route ON / OFF | `CLUSTERMAP_CARPLAY_HIDE_NAV`. Installs again from the card, then reboot |

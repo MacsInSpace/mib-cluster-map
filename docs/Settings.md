@@ -183,6 +183,32 @@ setting, so on the card change `GAL_SECONDARY_INSETS`, not those.
 </details>
 
 <details>
+<summary><a id="fit-to-dials"></a><code>CLUSTERMAP_FIT_DIALS</code>: keep the car and the cards clear of the dials (shipped: off, test)</summary>
+
+`1` uses the free area the car maker's own cockpit map keeps between or beside
+the dials, for Android Auto and CarPlay alike, instead of insets you work out
+yourself. The numbers come from the car's own software, worked out offline: **no
+car has tried them yet**, so please tell us how it looks, with a photo per view.
+
+| Cockpit | What it does |
+|---|---|
+| Audi A3, Q2, A4, A5, Q5, Q7, TT, R8 (1440 pixels wide) | An area each for Classic, Large and Sport. It follows the VIEW button on the trains listed under `CLUSTERMAP_VC_VIEW_SYNC` and in `profiles.conf`; elsewhere pick the view with green menu > `ClusterMapAndroidAuto` > **15**, **16** or **17** |
+| VW, Skoda, SEAT (1010x376) | One area for all views: these cockpits don't report which view is showing |
+| Any other window | Nothing changes; `update_result.txt` says so |
+
+Your own numbers win, view by view: `GAL_SECONDARY_INSETS`,
+`GAL_SECONDARY_LARGE_INSETS`, `GAL_SECONDARY_SPORT_INSETS` and the CarPlay ones.
+Moving a side on the settings page counts as your own number for Classic.
+`CLUSTERMAP_VC_VIEW_SYNC=0` or `CLUSTERMAP_CARPLAY_VIEW_AREAS=0` switches off
+following the view. The map still fills the whole window; only the car, the turn
+card and the arrival time move.
+
+Also in the green menu: `ClusterMapAndroidAuto` > **18** (ON) or **19** (OFF), and
+on the settings page. Restart the unit afterwards.
+
+</details>
+
+<details>
 <summary><code>GAL_SECONDARY_LARGE_INSETS</code>, <code>_SPORT_INSETS</code>, <code>_DEFAULT_VIEW</code>: insets per cockpit view (shipped: off)</summary>
 
 Some cockpits show the map in differently shaped spaces: an A3 8V has

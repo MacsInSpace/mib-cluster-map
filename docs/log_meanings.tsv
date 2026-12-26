@@ -112,6 +112,7 @@ player.supervisor	A hung player was killed (no acks for a long time).	Read strea
 player.orphan_check	Old players from an earlier hook were killed.	Information.
 player.display_restore	The cockpit display was restored after a player left it.	skipped causes are normal.
 views	Cockpit view insets (classic, large, sport) loaded.	The values per view; compare with the car.
+views.fit	Fit to dials (CLUSTERMAP_FIT_DIALS=1): the car maker's own free area for one cockpit view, turned into insets.	ignored: reason other_window = installed for another cockpit window size, install again; crop_rows_set = GAL_CROP_TOP or GAL_CROP_BOTTOM is set.
 views.switch	The cockpit view changed; insets switched.	not_configured: no insets for that view: set GAL_SECONDARY_<VIEW>_INSETS.
 views.command	An unknown view command was received.	Check the green-menu or script that sent it.
 views.invalid	View insets out of range; not used.	Fix the GAL_ value.

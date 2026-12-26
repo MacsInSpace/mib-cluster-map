@@ -42,6 +42,7 @@ case "$KEY=$VAL" in
     CLUSTERMAP_CARPLAY=0|CLUSTERMAP_CARPLAY=1) HOW=install ;;
     CLUSTERMAP_ADD_NAVIGNORE=0|CLUSTERMAP_ADD_NAVIGNORE=1) HOW=install ;;
     CLUSTERMAP_KEEP_ARROWS=0|CLUSTERMAP_KEEP_ARROWS=1) HOW=install ;;
+    CLUSTERMAP_FIT_DIALS=0|CLUSTERMAP_FIT_DIALS=1) HOW=install ;;
     # reset_aa_size.sh, reset_carplay_size.sh: the saved sizes and distances go,
     # and the installer works out this car's again.
     RESET_AA=1|RESET_CARPLAY=1) HOW=install ;;
@@ -127,7 +128,12 @@ failed() { put_back; refuse "$1"; }
 case "$HOW" in
     aa)
         both GAL_SECONDARY_INSETS "$T,$B,$L,$R" && conf_line "$CONF" "$KEY" "$VAL" ||
-            failed "Could not write the settings. Nothing changed." ;;
+            failed "Could not write the settings. Nothing changed."
+        # The owner's own numbers win over the fit to dials, at once.
+        if grep '^GAL_SECONDARY_FIT_CLASSIC=' "$CONF" >/dev/null 2>&1; then
+            sed '/^GAL_SECONDARY_FIT_CLASSIC=/d' "$CONF" > "$CONF.new" && mv "$CONF.new" "$CONF" ||
+                failed "Could not write the settings. Nothing changed."
+        fi ;;
     carplay)
         # A larger frame that came with the car's tested defaults is pinned:
         # these pixels count in it, and the next install would drop it.

@@ -53,7 +53,7 @@ one() {
 for train in "$@"; do
     [ -f "$UNITS/$train/gal" ] || { echo "unit_sim: $train: no gal in $UNITS/$train" >&2; exit 1; }
     for win in ${UNIT_SIM_WINDOWS:-$(windows_for "$train")}; do
-        for edit in ${UNIT_SIM_EDITS:-default CLUSTERMAP_TURN_INFO=1,GAL_PLAYER_DECODER=hw,CLUSTERMAP_FULL_FRAME=1}; do
+        for edit in ${UNIT_SIM_EDITS:-default CLUSTERMAP_FIT_DIALS=1 CLUSTERMAP_FIT_DIALS=1,GAL_SECONDARY_LARGE_INSETS=50+50+100+100 CLUSTERMAP_TURN_INFO=1,GAL_PLAYER_DECODER=hw,CLUSTERMAP_FULL_FRAME=1}; do
             echo "$train $win $edit" >> "$OUT/jobs.txt"
         done
     done

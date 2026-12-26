@@ -306,8 +306,8 @@ The unit's boot mode from /dev/ooc/startup, logged at each gal start ("normal" o
 
 **Check:** Anything other than normal: say which train and when.
 
-- `event=boot_mode value=%s` (src/gal_hook.c:596)
-- `event=boot_mode value=unreadable errno=%d` (src/gal_hook.c:598)
+- `event=boot_mode value=%s` (src/gal_hook.c:610)
+- `event=boot_mode value=unreadable errno=%d` (src/gal_hook.c:612)
 
 ## cluster
 
@@ -349,9 +349,9 @@ The top/bottom crop setting.
 
 **Check:** invalid: the GAL_ crop values are not numbers. ignored: crop is off for 720p/1080p frames.
 
-- `event=config.crop result=invalid top=%s bottom=%s` (src/gal_hook.c:349)
-- `event=config.crop result=ignored reason=high_resolution_frame frame=%ux%u top=%u bottom=%u` (src/gal_hook.c:354)
-- `event=config.crop result=enabled top=%u bottom=%u source_height=%u` (src/gal_hook.c:360)
+- `event=config.crop result=invalid top=%s bottom=%s` (src/gal_hook.c:363)
+- `event=config.crop result=ignored reason=high_resolution_frame frame=%ux%u top=%u bottom=%u` (src/gal_hook.c:368)
+- `event=config.crop result=enabled top=%u bottom=%u source_height=%u` (src/gal_hook.c:374)
 
 ### `config.file`
 
@@ -359,7 +359,7 @@ gal_dualscreen.conf was read.
 
 **Check:** rejected_non_gal>0: lines that are not GAL_ settings were ignored. overlong_lines>0: a line was too long and ignored.
 
-- `event=config.file result=loaded path=%s applied=%u already_set=%u rejected_non_gal=%u overlong_lines=%u` (src/gal_hook.c:526)
+- `event=config.file result=loaded path=%s applied=%u already_set=%u rejected_non_gal=%u overlong_lines=%u` (src/gal_hook.c:540)
 
 ### `config.full_frame`
 
@@ -367,7 +367,7 @@ Full-frame mode scaled DPI and insets to fill the window.
 
 **Check:** Compare dpi and insets before -> after with the make line for this car.
 
-- `event=config.full_frame result=scaled pixel_aspect_e4=%u band_margin=%u dpi=%u->%u insets=%u,%u,%u,%u->%u,%u,%u,%u` (src/gal_hook.c:759)
+- `event=config.full_frame result=scaled pixel_aspect_e4=%u band_margin=%u dpi=%u->%u insets=%u,%u,%u,%u->%u,%u,%u,%u` (src/gal_hook.c:773)
 
 ### `config.hd_frame`
 
@@ -375,7 +375,7 @@ Full-frame mode scaled DPI and insets to fill the window.
 
 **Check:** visible= should match the cockpit window; wrong crop here shows as a shifted or cut map.
 
-- `event=config.hd_frame result=translated frame=%ux%u visible=%ux%u dpi_factor_e4=%u dpi=%u->%u viewport_insets=%u,%u,%u,%u crop_offsets=%u,%u,%u,%u stream_insets=%u,%u,%u,%u` (src/gal_hook.c:839)
+- `event=config.hd_frame result=translated frame=%ux%u visible=%ux%u dpi_factor_e4=%u dpi=%u->%u viewport_insets=%u,%u,%u,%u crop_offsets=%u,%u,%u,%u stream_insets=%u,%u,%u,%u` (src/gal_hook.c:853)
 
 ### `config.hd_step`
 
@@ -383,9 +383,9 @@ The one-boot HD step file (hd_step) was used.
 
 **Check:** ignored or no_geometry: the step file did not fit this frame; the map falls back to the normal size.
 
-- `event=config.hd_step result=ignored step=%s frame=%ux%u` (src/gal_hook.c:618)
-- `event=config.hd_step result=no_geometry step=%u key=%s frame=%ux%u` (src/gal_hook.c:629)
-- `event=config.hd_step result=applied step=%u frame=%ux%u->%ux%u margins=%ux%u->%ux%u pixel_aspect_e4=%u` (src/gal_hook.c:633)
+- `event=config.hd_step result=ignored step=%s frame=%ux%u` (src/gal_hook.c:632)
+- `event=config.hd_step result=no_geometry step=%u key=%s frame=%ux%u` (src/gal_hook.c:643)
+- `event=config.hd_step result=applied step=%u frame=%ux%u->%ux%u margins=%ux%u->%ux%u pixel_aspect_e4=%u` (src/gal_hook.c:647)
 
 ### `config.invalid`
 
@@ -393,8 +393,8 @@ A setting was out of range and not used.
 
 **Check:** reason= names it: hd_insets_out_of_range (insets bigger than the frame) or unsupported_fps (only 30 and 60).
 
-- `event=config.invalid reason=hd_insets_out_of_range frame=%ux%u margins=%ux%u insets=%u,%u,%u,%u` (src/gal_hook.c:830)
-- `event=config.invalid reason=unsupported_fps fps=%u supported=30,60` (src/gal_hook.c:861)
+- `event=config.invalid reason=hd_insets_out_of_range frame=%ux%u margins=%ux%u insets=%u,%u,%u,%u` (src/gal_hook.c:844)
+- `event=config.invalid reason=unsupported_fps fps=%u supported=30,60` (src/gal_hook.c:876)
 
 ### `config.margins`
 
@@ -402,7 +402,7 @@ Margins were dropped because too little picture would be left.
 
 **Check:** Lower GAL_ insets or margins.
 
-- `event=config.margins result=dropped margins=%ux%u frame=%ux%u reason=visible_area_too_small` (src/gal_hook.c:802)
+- `event=config.margins result=dropped margins=%ux%u frame=%ux%u reason=visible_area_too_small` (src/gal_hook.c:816)
 
 ### `config.max_unacked`
 
@@ -410,7 +410,7 @@ GAL_ max unacked frames setting was not a number; the default is used.
 
 **Check:** Fix the value in gal_dualscreen.conf.
 
-- `event=config.max_unacked result=invalid value=%s using=%u` (src/gal_hook.c:695)
+- `event=config.max_unacked result=invalid value=%s using=%u` (src/gal_hook.c:709)
 
 ### `config.output`
 
@@ -418,7 +418,7 @@ Unknown GAL_DUALSCREEN_OUTPUT value; withhold is used.
 
 **Check:** Fix or remove the setting.
 
-- `event=config.output result=unknown value=%s fallback=withhold` (src/gal_hook.c:655)
+- `event=config.output result=unknown value=%s fallback=withhold` (src/gal_hook.c:669)
 
 ### `config.resolution`
 
@@ -426,7 +426,7 @@ The requested frame size is not one the phone supports; 800x480 is used.
 
 **Check:** Use 800x480, 1280x720 or 1920x1080.
 
-- `event=config.resolution result=pinned requested=%ux%u using=800x480 reason=unsupported_frame_size` (src/gal_hook.c:792)
+- `event=config.resolution result=pinned requested=%ux%u using=800x480 reason=unsupported_frame_size` (src/gal_hook.c:806)
 
 ### `config.ui_payload`
 
@@ -434,7 +434,7 @@ The UI payload setting is invalid.
 
 **Check:** Fix or remove the setting.
 
-- `event=config.ui_payload result=invalid value=%s` (src/gal_hook.c:407)
+- `event=config.ui_payload result=invalid value=%s` (src/gal_hook.c:421)
 
 ## discovery
 
@@ -520,7 +520,7 @@ Which fixes are switched on in this session (focus control, ack only when render
 
 **Check:** output= should be withhold (shipped). Anything else means a test setting in gal_dualscreen.conf.
 
-- `event=fix.config helper_init_guard=%d focus_control=%d focus_start=%s focus_wait_kombi=%d ack_rendered_only=%d no_idr_replay=%d stream_timing=%d player_log=%d orphan_restore=%d output=%s max_unacked=%u ack_every_frame=%d` (src/gal_hook.c:935)
+- `event=fix.config helper_init_guard=%d focus_control=%d focus_start=%s focus_wait_kombi=%d ack_rendered_only=%d no_idr_replay=%d stream_timing=%d player_log=%d orphan_restore=%d output=%s max_unacked=%u ack_every_frame=%d` (src/gal_hook.c:950)
 
 ### `fix.hide_nav_status`
 
@@ -691,8 +691,8 @@ The hook loaded inside gal and read its settings: build, sizes, DPI, insets, dis
 
 **Check:** build= must be this release. width/height/dpi/insets are what the phone is asked for; compare with update_result.txt. result=skipped reason=helper_process is normal (a helper gal process).
 
-- `event=init build=%s enabled=%d debug=%d second_sink=%d inject_meta=%d aap_minor=%u cluster_input=%d width=%u height=%u fps=%u dpi=%u insets=%u,%u,%u,%u ui_theme=%u viewing_distance=%u pixel_aspect_e4=%u qnx_displayable=%u vc_display=%u context=%u aap_display=%u service=%s` (src/gal_hook.c:927)
-- `event=init result=skipped reason=helper_process owner_pid=%ld fix=helper_init_guard` (src/gal_hook.c:1099)
+- `event=init build=%s enabled=%d debug=%d second_sink=%d inject_meta=%d aap_minor=%u cluster_input=%d width=%u height=%u fps=%u dpi=%u insets=%u,%u,%u,%u ui_theme=%u viewing_distance=%u pixel_aspect_e4=%u qnx_displayable=%u vc_display=%u context=%u aap_display=%u service=%s` (src/gal_hook.c:942)
+- `event=init result=skipped reason=helper_process owner_pid=%ld fix=helper_init_guard` (src/gal_hook.c:1174)
 
 ## input
 
@@ -801,7 +801,7 @@ A CLUSTERMAP_OFF file on a card or USB stick switched the map off for this conne
 
 **Check:** Remove the file (path= says where) to have the map back.
 
-- `event=off_file result=off path=%s` (src/gal_hook.c:581)
+- `event=off_file result=off path=%s` (src/gal_hook.c:595)
 
 ## own
 
@@ -1178,7 +1178,7 @@ Cockpit view insets (classic, large, sport) loaded.
 
 **Check:** The values per view; compare with the car.
 
-- `event=views result=on default=%s classic=%u,%u,%u,%u large=%s%u,%u,%u,%u sport=%s%u,%u,%u,%u` (src/gal_hook.c:902)
+- `event=views result=on default=%s classic=%u,%u,%u,%u large=%s%u,%u,%u,%u sport=%s%u,%u,%u,%u` (src/gal_hook.c:917)
 
 ### `views.command`
 
@@ -1186,7 +1186,16 @@ An unknown view command was received.
 
 **Check:** Check the green-menu or script that sent it.
 
-- `event=views.command result=not_understood` (src/gal_hook.c:1056)
+- `event=views.command result=not_understood` (src/gal_hook.c:1131)
+
+### `views.fit`
+
+Fit to dials (CLUSTERMAP_FIT_DIALS=1): the car maker's own free area for one cockpit view, turned into insets.
+
+**Check:** ignored: reason other_window = installed for another cockpit window size, install again; crop_rows_set = GAL_CROP_TOP or GAL_CROP_BOTTOM is set.
+
+- `event=views.fit view=%s result=ignored reason=%s value=%s` (src/gal_hook.c:1062)
+- `event=views.fit view=%s result=used value=%s insets=%u,%u,%u,%u` (src/gal_hook.c:1065)
 
 ### `views.invalid`
 
@@ -1194,7 +1203,7 @@ View insets out of range; not used.
 
 **Check:** Fix the GAL_ value.
 
-- `event=views.invalid view=%s insets=%u,%u,%u,%u reason=out_of_range` (src/gal_hook.c:889)
+- `event=views.invalid view=%s insets=%u,%u,%u,%u reason=out_of_range` (src/gal_hook.c:904)
 
 ### `views.send`
 
@@ -1211,5 +1220,5 @@ The cockpit view changed; insets switched.
 
 **Check:** not_configured: no insets for that view: set GAL_SECONDARY_<VIEW>_INSETS.
 
-- `event=views.switch to=%s insets=%u,%u,%u,%u result=%s` (src/gal_hook.c:1026)
-- `event=views.switch to=%s result=not_configured` (src/gal_hook.c:1048)
+- `event=views.switch to=%s insets=%u,%u,%u,%u result=%s` (src/gal_hook.c:1101)
+- `event=views.switch to=%s result=not_configured` (src/gal_hook.c:1123)

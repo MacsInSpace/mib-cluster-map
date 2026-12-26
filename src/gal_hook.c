@@ -1,6 +1,7 @@
 #include "vc_player_mgr.h"
 #include "gal_hook.h"
 #include "hd_frame_geometry.h"
+#include "fit_dials.h"
 #include "vc_stream_out.h"
 #include "focus_ctl.h"
 
@@ -189,6 +190,19 @@ static int g_view_default = VIEW_CLASSIC;
 /* How GAL_SECONDARY_INSETS was translated at init, for the view insets. */
 static enum { INSETS_AS_IS = 0, INSETS_FULL_FRAME, INSETS_HD } g_insets_xform;
 static int view_translate(unsigned t, unsigned b, unsigned l, unsigned r, unsigned out[4]);
+/*
+ * Fit to dials (CLUSTERMAP_FIT_DIALS, opt-in): the installer writes, for each
+ * view the owner has no numbers of their own for, what the car maker's own map
+ * keeps clear of the dials, as GAL_SECONDARY_FIT_<VIEW>=WxH:top,bottom,left,right
+ * in pixels of a WxH cockpit window. Turned into insets here and not by the
+ * installer, because the frame can change after an install (Sharper map, 720p,
+ * 1080p, the HD recovery's smaller frame), and what an inset counts in with it.
+ */
+static const char *const g_fit_keys[VIEW_COUNT] = {
+    "GAL_SECONDARY_FIT_CLASSIC", "GAL_SECONDARY_FIT_LARGE", "GAL_SECONDARY_FIT_SPORT" };
+static int g_fit_set[VIEW_COUNT];
+#define VIEW_STATE_FILE "/tmp/clustermap_view"
+static void apply_fit(void);
 
 int hook_fix_enabled(hook_fix fix)
 {
@@ -846,6 +860,7 @@ int gal_hook_init(const gal_secondary_config *config)
                       g_config.insets_top, g_config.insets_bottom,
                       g_config.insets_left, g_config.insets_right);
     }
+    apply_fit();
     /*
      * Width and height are pinned above and can no longer be zero, so this
      * is now purely an fps check -- and the firmware's own gal.json says
@@ -883,7 +898,7 @@ int gal_hook_init(const gal_secondary_config *config)
         g_view_ins[VIEW_CLASSIC][3] = g_config.insets_right;
         g_view_set[VIEW_CLASSIC] = 1;
         for (i = 1u; i < VIEW_COUNT; ++i) {
-            if (g_view_set[i] &&
+            if (g_view_set[i] && !g_fit_set[i] &&
                 !view_translate(g_view_raw[i][0], g_view_raw[i][1], g_view_raw[i][2], g_view_raw[i][3],
                                 g_view_ins[i])) {
                 gal_hook_logf("event=views.invalid view=%s insets=%u,%u,%u,%u reason=out_of_range",
@@ -1013,6 +1028,66 @@ static int view_translate(unsigned t, unsigned b, unsigned l, unsigned r, unsign
                                              t, b, l, r, &out[0], &out[1], &out[2], &out[3]);
     out[0] = t; out[1] = b; out[2] = l; out[3] = r;
     return 1;
+}
+
+/* One fit line -> insets as sent, for the frame chosen above. 0: not used. */
+static int fit_translate(const char *value, unsigned out[4], const char **why)
+{
+    unsigned w, h, ww, wh, m[4];
+    const char *window = getenv("GAL_PLAYER_WINDOW");
+
+    *why = "not_understood";
+    if (sscanf(value, "%ux%u:%u,%u,%u,%u", &w, &h, &m[0], &m[1], &m[2], &m[3]) != 6) return 0;
+    *why = "other_window";
+    if (window == NULL || sscanf(window, "%ux%u", &ww, &wh) != 2 || ww != w || wh != h) return 0;
+    *why = "crop_rows_set";
+    if ((getenv("GAL_CROP_TOP") != NULL && strtoul(getenv("GAL_CROP_TOP"), NULL, 10) != 0ul) ||
+        (getenv("GAL_CROP_BOTTOM") != NULL && strtoul(getenv("GAL_CROP_BOTTOM"), NULL, 10) != 0ul)) return 0;
+    *why = "out_of_range";
+    return gal_fit_translate(g_insets_xform == INSETS_HD ? GAL_FIT_HD :
+                             g_insets_xform == INSETS_FULL_FRAME ? GAL_FIT_FULL : GAL_FIT_BAND,
+                             w, h, m, g_config.width, g_config.height,
+                             g_config.margin_width, g_config.margin_height, out);
+}
+
+static void apply_fit(void)
+{
+    unsigned i, out[4];
+    const char *value, *why;
+
+    for (i = 0u; i < VIEW_COUNT; ++i) {
+        value = getenv(g_fit_keys[i]);
+        if (value == NULL || value[0] == '\0') continue;
+        if (!fit_translate(value, out, &why)) {
+            gal_hook_logf("event=views.fit view=%s result=ignored reason=%s value=%s", g_view_names[i], why, value);
+            continue;
+        }
+        gal_hook_logf("event=views.fit view=%s result=used value=%s insets=%u,%u,%u,%u",
+                      g_view_names[i], value, out[0], out[1], out[2], out[3]);
+        if (i == VIEW_CLASSIC) {
+            g_config.insets_top = out[0]; g_config.insets_bottom = out[1];
+            g_config.insets_left = out[2]; g_config.insets_right = out[3];
+        } else {
+            memcpy(g_view_ins[i], out, sizeof out);
+            g_fit_set[i] = 1;
+            g_view_set[i] = 1;
+            g_views_on = 1;
+        }
+    }
+    /* The view the cockpit shows now: gal starts anew with every phone, and
+     * the view watcher only reports changes. */
+    if ((g_fit_set[VIEW_LARGE] || g_fit_set[VIEW_SPORT]) && getenv("GAL_SECONDARY_DEFAULT_VIEW") == NULL) {
+        char buf[16];
+        FILE *f = fopen(VIEW_STATE_FILE, "r");
+        if (f != NULL) {
+            if (fgets(buf, (int)sizeof buf, f) == NULL) buf[0] = '\0';
+            fclose(f);
+            buf[strcspn(buf, "\r\n ")] = '\0';
+            for (i = 0u; i < VIEW_COUNT; ++i)
+                if (strcmp(buf, g_view_names[i]) == 0 && (i == VIEW_CLASSIC || g_view_set[i]))
+                    g_view_default = (int)i;
+        }
+    }
 }
 
 static int view_send(const unsigned ins[4], const char *what)

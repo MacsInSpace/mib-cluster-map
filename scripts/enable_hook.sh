@@ -954,6 +954,45 @@ if [ "$CONF_DPI" = auto ] || [ "$CONF_INSETS" = auto ]; then
         echo "WARNING: could not fill in the auto settings; the hook uses its built-in values." >&2
     fi
 fi
+# CLUSTERMAP_FIT_DIALS=1 (off as shipped): where the owner set no numbers, the
+# part of the window the car maker's own map keeps clear of the dials, per view
+# (profiles.conf "fit" lines). The hook turns these window pixels into insets
+# for the frame in use (src/gal_hook.c, apply_fit); CarPlay's are below.
+FIT=`sed -n 's/^CLUSTERMAP_FIT_DIALS=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+FIT_HERE=
+if unit_fit "$PROFILES" "$TRAIN" "${MAP_W}x${MAP_H}"; then FIT_HERE=1; fi
+FIT_CLASSIC=; FIT_LARGE=; FIT_SPORT=
+if [ "$FIT" = 1 ]; then
+    if unit_fit "$PROFILES" "$TRAIN" "${MAP_W}x${MAP_H}"; then
+        FIT_USED="$FIT_CLASSIC"
+        if [ "$CONF_INSETS" != auto ] && [ -n "$CONF_INSETS" ]; then
+            echo "Fit to dials: Classic view keeps your GAL_SECONDARY_INSETS=$CONF_INSETS."
+            FIT_USED=
+        fi
+        if grep '^GAL_SECONDARY_LARGE_INSETS=[0-9]' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" >/dev/null 2>&1; then
+            echo "Fit to dials: Large view keeps your GAL_SECONDARY_LARGE_INSETS."; FIT_LARGE=
+        fi
+        if grep '^GAL_SECONDARY_SPORT_INSETS=[0-9]' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" >/dev/null 2>&1; then
+            echo "Fit to dials: Sport view keeps your GAL_SECONDARY_SPORT_INSETS."; FIT_SPORT=
+        fi
+        FIT_CLASSIC=$FIT_USED
+        if sed '/^[ 	]*GAL_SECONDARY_FIT_[A-Z]*[ 	]*=/d' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
+               > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" 2>/dev/null &&
+           { if [ -n "$FIT_CLASSIC" ]; then echo "GAL_SECONDARY_FIT_CLASSIC=${MAP_W}x${MAP_H}:$FIT_CLASSIC"; fi
+             if [ -n "$FIT_LARGE" ]; then echo "GAL_SECONDARY_FIT_LARGE=${MAP_W}x${MAP_H}:$FIT_LARGE"; fi
+             if [ -n "$FIT_SPORT" ]; then echo "GAL_SECONDARY_FIT_SPORT=${MAP_W}x${MAP_H}:$FIT_SPORT"; fi
+           } >> "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+           mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+            echo "Fit to dials: on (test) for ${MAP_W}x${MAP_H}: classic ${FIT_CLASSIC:-yours}, large ${FIT_LARGE:-not set here}, sport ${FIT_SPORT:-not set here} (top,bottom,left,right in cockpit pixels)."
+        else
+            rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" 2>/dev/null
+            FIT_CLASSIC=; FIT_LARGE=; FIT_SPORT=
+            echo "WARNING: could not write the fit to dials; the insets stay as they were." >&2
+        fi
+    else
+        echo "Fit to dials: no numbers for $TRAIN with a ${MAP_W}x${MAP_H} cockpit window yet; the insets stay as they are."
+    fi
+fi
 # #96: in full frame the insets count from the edge of the old margin band's
 # frame, so a top or bottom inset no larger than that band's margin (114
 # lines on 1440x455) comes out as 0 and changing it does nothing.
@@ -1283,6 +1322,15 @@ cp_safe_px()
     SAFE_X=`expr $IN_L \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
     SAFE_R=`expr $IN_R \* $CP_W / \( 800 - $BAND_MARGIN_W \) || :`
 }
+# cp_fit_px T,B,L,R: a "fit" line's cockpit window pixels, the same way.
+cp_fit_px()
+{
+    set -- `echo "$1" | sed 's/,/ /g'`
+    SAFE_Y=`expr $1 \* $CP_H / $MAP_H || :`
+    SAFE_B=`expr $2 \* $CP_H / $MAP_H || :`
+    SAFE_X=`expr $3 \* $CP_W / $MAP_W || :`
+    SAFE_R=`expr $4 \* $CP_W / $MAP_W || :`
+}
 if [ "$CARPLAY_OK" -eq 1 ]; then
     # CLUSTERMAP_CARPLAY_INSETS (same four numbers) moves only CarPlay's
     # safe area, so Android Auto keeps GAL_SECONDARY_INSETS (#19: the ETA
@@ -1300,6 +1348,10 @@ if [ "$CARPLAY_OK" -eq 1 ]; then
     fi
     set -- ${INSETS:-40 40 127 127}
     cp_safe_px $1 $2 $3 $4
+    if [ -n "$FIT_CLASSIC" ] && ! grep '^CLUSTERMAP_CARPLAY_INSETS=[0-9]' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" >/dev/null 2>&1; then
+        cp_fit_px "$FIT_CLASSIC"
+        echo "CarPlay map: insets from the fit to dials"
+    fi
     # CLUSTERMAP_CARPLAY_INSETS_PX (top,bottom,left,right): CarPlay's own
     # window pixels, used as they are. The numbers above count in Android
     # Auto's 800x480 band, whose margins take a big bite on a wide, short
@@ -1333,17 +1385,25 @@ fi
 # from the cockpit stage.
 CARPLAY_VIEWAREAS=$APP_MOUNT/root/mibr-carplay111-viewareas.conf
 rm -f "$CARPLAY_VIEWAREAS" 2>/dev/null || true
-if [ "$CARPLAY_OK" -eq 1 ] &&
-   [ "`sed -n 's/^CLUSTERMAP_CARPLAY_VIEW_AREAS=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`" = 1 ]; then
+CP_VA=`sed -n 's/^CLUSTERMAP_CARPLAY_VIEW_AREAS=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+# The fit to dials follows the view on CarPlay too, unless switched off (0).
+if [ -z "$CP_VA" ] && [ -n "$FIT_LARGE$FIT_SPORT" ]; then CP_VA=1; fi
+if [ "$CARPLAY_OK" -eq 1 ] && [ "$CP_VA" = 1 ]; then
     VA_N=0
     for VA in LARGE SPORT; do
         VA_IN=`sed -n "s/^CLUSTERMAP_CARPLAY_${VA}_INSETS=\([0-9]*\),\([0-9]*\),\([0-9]*\),\([0-9]*\)[ 	]*$/\1 \2 \3 \4/p" \
             "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
         if [ -z "$VA_IN" ]; then VA_IN=`sed -n "s/^GAL_SECONDARY_${VA}_INSETS=\([0-9]*\),\([0-9]*\),\([0-9]*\),\([0-9]*\)[ 	]*$/\1 \2 \3 \4/p" \
             "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`; fi
-        [ -n "$VA_IN" ] || continue
-        set -- $VA_IN
-        cp_safe_px $1 $2 $3 $4
+        case $VA in LARGE) VA_FIT=$FIT_LARGE ;; *) VA_FIT=$FIT_SPORT ;; esac
+        if [ -n "$VA_IN" ]; then
+            set -- $VA_IN
+            cp_safe_px $1 $2 $3 $4
+        elif [ -n "$VA_FIT" ]; then
+            cp_fit_px "$VA_FIT"
+        else
+            continue
+        fi
         SAFE_W=`expr $CP_W - $SAFE_X - $SAFE_R || :`
         SAFE_H=`expr $CP_H - $SAFE_Y - $SAFE_B || :`
         case $VA in LARGE) VA_NAME=large ;; *) VA_NAME=sport ;; esac
@@ -1359,7 +1419,7 @@ if [ "$CARPLAY_OK" -eq 1 ] &&
         rm -f "$CARPLAY_VIEWAREAS" 2>/dev/null || true
         echo "CarPlay map: view areas need GAL_SECONDARY_LARGE_INSETS or GAL_SECONDARY_SPORT_INSETS; left off"
     else
-        echo "CarPlay map: follows the cockpit view ($VA_N more view areas, CLUSTERMAP_CARPLAY_VIEW_AREAS=1)"
+        echo "CarPlay map: follows the cockpit view ($VA_N more view areas; CLUSTERMAP_CARPLAY_VIEW_AREAS=0 turns it off)"
     fi
 fi
 
@@ -2368,15 +2428,20 @@ VS_JAR=VCViewSwitch.jar
 # (research/tools/jar_index.py, 2026-12-22); not car-tested on the TT yet.
 vs_size_ok()
 {
+    if viewsync_checked "$PROFILES" "$TRAIN" "$1"; then return 0; fi
+    train_has "$PROFILES" "$TRAIN" vcviewsync || return 1
     case "$1" in 60645336|60653771) return 0 ;; esac
     return 1
 }
 VS_MARKER=/mnt/app/eso/hmi/lsd/.aacluster_vcviewsync_added
 VS_WHY=
 VS_ACTIVE=0
+# The fit to dials needs to know the view: on with it, unless set to 0.
+if [ -z "$VS" ] && [ -n "$FIT_LARGE$FIT_SPORT" ]; then VS=1; fi
 if [ "$VS" != 1 ]; then
     VS_WHY="off (CLUSTERMAP_VC_VIEW_SYNC=1 turns it on)"
-elif ! train_has "$PROFILES" "$TRAIN" vcviewsync; then
+elif ! train_has "$PROFILES" "$TRAIN" vcviewsync &&
+     ! grep "^viewsync `echo "$TRAIN" | sed 's/_[0-9]*$//'` " "$PROFILES" >/dev/null 2>&1; then
     VS_WHY="not made for $TRAIN"
 elif ! vs_size_ok "`file_size /ifs/lsd.jxe`"; then
     VS_WHY="this unit's interface (lsd.jxe, `file_size /ifs/lsd.jxe` bytes) is not a build it was checked against"
@@ -2391,7 +2456,8 @@ if [ -z "$VS_WHY" ]; then
             mount -ur /mnt/app 2>/dev/null || true
         fi
         echo "Virtual Cockpit view sync: on; steering-wheel VIEW button switches per-view insets automatically (after a reboot)."
-        if ! grep -q '^GAL_SECONDARY_LARGE_INSETS=' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null &&
+        if [ -z "$FIT_LARGE$FIT_SPORT" ] &&
+           ! grep -q '^GAL_SECONDARY_LARGE_INSETS=' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null &&
            ! grep -q '^GAL_SECONDARY_SPORT_INSETS=' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null; then
             echo "NOTE: CLUSTERMAP_VC_VIEW_SYNC=1 is on, but GAL_SECONDARY_LARGE_INSETS and"
             echo "      GAL_SECONDARY_SPORT_INSETS are still commented out in gal_dualscreen.conf."
@@ -2539,9 +2605,21 @@ page_line() { PAGE_LINES="$PAGE_LINES $1=$2"; }
 set -- `sed -n 's/^GAL_SECONDARY_INSETS=\([0-9]*\),\([0-9]*\),\([0-9]*\),\([0-9]*\)[ 	]*$/\1 \2 \3 \4/p' \
     "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | sed -n 1p`
 if [ $# -eq 4 ]; then
+    # With the fit to dials the rows start from its numbers, in what this
+    # frame's insets count in: 720p and 1080p in cockpit pixels, else the band.
+    if [ -n "$FIT_CLASSIC" ]; then
+        set -- `echo "$FIT_CLASSIC" | sed 's/,/ /g'`
+        if [ "$HD720" != 1 ] && [ "$HD1080" != 1 ]; then
+            FIT_VH=`expr 480 - $BAND_MARGIN_H || :`; FIT_VW=`expr 800 - $BAND_MARGIN_W || :`
+            set -- `expr $BAND_MARGIN_H / 2 + $1 \* $FIT_VH / $MAP_H || :` `expr $BAND_MARGIN_H / 2 + $2 \* $FIT_VH / $MAP_H || :` \
+                   `expr $BAND_MARGIN_W / 2 + $3 \* $FIT_VW / $MAP_W || :` `expr $BAND_MARGIN_W / 2 + $4 \* $FIT_VW / $MAP_W || :`
+        fi
+    fi
     page_line CLUSTERMAP_AA_TOP $1; page_line CLUSTERMAP_AA_BOTTOM $2
     page_line CLUSTERMAP_AA_LEFT $3; page_line CLUSTERMAP_AA_RIGHT $4
 fi
+# "fit": this car and cockpit window have numbers for the fit to dials.
+if [ -n "$FIT_HERE" ]; then HAS="$HAS fit"; page_line CLUSTERMAP_FIT_DIALS ${FIT:-0}; fi
 page_line CLUSTERMAP_CARPLAY $CARPLAY_OK
 if [ "$CARPLAY_OK" -eq 1 ]; then
     page_line CLUSTERMAP_CARPLAY_VIEW ${CP_VIEW:-iphone}
